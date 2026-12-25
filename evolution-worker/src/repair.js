@@ -68,7 +68,7 @@ function extractHtmlTags(source) {
 function extractProtectedBlocks(source) {
   // These elements can contain executable code, styling, hidden templates,
   // form values, or embedded documents. Their full contents must not change.
-  return source.match(/<(script|style|textarea|title|template|noscript|iframe|object)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi) || [];
+  return source.match(/<(script|style|textarea|title|template|noscript|iframe|object)\b[^>]*>[\s\S]*?<\/\1\s*>/gi) || [];
 }
 
 /**
