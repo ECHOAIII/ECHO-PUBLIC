@@ -75,7 +75,7 @@ test("signed /repair requests reach the constrained repair engine", async () => 
   assert.equal(body.service, "ECHO Evolution");
   assert.equal(body.accepted, false);
   assert.equal(body.error, "GITHUB_TOKEN is not configured.");
-  assert.equal(body.nextStep, "no_safe_repair_proposal");
+  assert.equal(body.nextStep, "no_safe_extension_change");
 });
 
 test("unsigned /repair requests are rejected before repair execution", async () => {
