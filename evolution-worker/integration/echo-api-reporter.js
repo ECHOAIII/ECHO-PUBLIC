@@ -61,3 +61,55 @@ async function reportToEchoEvolution(env, input) {
     // Reporting is best-effort and must never break the user's primary request.
   }
 }
+
+/**
+ * Call this only from trusted server-side echo-api code after an explicit
+ * maintenance decision. Never expose this helper or its secret to browsers.
+ * Configure EVOLUTION_DEPENDENCY_URL as the Evolution Worker /dependencies URL.
+ */
+async function requestDependencyProposalToEchoEvolution(env, need) {
+  if (!env.EVOLUTION_DEPENDENCY_URL || !env.EVOLUTION_INGEST_SECRET) {
+    return { accepted: false, error: "Dependency proposal integration is not configured." };
+  }
+  if (typeof need !== "string") {
+    return { accepted: false, error: "A technical need is required." };
+  }
+  const safeNeed = need.replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ").trim().slice(0, 500);
+  if (!safeNeed) return { accepted: false, error: "A technical need is required." };
+
+  const rawBody = JSON.stringify({ need: safeNeed });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env.EVOLUTION_INGEST_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signatureBytes = new Uint8Array(await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(timestamp + "." + rawBody)
+  ));
+  const signature = Array.from(signatureBytes, b => b.toString(16).padStart(2, "0")).join("");
+
+  try {
+    const response = await fetch(env.EVOLUTION_DEPENDENCY_URL, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-echo-timestamp": timestamp,
+        "x-echo-signature": signature
+      },
+      body: rawBody,
+      signal: AbortSignal.timeout(15000)
+    });
+    const data = await response.json().catch(() => ({}));
+    return response.ok
+      ? data
+      : { accepted: false, error: "Evolution rejected the dependency request." };
+  } catch {
+    return { accepted: false, error: "Evolution dependency request failed." };
+  }
+}
