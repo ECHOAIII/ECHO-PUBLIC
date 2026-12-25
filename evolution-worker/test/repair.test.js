@@ -79,3 +79,34 @@ test("rejects oversized and empty patches", () => {
     /outside the allowed size/
   );
 });
+
+test("rejects changes inside executable script content", () => {
+  assert.throws(
+    () => validatePatch(
+      makePatch("window.echoReady = true;", "window.echoReady = false;"),
+      source
+    ),
+    /Executable, hidden, metadata, and form-content blocks are locked/
+  );
+});
+
+test("rejects changes inside style and form-content blocks", () => {
+  const protectedSource = source.replace(
+    "</body>",
+    "<style>.echo { color: red; }</style><textarea>private form value</textarea></body>"
+  );
+  assert.throws(
+    () => validatePatch(
+      makePatch(".echo { color: red; }", ".echo { color: blue; }"),
+      protectedSource
+    ),
+    /Executable, hidden, metadata, and form-content blocks are locked/
+  );
+  assert.throws(
+    () => validatePatch(
+      makePatch("private form value", "changed form value"),
+      protectedSource
+    ),
+    /Executable, hidden, metadata, and form-content blocks are locked/
+  );
+});
