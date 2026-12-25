@@ -19,23 +19,6 @@ function authorized(request, env) {
   return Boolean(expected && supplied === `Bearer ${expected}`);
 }
 
-async function githubFile(env, path) {
-  if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is not configured");
-  const url = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}?ref=${encodeURIComponent(env.GITHUB_BRANCH || "echo-evolution")}`;
-  const response = await fetch(url, {
-    headers: {
-      authorization: `Bearer ${env.GITHUB_TOKEN}`,
-      accept: "application/vnd.github+json",
-      "x-github-api-version": "2022-11-28",
-      "user-agent": "ECHO-Evolution-Engine",
-    },
-  });
-  if (!response.ok) throw new Error(`GitHub read failed for ${path}: HTTP ${response.status}`);
-  const file = await response.json();
-  if (file.encoding !== "base64" || !file.content) throw new Error(`Unsupported GitHub file encoding: ${path}`);
-  return atob(file.content.replace(/\n/g, ""));
-}
-
 async function diagnose(env, report) {
   if (!env.AI) throw new Error("Workers AI binding is not configured");
   const prompt = [
