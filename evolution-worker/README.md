@@ -1,47 +1,65 @@
 # ECHO Evolution Worker
 
-An isolated, cloud-hosted diagnostic scaffold for ECHO.
+The single canonical cloud diagnostic Worker for ECHO.
 
-## Current scope
+## Current phase: authenticated diagnosis only
 
-- Accepts only authenticated, small, structured technical error reports.
-- Uses a strict field allowlist; arbitrary text, conversation contents, request bodies,
-  cookies, authorization headers, session tokens, recovery codes, files, and images are rejected by omission.
-- Can classify a sanitized report with Workers AI.
+- Receives structured, sanitized error metadata at `POST /report`.
+- Verifies an HMAC-SHA256 signature and a five-minute timestamp window.
+- Uses Workers AI to classify the report when the AI binding is available.
 - Does not store reports.
-- Does not modify source code, create commits, merge pull requests, or deploy production.
+- Does not write code, create commits, merge pull requests, or deploy production.
 
 ## Absolute database boundary
 
-This Worker has no D1 binding and must never receive database credentials,
-a D1 identifier, SQL execution endpoint, or a service binding to the production API.
-Do not add D1, R2, KV, Durable Objects, or database-related bindings here.
-The evolution engine must never create or run SQL, migrations, schema changes,
-or data mutations.
+This Worker has no D1, R2, KV, Durable Object, or production API service binding.
+Never add database bindings, database credentials, SQL endpoints, or data access.
+It must never modify database schemas, records, indexes, or triggers.
 
-## Configure locally / in Cloudflare
+## Cloudflare setup
 
-Set the ingestion secret outside source control:
+In this Worker directory:
 
 ```sh
-npx wrangler secret put EVOLUTION_INGEST_TOKEN
+npx wrangler secret put EVOLUTION_INGEST_SECRET
+npx wrangler deploy
 ```
 
-Bind Workers AI through the included `[ai]` configuration.
+The secret must be a long random value shared only with the server-side `echo-api`
+Worker. Do not place it in browser JavaScript, GitHub source, logs, or chat messages.
 
-## Routes
+## Connect from echo-api
 
-- `GET /health` — reports scaffold status and confirms database access is disabled.
-- `POST /report` — accepts a sanitized report with a Bearer token.
+Add these server-side settings to the `echo-api` Worker:
 
-Allowed report fields:
-`component`, `errorCode`, `status`, `route`, `appVersion`,
-`requestId`, `occurredAt`.
+- Variable `EVOLUTION_REPORT_URL`: the deployed Evolution Worker URL ending in `/report`.
+- Secret `EVOLUTION_INGEST_SECRET`: exactly the same random value configured in the Evolution Worker.
 
-## Current safety status
+Use the companion example `integration/echo-api-reporter.js` as a server-side helper.
+Call it only from server-side error handling. Never call this endpoint directly from
+the browser and never forward raw request bodies, chat text, stack traces, cookies,
+authorization headers, session IDs, recovery codes, image bytes, or attachments.
 
-This is diagnosis-only. It is not connected to `echo-api` and does not receive
-automatic error reports yet. No GitHub write credential is configured. Any future
-source-code repair must happen on a separate branch, pass tests, and be presented
-as a pull request for human approval. Production deployment and merging remain
-manual approval steps.
+The sender signs the exact JSON bytes with HMAC-SHA256 over:
+`<unix_timestamp>.<raw_json_body>`.
+The receiver rejects signatures outside a five-minute clock window. The endpoint is
+diagnostic-only and read-only; replay within that short window cannot trigger a mutation.
+
+## Tests
+
+```sh
+npm install
+npm run check
+npm test
+```
+
+## Future self-repair phase
+
+Source-code repair must be a separate, later phase:
+1. Read-only diagnosis and explicit file/line evidence.
+2. Proposed patch on `echo-evolution` only.
+3. Automated tests and security checks.
+4. Pull request for human review.
+5. No merge or production deployment without explicit human approval.
+
+No automated step may change the production database.
