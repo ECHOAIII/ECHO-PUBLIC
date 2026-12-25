@@ -1,4 +1,6 @@
-const VERSION = "0.2.0";
+import { runDependencyProposal } from "./dependency-manager.js";
+
+const VERSION = "0.3.0";
 const MAX_BODY_BYTES = 12 * 1024;
 const MAX_CLOCK_SKEW_SECONDS = 300;
 const ALLOWED_ORIGINS = new Set([
@@ -42,9 +44,6 @@ function validateReport(body) {
   const errorCode = SAFE_ERROR_CODES.has(body.errorCode) ? body.errorCode : "UNKNOWN";
   const status = Number.isInteger(body.status) && body.status >= 0 && body.status <= 599
     ? body.status : null;
-
-  // Strict allowlist: no free text, stack traces, message content, secrets,
-  // tokens, cookies, recovery codes, file data, or image data.
   return {
     component,
     errorCode,
@@ -54,6 +53,13 @@ function validateReport(body) {
     requestId: safeString(body.requestId, 80),
     occurredAt: safeString(body.occurredAt, 40)
   };
+}
+
+function validateDependencyRequest(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  if (Object.keys(body).length !== 1 || !Object.hasOwn(body, "need")) return null;
+  const need = safeString(body.need, 500);
+  return need ? { need } : null;
 }
 
 async function readRawBody(request) {
@@ -164,15 +170,18 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return response({
         service: "ECHO Evolution",
-        status: "scaffold",
+        status: "dependency-proposals-enabled",
         version: VERSION,
         databaseAccess: false,
         automaticCodeChanges: false,
+        automaticDependencyInstallation: false,
+        dependencyPullRequests: true,
+        automaticMerge: false,
         productionDeployment: false
       }, 200, origin);
     }
 
-    if (url.pathname !== "/report" || request.method !== "POST") {
+    if (!["/report", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
       return response({ error: "Not found" }, 404, origin);
     }
 
@@ -183,23 +192,34 @@ export default {
     const rawBody = await readRawBody(request);
     if (rawBody === null) return response({ error: "Invalid or oversized body." }, 400, origin);
 
-    const valid = await verifySignature(
+    const validSignature = await verifySignature(
       rawBody,
       request.headers.get("X-Echo-Timestamp"),
       request.headers.get("X-Echo-Signature"),
       env.EVOLUTION_INGEST_SECRET,
       Math.floor(Date.now() / 1000)
     );
-    if (!valid) return response({ error: "Unauthorized" }, 401, origin);
+    if (!validSignature) return response({ error: "Unauthorized" }, 401, origin);
 
     let body;
     try { body = JSON.parse(rawBody); }
     catch { return response({ error: "Invalid JSON." }, 400, origin); }
 
-    const report = validateReport(body);
-    if (!report) return response({ error: "Invalid report." }, 400, origin);
-
     try {
+      if (url.pathname === "/dependencies") {
+        const dependencyRequest = validateDependencyRequest(body);
+        if (!dependencyRequest) return response({ error: "Invalid dependency request." }, 400, origin);
+        const result = await runDependencyProposal(env, dependencyRequest.need);
+        return response({
+          service: "ECHO Evolution",
+          version: VERSION,
+          ...result,
+          nextStep: result.accepted ? "human_review_and_ci" : "no_dependency_pr"
+        }, result.accepted ? 201 : 200, origin);
+      }
+
+      const report = validateReport(body);
+      if (!report) return response({ error: "Invalid report." }, 400, origin);
       const analysis = await diagnose(env, report);
       return response({
         service: "ECHO Evolution",
@@ -210,8 +230,8 @@ export default {
         nextStep: "diagnosis_only"
       }, 200, origin);
     } catch {
-      // Never log request bodies, signatures, secrets, or model output.
-      return response({ error: "Diagnosis temporarily unavailable." }, 502, origin);
+      // Never log request bodies, signatures, secrets, package requests, or model output.
+      return response({ error: "Evolution processing temporarily unavailable." }, 502, origin);
     }
   }
 };

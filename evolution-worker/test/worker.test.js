@@ -6,13 +6,13 @@ import { createHmac } from "node:crypto";
 const secret = "test-evolution-secret";
 const env = { EVOLUTION_INGEST_SECRET: secret };
 
-function signedRequest(body, overrides = {}) {
+function signedRequest(body, overrides = {}, path = "/report") {
   const raw = typeof body === "string" ? body : JSON.stringify(body);
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = createHmac("sha256", secret)
     .update(timestamp + "." + raw)
     .digest("hex");
-  return new Request("https://evolution.example/report", {
+  return new Request("https://evolution.example" + path, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -89,4 +89,20 @@ test("disallowed browser origin is rejected", async () => {
     headers: { origin: "https://attacker.example" }
   }), env);
   assert.equal(response.status, 403);
+});
+
+test("dependency proposals require a signed request", async () => {
+  const response = await worker.fetch(new Request("https://evolution.example/dependencies", {
+    method: "POST",
+    body: JSON.stringify({ need: "Need a schema validation library" })
+  }), env);
+  assert.equal(response.status, 401);
+});
+
+test("dependency request rejects extra model-controlled fields", async () => {
+  const response = await worker.fetch(signedRequest({
+    need: "Need a schema validation library",
+    package: "attacker-controlled"
+  }, {}, "/dependencies"), env);
+  assert.equal(response.status, 400);
 });

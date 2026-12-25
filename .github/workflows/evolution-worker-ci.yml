@@ -1,6 +1,12 @@
 name: ECHO Evolution Worker CI
 
 on:
+  push:
+    branches:
+      - "evolution-*"
+    paths:
+      - "evolution-worker/**"
+      - ".github/workflows/evolution-worker-ci.yml"
   pull_request:
     branches:
       - echo-evolution
