@@ -1,0 +1,34 @@
+name: ECHO Evolution Worker Checks
+
+on:
+  push:
+    branches: [echo-evolution]
+    paths:
+      - "evolution-worker/**"
+      - ".github/workflows/evolution-worker.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "evolution-worker/**"
+      - ".github/workflows/evolution-worker.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: evolution-worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: npm run check
+      - name: Run security boundary tests
+        run: npm test
