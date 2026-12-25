@@ -25,8 +25,6 @@
  --muted:#a1a1a1;
  --border:rgba(255,255,255,.09);
  --green:#35d6a0;
- --green-dark:#159b72;
- --danger:#ef626f;
 }
 
 *{box-sizing:border-box}
@@ -44,8 +42,6 @@ button,input,textarea{font-family:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.4;cursor:not-allowed}
 
-/* APPLICATION */
-
 .app{
  display:flex;
  height:100dvh;
@@ -61,13 +57,14 @@ button:disabled{opacity:.4;cursor:not-allowed}
  display:flex;
  flex-direction:column;
  padding:13px;
- transition:width .25s,transform .25s;
+ transition:width .25s,padding .25s,transform .25s;
  overflow:hidden;
 }
 
 .sidebar.collapsed{
  width:0;
- padding:0;
+ padding-left:0;
+ padding-right:0;
 }
 
 .sidebar-header{
@@ -105,6 +102,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
  border-radius:9px;
  width:36px;
  height:36px;
+ flex-shrink:0;
 }
 
 .small-icon:hover{background:#303030}
@@ -124,11 +122,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 }
 
 .new-chat:hover{background:#262626}
-
-.new-chat span{
- color:var(--green);
- font-size:20px;
-}
+.new-chat span{color:var(--green);font-size:20px}
 
 .side-section{
  margin:25px 5px 9px;
@@ -140,6 +134,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .chat-list{
  overflow:auto;
  flex:1;
+ min-width:230px;
 }
 
 .chat-item{
@@ -161,6 +156,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .sidebar-bottom{
  border-top:1px solid var(--border);
  padding-top:12px;
+ min-width:230px;
 }
 
 .profile{
@@ -184,15 +180,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
  font-weight:800;
 }
 
-.profile-info strong{
- display:block;
- font-size:12px;
-}
-
-.profile-info small{
- color:var(--muted);
- font-size:10px;
-}
+.profile-info strong{display:block;font-size:12px}
+.profile-info small{color:var(--muted);font-size:10px}
 
 /* MAIN */
 
@@ -219,16 +208,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
  gap:10px;
 }
 
-.model-name{
- font-size:15px;
- font-weight:700;
-}
-
-.model-tag{
- color:var(--green);
- font-size:10px;
- margin-right:5px;
-}
+.model-name{font-size:15px;font-weight:700}
+.model-tag{color:var(--green);font-size:10px;margin-right:5px}
 
 .status{
  font-size:11px;
@@ -245,7 +226,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
  background:var(--green);
 }
 
-/* CHAT AREA */
+/* CHAT */
 
 .chat-area{
  flex:1;
@@ -280,25 +261,15 @@ button:disabled{opacity:.4;cursor:not-allowed}
  display:grid;
  place-items:center;
  border-radius:19px;
- background:linear-gradient(140deg,#3ce5ad,#108c65);
+ background:linear-gradient(140deg,#42e7b0,#108c65);
  color:#06271c;
  font-size:33px;
  font-weight:800;
- box-shadow:0 5px 30px rgba(53,214,160,.12);
  margin-bottom:19px;
 }
 
-.welcome h1{
- font-size:27px;
- margin:0 0 8px;
- font-weight:700;
-}
-
-.welcome p{
- color:var(--muted);
- font-size:13px;
- margin:0;
-}
+.welcome h1{font-size:27px;margin:0 0 8px}
+.welcome p{color:var(--muted);font-size:13px;margin:0}
 
 .suggestions{
  display:grid;
@@ -341,9 +312,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
  align-items:flex-start;
 }
 
-.message.user{
- flex-direction:row-reverse;
-}
+.message.user{flex-direction:row-reverse}
 
 .message-avatar{
  flex-shrink:0;
@@ -381,10 +350,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
  max-width:80%;
 }
 
-.message.assistant .message-body{
- padding:2px 0;
-}
-
+.message.assistant .message-body{padding:2px 0}
 .message.error .message-body{color:#ff9aa3}
 
 .message-body pre{
@@ -397,30 +363,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
  text-align:left;
 }
 
-.message-body code{
- color:#9ce9c9;
-}
-
-.message-actions{
- display:flex;
- gap:8px;
- margin-top:8px;
-}
-
-.message-actions button{
- background:transparent;
- border:0;
- color:#888;
- padding:5px;
- font-size:12px;
-}
-
-.message-actions button:hover{color:var(--green)}
-
-.typing{
- color:var(--green);
- font-size:13px;
-}
+.message-body code{color:#9ce9c9}
 
 /* COMPOSER */
 
@@ -438,7 +381,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
  border-radius:25px;
  padding:11px 13px 10px;
  box-shadow:0 7px 30px rgba(0,0,0,.12);
- transition:border .2s;
 }
 
 .composer:focus-within{
@@ -487,7 +429,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
 }
 
 .tool-btn:hover{background:#454545}
-
 .tool-btn.green{color:var(--green)}
 
 .send-btn{
@@ -505,11 +446,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
 .send-btn:hover{background:#69efbd}
 
-.send-btn.stop{
- background:#777;
- color:white;
-}
-
 .voice-btn{
  width:37px;
  height:37px;
@@ -517,15 +453,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
  border-radius:50%;
  background:#414141;
  color:white;
- font-size:17px;
 }
 
-.voice-btn.active{
- background:#146b50;
- color:#fff;
-}
-
-/* FILES */
+.voice-btn.active{background:#146b50}
 
 .file-area{
  display:flex;
@@ -607,7 +537,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
  padding:7px 12px 13px;
 }
 
-/* PANELS */
+/* MODAL */
 
 .modal{
  display:none;
@@ -633,12 +563,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 }
 
 .modal-card h2{margin:0 0 15px;font-size:18px}
-
-.modal-card p{
- color:#bbb;
- font-size:13px;
- line-height:2;
-}
+.modal-card p{color:#bbb;font-size:13px;line-height:2}
 
 .modal-actions{
  display:flex;
@@ -655,15 +580,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
  color:white;
 }
 
-.modal-actions .confirm{
- background:var(--green);
- color:#09251b;
- border:0;
-}
-
 /* MOBILE */
-
-.mobile-menu{display:none}
 
 @media(max-width:760px){
  .sidebar{
@@ -673,6 +590,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
   bottom:0;
   right:0;
   width:275px;
+  padding:13px;
   transform:translateX(110%);
   box-shadow:-15px 0 50px #0008;
  }
@@ -683,8 +601,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
   width:275px;
   padding:13px;
  }
-
- .mobile-menu{display:grid}
 
  .topbar{padding:0 12px;height:55px}
  .chat-area{padding:10px 12px}
@@ -709,7 +625,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
 <body>
 <div class="app">
 
-<!-- SIDEBAR -->
 <aside class="sidebar" id="sidebar">
 
  <div class="sidebar-header">
@@ -717,7 +632,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
    <span class="logo-mark">E</span>
    ECHO
   </div>
-  <button class="small-icon" id="collapseSidebar">☰</button>
  </div>
 
  <button class="new-chat" id="newChat">
@@ -740,12 +654,16 @@ button:disabled{opacity:.4;cursor:not-allowed}
  </div>
 </aside>
 
-<!-- MAIN -->
 <main class="main">
 
  <header class="topbar">
   <div class="top-left">
-   <button class="small-icon mobile-menu" id="mobileMenu">☰</button>
+
+   <!-- زر القائمة الثابت: لا يختفي عند إخفاء القائمة -->
+   <button class="small-icon" id="toggleSidebarTop"
+    title="إظهار أو إخفاء القائمة"
+    aria-label="إظهار أو إخفاء القائمة">☰</button>
+
    <span class="model-name">ECHO <span class="model-tag">AI</span></span>
   </div>
 
@@ -798,7 +716,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
     placeholder="اسأل ECHO أي شيء..."></textarea>
 
    <div class="composer-tools">
-
     <div class="tools-left">
      <button class="tool-btn green" id="attach" title="إرفاق ملف">＋</button>
      <button class="tool-btn" id="voiceMode" title="المحادثة الصوتية">🎙</button>
@@ -809,13 +726,11 @@ button:disabled{opacity:.4;cursor:not-allowed}
      <span style="font-size:10px;color:#888">ECHO AI</span>
      <button class="send-btn" id="send" title="إرسال">↑</button>
     </div>
-
    </div>
   </div>
 
   <input type="file" id="fileInput" hidden multiple
    accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.png,.jpg,.jpeg,.webp">
-
  </section>
 
  <div class="security">
@@ -841,7 +756,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
 </main>
 </div>
 
-<!-- MODAL -->
 <div class="modal" id="modal">
  <div class="modal-card">
   <h2 id="modalTitle">الإعدادات</h2>
@@ -874,6 +788,7 @@ let speaking=false;
 let recognition=null;
 let recognitionSupported=false;
 
+/* STORAGE */
 try{
  chats=JSON.parse(localStorage.getItem("echo_chats")||"[]");
  if(!Array.isArray(chats))chats=[];
@@ -890,11 +805,13 @@ function onTurnstileSuccess(token){
  $("status").textContent="متصل";
  updateVoiceButtons();
 }
+
 function onTurnstileExpired(){
  turnstileToken="";
  $("status").textContent="أعد التحقق";
  updateVoiceButtons();
 }
+
 function onTurnstileError(){
  turnstileToken="";
  $("status").textContent="تعذر التحقق";
@@ -960,7 +877,6 @@ function renderChatList(){
   button.className="chat-item";
   button.textContent=chat.title||"محادثة";
   button.title=chat.title;
-
   button.onclick=()=>loadChat(chat.id);
   box.appendChild(button);
  });
@@ -1007,10 +923,11 @@ function loadChat(id){
 
  $("chatContent").innerHTML="";
  history.forEach(m=>renderMessage(m.role,m.content));
- $("sidebar").classList.remove("open");
+
+ closeMobileSidebar();
 }
 
-/* MESSAGE DISPLAY */
+/* MESSAGES */
 function renderMessage(role,text,error=false){
  $("welcome")?.remove();
 
@@ -1123,7 +1040,7 @@ $("fileInput").onchange=e=>{
  e.target.value="";
 };
 
-/* EXTRACT DOCUMENTS */
+/* DOCUMENT EXTRACTION */
 async function extractFile(file){
  const name=file.name.toLowerCase();
 
@@ -1168,8 +1085,10 @@ async function extractFile(file){
   for(let i=1;i<=Math.min(pdf.numPages,20);i++){
    const page=await pdf.getPage(i);
    const content=await page.getTextContent();
+
    output+="\nصفحة "+i+": "+
     content.items.map(x=>x.str).join(" ")+"\n";
+
    if(output.length>=MAX_TEXT)break;
   }
 
@@ -1178,7 +1097,7 @@ async function extractFile(file){
 
  if(file.type.startsWith("image/")){
   return "[صورة مرفقة: "+file.name+
-   ". لا يدعم الخادم الحالي تحليل الصور.]";
+   ". الخادم الحالي لا يدعم تحليل الصور.]";
  }
 
  throw new Error("نوع ملف غير مدعوم");
@@ -1189,6 +1108,7 @@ async function prepareFiles(){
 
  for(const item of files){
   const text=await extractFile(item.file);
+
   output+="\n\n--- الملف: "+item.file.name+" ---\n";
   output+=(text||"").slice(0,MAX_TEXT);
   output+="\n--- نهاية الملف ---\n";
@@ -1197,7 +1117,7 @@ async function prepareFiles(){
  return output;
 }
 
-/* SEND */
+/* SEND MESSAGE */
 async function sendMessage(){
  if(busy)return;
 
@@ -1224,7 +1144,7 @@ async function sendMessage(){
  renderMessage("user",displayText);
  $("prompt").value="";
 
- let loading=renderMessage("assistant","جاري التفكير...");
+ const loading=renderMessage("assistant","جاري التفكير...");
 
  try{
   const fileText=await prepareFiles();
@@ -1271,6 +1191,7 @@ async function sendMessage(){
   files.forEach(x=>{
    if(x.preview)URL.revokeObjectURL(x.preview);
   });
+
   files=[];
   renderFiles();
 
@@ -1280,8 +1201,8 @@ async function sendMessage(){
 
  }catch(error){
   loading.textContent="حدث خطأ: "+error.message;
-  $("status").textContent="تعذر إكمال الطلب";
   loading.parentElement.classList.add("error");
+  $("status").textContent="تعذر إكمال الطلب";
   console.error(error);
 
  }finally{
@@ -1291,7 +1212,6 @@ async function sendMessage(){
 
   try{if(window.turnstile)turnstile.reset()}catch(e){}
   turnstileToken="";
-
   updateVoiceButtons();
  }
 }
@@ -1320,6 +1240,7 @@ function setupVoice(){
 
  recognition.onresult=e=>{
   const text=e.results[0][0].transcript.trim();
+
   if(text){
    $("prompt").value=text;
    stopListening();
@@ -1373,6 +1294,7 @@ async function speakReply(text){
  const voice=speechSynthesis.getVoices().find(v=>
   v.lang.toLowerCase().startsWith("ar")
  );
+
  if(voice)utterance.voice=voice;
 
  speaking=true;
@@ -1393,7 +1315,7 @@ $("voiceMode").onclick=()=>{
 
  if(!voiceMode){
   stopListening();
-  speechSynthesis?.cancel();
+  if(window.speechSynthesis)speechSynthesis.cancel();
   speaking=false;
  }else{
   startListening();
@@ -1407,22 +1329,33 @@ $("mic").onclick=()=>{
  else startListening();
 };
 
-/* SIDEBAR */
-$("newChat").onclick=()=>{
- newChat();
- $("sidebar").classList.remove("open");
-};
+/* SIDEBAR CONTROLS */
 
-$("collapseSidebar").onclick=()=>{
+/*
+  هذا الزر موجود دائمًا في الشريط العلوي.
+  لذلك لن يختفي عندما تختفي القائمة الجانبية.
+*/
+function toggleSidebar(){
+ const sidebar=$("sidebar");
+
+ if(window.innerWidth<=760){
+  sidebar.classList.toggle("open");
+ }else{
+  sidebar.classList.toggle("collapsed");
+ }
+}
+
+function closeMobileSidebar(){
  if(window.innerWidth<=760){
   $("sidebar").classList.remove("open");
- }else{
-  $("sidebar").classList.toggle("collapsed");
  }
-};
+}
 
-$("mobileMenu").onclick=()=>{
- $("sidebar").classList.toggle("open");
+$("toggleSidebarTop").onclick=toggleSidebar;
+
+$("newChat").onclick=()=>{
+ newChat();
+ closeMobileSidebar();
 };
 
 /* MODAL */
@@ -1437,6 +1370,7 @@ function closeModal(){
 }
 
 $("modalClose").onclick=closeModal;
+
 $("modal").onclick=e=>{
  if(e.target===$("modal"))closeModal();
 };
@@ -1493,6 +1427,7 @@ async function deleteMemories(){
 
  }catch(error){
   alert(error.message);
+
  }finally{
   try{if(window.turnstile)turnstile.reset()}catch(e){}
   turnstileToken="";
@@ -1510,22 +1445,17 @@ $("prompt").addEventListener("keydown",e=>{
  }
 });
 
-function bindSuggestions(){
- document.querySelectorAll("[data-prompt]").forEach(button=>{
-  button.onclick=()=>{
-   $("prompt").value=button.dataset.prompt;
-   $("prompt").focus();
-  };
- });
-}
-
 /* HEALTH */
 async function health(){
  try{
   const response=await fetch(API+"/health");
   const data=await response.json();
+
   if(!response.ok)throw new Error(data.error);
-  $("status").textContent=data.status==="online"?"متصل":"غير متصل";
+
+  $("status").textContent=
+   data.status==="online"?"متصل":"غير متصل";
+
  }catch(e){
   $("status").textContent="غير متصل";
   console.error(e);
@@ -1538,6 +1468,12 @@ renderChatList();
 bindSuggestions();
 setupVoice();
 health();
+
+/* الحفاظ على حالة القائمة عند تغيير حجم الشاشة */
+window.addEventListener("resize",()=>{
+ $("sidebar").classList.remove("open");
+});
 </script>
+
 </body>
 </html>
