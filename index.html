@@ -163,9 +163,33 @@ button:disabled{
  background:#30394a;
 }
 
+.voice-button{
+ background:#176b83;
+}
+
+.voice-button.active{
+ background:#b23b52;
+}
+
 .turnstile{
  margin-top:12px;
  min-height:65px;
+}
+
+.voice-info{
+ display:none;
+ background:#202634;
+ border:1px solid #343d50;
+ border-radius:12px;
+ padding:12px;
+ margin-top:10px;
+ color:#aeb6c8;
+ font-size:13px;
+ line-height:1.8;
+}
+
+.voice-info.visible{
+ display:block;
 }
 
 @media(max-width:550px){
@@ -220,8 +244,15 @@ button:disabled{
   </div>
  </div>
 
+ <div class="voice-info" id="voiceInfo">
+  وضع المحادثة الصوتية مفعّل.
+  تحدث بعد بدء الاستماع. سيجيبك ECHO بصوت مسموع.
+ </div>
+
  <div class="bottom">
   <button id="send">إرسال</button>
+  <button id="voiceMode" class="voice-button">🎙️ محادثة صوتية</button>
+  <button id="mic" class="secondary" disabled>🎤 ابدأ الاستماع</button>
   <button id="clear" class="secondary">مسح المحادثة</button>
  </div>
 
@@ -238,10 +269,19 @@ const messagesBox=$("messages");
 const promptBox=$("prompt");
 const statusBox=$("status");
 const sendButton=$("send");
+const voiceModeButton=$("voiceMode");
+const micButton=$("mic");
+const voiceInfo=$("voiceInfo");
 
 let turnstileToken="";
 let busy=false;
 let history=[];
+
+let voiceMode=false;
+let recognition=null;
+let listening=false;
+let speaking=false;
+let recognitionSupported=false;
 
 // تحميل سجل المحادثة المحلي
 try{
@@ -259,34 +299,60 @@ try{
 
 // Turnstile callbacks
 function onTurnstileSuccess(token){
+
  turnstileToken=token;
+
  statusBox.textContent="تم التحقق. ECHO جاهز.";
+
+ updateMicButton();
+
+ if(voiceMode && !busy && !speaking){
+  startListening();
+ }
+
 }
 
 function onTurnstileExpired(){
+
  turnstileToken="";
+
  statusBox.textContent="انتهت صلاحية التحقق. أعد المحاولة.";
+
+ updateMicButton();
+
 }
 
 function onTurnstileError(){
+
  turnstileToken="";
+
  statusBox.textContent="تعذر إكمال التحقق الأمني.";
+
+ updateMicButton();
+
 }
 
 // حفظ سجل المحادثة
 function saveHistory(){
+
  try{
+
   localStorage.setItem(
    "echo_public_history",
    JSON.stringify(history.slice(-30))
   );
+
  }catch(error){
+
   console.error("History storage error:",error);
+
  }
+
 }
 
 // إضافة رسالة
 function addMessage(role,content){
+
  const welcome=$("welcome");
 
  if(welcome){
@@ -303,19 +369,26 @@ function addMessage(role,content){
  messagesBox.scrollTop=messagesBox.scrollHeight;
 
  return div;
+
 }
 
 // عرض المحادثات السابقة
 function renderHistory(){
+
  history.forEach(item=>{
+
   if(
    item &&
    typeof item.content==="string" &&
    ["user","assistant"].includes(item.role)
   ){
+
    addMessage(item.role,item.content);
+
   }
+
  });
+
 }
 
 // الاتصال بالخادم
@@ -326,11 +399,15 @@ async function requestAPI(path,data){
  try{
 
   response=await fetch(API+path,{
+
    method:"POST",
+
    headers:{
     "Content-Type":"application/json"
    },
+
    body:JSON.stringify(data)
+
   });
 
  }catch(error){
@@ -372,27 +449,362 @@ async function requestAPI(path,data){
  }
 
  return result;
+
+}
+
+// تجهيز التعرف على الصوت
+function setupSpeechRecognition(){
+
+ const SpeechRecognition=
+  window.SpeechRecognition ||
+  window.webkitSpeechRecognition;
+
+ if(!SpeechRecognition){
+
+  recognitionSupported=false;
+
+  voiceModeButton.disabled=true;
+
+  statusBox.textContent=
+   "المتصفح لا يدعم التعرف على الصوت.";
+
+  return;
+
+ }
+
+ recognitionSupported=true;
+
+ recognition=new SpeechRecognition();
+
+ recognition.lang="ar-EG";
+
+ recognition.continuous=false;
+
+ recognition.interimResults=false;
+
+ recognition.maxAlternatives=1;
+
+ recognition.onstart=()=>{
+
+  listening=true;
+
+  micButton.textContent="🔴 جاري الاستماع...";
+
+  statusBox.textContent="ECHO يستمع إليك...";
+
+ };
+
+ recognition.onresult=event=>{
+
+  let transcript="";
+
+  for(
+   let i=event.resultIndex;
+   i<event.results.length;
+   i++
+  ){
+
+   if(event.results[i].isFinal){
+
+    transcript+=event.results[i][0].transcript;
+
+   }
+
+  }
+
+  transcript=transcript.trim();
+
+  if(transcript){
+
+   promptBox.value=transcript;
+
+   stopListening();
+
+   sendMessage(transcript);
+
+  }
+
+ };
+
+ recognition.onerror=event=>{
+
+  console.error("Speech recognition error:",event.error);
+
+  listening=false;
+
+  if(event.error==="not-allowed"){
+
+   statusBox.textContent=
+    "يرجى السماح باستخدام الميكروفون.";
+
+   voiceMode=false;
+
+   updateVoiceInterface();
+
+  }else if(event.error==="no-speech"){
+
+   statusBox.textContent="لم أسمع صوتًا. حاول مرة أخرى.";
+
+  }else{
+
+   statusBox.textContent=
+    "حدث خطأ في التعرف على الصوت: "+event.error;
+
+  }
+
+ };
+
+ recognition.onend=()=>{
+
+  listening=false;
+
+  updateMicButton();
+
+  if(
+   voiceMode &&
+   !busy &&
+   !speaking &&
+   turnstileToken
+  ){
+
+   setTimeout(()=>{
+
+    startListening();
+
+   },500);
+
+  }
+
+ };
+
+}
+
+// تحديث زر الميكروفون
+function updateMicButton(){
+
+ micButton.disabled=
+  !recognitionSupported ||
+  !voiceMode ||
+  !turnstileToken ||
+  busy ||
+  speaking;
+
+}
+
+// بدء الاستماع
+function startListening(){
+
+ if(
+  !recognitionSupported ||
+  !recognition ||
+  !voiceMode ||
+  busy ||
+  speaking ||
+  listening
+ ){
+  return;
+ }
+
+ if(!turnstileToken){
+
+  statusBox.textContent=
+   "أكمل التحقق الأمني لبدء المحادثة الصوتية.";
+
+  updateMicButton();
+
+  return;
+
+ }
+
+ try{
+
+  recognition.start();
+
+ }catch(error){
+
+  console.error("Recognition start error:",error);
+
+ }
+
+}
+
+// إيقاف الاستماع
+function stopListening(){
+
+ if(!recognition || !listening){
+  return;
+ }
+
+ try{
+
+  recognition.stop();
+
+ }catch(error){
+
+  console.error(error);
+
+ }
+
+ listening=false;
+
+}
+
+// تشغيل الرد الصوتي
+function speakReply(text){
+
+ return new Promise(resolve=>{
+
+  if(
+   !("speechSynthesis" in window) ||
+   typeof SpeechSynthesisUtterance==="undefined"
+  ){
+
+   statusBox.textContent=
+    "النطق الصوتي غير مدعوم في هذا المتصفح.";
+
+   resolve();
+
+   return;
+
+  }
+
+  window.speechSynthesis.cancel();
+
+  const utterance=
+   new SpeechSynthesisUtterance(text);
+
+  utterance.lang="ar-EG";
+
+  utterance.rate=1;
+
+  utterance.pitch=1;
+
+  const voices=window.speechSynthesis.getVoices();
+
+  const arabicVoice=voices.find(voice=>
+   voice.lang &&
+   voice.lang.toLowerCase().startsWith("ar")
+  );
+
+  if(arabicVoice){
+   utterance.voice=arabicVoice;
+  }
+
+  speaking=true;
+
+  updateMicButton();
+
+  statusBox.textContent="ECHO يتحدث...";
+
+  utterance.onend=()=>{
+
+   speaking=false;
+
+   resolve();
+
+  };
+
+  utterance.onerror=event=>{
+
+   console.error("Speech synthesis error:",event);
+
+   speaking=false;
+
+   resolve();
+
+  };
+
+  window.speechSynthesis.speak(utterance);
+
+ });
+
+}
+
+// تشغيل أو إيقاف وضع الصوت
+function toggleVoiceMode(){
+
+ if(!recognitionSupported){
+
+  statusBox.textContent=
+   "استخدم متصفحًا يدعم التعرف على الصوت.";
+
+  return;
+
+ }
+
+ voiceMode=!voiceMode;
+
+ if(voiceMode){
+
+  voiceInfo.classList.add("visible");
+
+  voiceModeButton.textContent="⏹️ إيقاف المحادثة الصوتية";
+
+  voiceModeButton.classList.add("active");
+
+  statusBox.textContent=
+   "وضع الصوت مفعّل. تحقق من Turnstile للبدء.";
+
+  updateMicButton();
+
+  if(turnstileToken){
+   startListening();
+  }
+
+ }else{
+
+  stopListening();
+
+  if(window.speechSynthesis){
+   window.speechSynthesis.cancel();
+  }
+
+  speaking=false;
+
+  voiceInfo.classList.remove("visible");
+
+  voiceModeButton.textContent="🎙️ محادثة صوتية";
+
+  voiceModeButton.classList.remove("active");
+
+  statusBox.textContent="تم إيقاف المحادثة الصوتية.";
+
+  updateMicButton();
+
+ }
+
 }
 
 // إرسال رسالة
-async function sendMessage(){
+async function sendMessage(voiceText=null){
 
- const text=promptBox.value.trim();
+ const text=
+  typeof voiceText==="string"
+   ? voiceText.trim()
+   : promptBox.value.trim();
 
- if(!text||busy)return;
+ if(!text || busy){
+  return;
+ }
 
  if(!turnstileToken){
 
   statusBox.textContent=
    "يرجى إكمال التحقق الأمني أولًا.";
 
+  updateMicButton();
+
   return;
  }
+
+ stopListening();
 
  busy=true;
 
  sendButton.disabled=true;
  promptBox.disabled=true;
+
+ updateMicButton();
 
  addMessage("user",text);
 
@@ -455,6 +867,13 @@ async function sendMessage(){
 
   statusBox.textContent="ECHO متصل";
 
+  // نطق الرد إذا كان وضع الصوت مفعّلًا
+  if(voiceMode){
+
+   await speakReply(reply);
+
+  }
+
  }catch(error){
 
   loading.className="message assistant error";
@@ -474,19 +893,28 @@ async function sendMessage(){
   sendButton.disabled=false;
   promptBox.disabled=false;
 
+  // إعادة ضبط Turnstile للحصول على رمز جديد
   if(window.turnstile){
 
    try{
-    turnstile.reset();
+
+    window.turnstile.reset();
+
    }catch(error){
+
     console.error("Turnstile reset error:",error);
+
    }
 
   }
 
   turnstileToken="";
 
-  promptBox.focus();
+  updateMicButton();
+
+  if(!voiceMode){
+   promptBox.focus();
+  }
 
  }
 
@@ -515,12 +943,22 @@ function clearHistory(){
 // أزرار التحكم
 sendButton.addEventListener(
  "click",
- sendMessage
+ ()=>sendMessage()
 );
 
 $("clear").addEventListener(
  "click",
  clearHistory
+);
+
+voiceModeButton.addEventListener(
+ "click",
+ toggleVoiceMode
+);
+
+micButton.addEventListener(
+ "click",
+ startListening
 );
 
 promptBox.addEventListener("keydown",event=>{
@@ -537,6 +975,9 @@ promptBox.addEventListener("keydown",event=>{
  }
 
 });
+
+// تهيئة الصوت
+setupSpeechRecognition();
 
 // عرض السجل
 renderHistory();
@@ -582,3 +1023,4 @@ checkHealth();
 
 </body>
 </html>
+
