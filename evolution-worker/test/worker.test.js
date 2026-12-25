@@ -103,6 +103,6 @@ test("dependency request rejects extra model-controlled fields", async () => {
   const response = await worker.fetch(signedRequest({
     need: "Need a schema validation library",
     package: "attacker-controlled"
-  }), {}, "/dependencies"), env);
+  }, {}, "/dependencies"), env);
   assert.equal(response.status, 400);
 });
