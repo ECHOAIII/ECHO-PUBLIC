@@ -6,7 +6,7 @@ const MAX_PATCH_CHARS = 18000;
 
 function clean(value, max = 500) {
   return typeof value === "string"
-    ? value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, max)
+    ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max)
     : "";
 }
 
@@ -15,7 +15,7 @@ export function isRepairableFilePath(filePath) {
 }
 
 function decodeBase64Utf8(value) {
-  const binary = atob(String(value || "").replace(/\\s/g, ""));
+  const binary = atob(String(value || "").replace(/\s/g, ""));
   const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
   return new TextDecoder().decode(bytes);
 }
@@ -53,8 +53,8 @@ async function github(env, path, options = {}) {
 
 function parseModelJson(raw) {
   const text = String(raw || "").trim()
-    .replace(/^\\x60{3}(?:json)?\\s*/i, "")
-    .replace(/\\s*\\x60{3}$/i, "");
+    .replace(/^\x60{3}(?:json)?\s*/i, "")
+    .replace(/\s*\x60{3}$/i, "");
   const first = text.indexOf("{");
   const last = text.lastIndexOf("}");
   if (first < 0 || last <= first) throw new Error("Model did not return valid JSON.");
@@ -154,7 +154,7 @@ export async function runRepair(env, report) {
     "REPORT: " + JSON.stringify(safeReport),
     "SOURCE:",
     source
-  ].join("\\n");
+  ].join("\n");
 
   const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
     messages: [
@@ -203,7 +203,7 @@ export async function runRepair(env, report) {
       body: [
         "## Automated repair proposal",
         "",
-        "ECHO Evolution proposed a visible-text-only replacement in `index.html`.",
+        "ECHO Evolution proposed a visible-text-only replacement in \`index.html\`.",
         "",
         "**Reason:** " + patch.reason,
         "",
@@ -213,7 +213,7 @@ export async function runRepair(env, report) {
         "- Draft pull request only; no merge or production deployment was performed.",
         "- No database bindings, credentials, SQL, or database access are available.",
         "- Human review and CI checks are required."
-      ].join("\\n")
+      ].join("\n")
     })
   });
 
