@@ -1,5 +1,6 @@
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const MAX_BODY_BYTES = 12 * 1024;
+const MAX_CLOCK_SKEW_SECONDS = 300;
 const ALLOWED_ORIGINS = new Set([
   "https://echoaiii.github.io",
   "http://localhost:8080",
@@ -7,31 +8,14 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 
 const SAFE_COMPONENTS = new Set([
-  "frontend",
-  "api",
-  "auth",
-  "chat",
-  "images",
-  "attachments",
-  "conversations",
-  "unknown"
+  "frontend", "api", "auth", "chat", "images",
+  "attachments", "conversations", "unknown"
 ]);
 
 const SAFE_ERROR_CODES = new Set([
-  "HTTP_400",
-  "HTTP_401",
-  "HTTP_403",
-  "HTTP_404",
-  "HTTP_413",
-  "HTTP_429",
-  "HTTP_500",
-  "HTTP_502",
-  "HTTP_503",
-  "HTTP_504",
-  "NETWORK_ERROR",
-  "TIMEOUT",
-  "JAVASCRIPT_ERROR",
-  "UNKNOWN"
+  "HTTP_400", "HTTP_401", "HTTP_403", "HTTP_404", "HTTP_413",
+  "HTTP_429", "HTTP_500", "HTTP_502", "HTTP_503", "HTTP_504",
+  "NETWORK_ERROR", "TIMEOUT", "JAVASCRIPT_ERROR", "UNKNOWN"
 ]);
 
 function response(data, status = 200, origin = null) {
@@ -40,51 +24,27 @@ function response(data, status = 200, origin = null) {
     "cache-control": "no-store",
     "vary": "Origin"
   };
-
   if (origin && ALLOWED_ORIGINS.has(origin)) {
     headers["access-control-allow-origin"] = origin;
   }
-
   return new Response(JSON.stringify(data), { status, headers });
-}
-
-function constantTimeEqual(a, b) {
-  if (typeof a !== "string" || typeof b !== "string") return false;
-  const left = new TextEncoder().encode(a);
-  const right = new TextEncoder().encode(b);
-  if (left.length !== right.length) return false;
-  let diff = 0;
-  for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
-  return diff === 0;
 }
 
 function safeString(value, max = 120) {
   if (typeof value !== "string") return "";
-  return value
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, max);
+  return value.replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ").trim().slice(0, max);
 }
 
 function validateReport(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return null;
-  }
-
-  // Deliberately accept a small allowlist. Never accept message text,
-  // request/response bodies, cookies, authorization headers, tokens,
-  // recovery codes, uploaded files, images, or arbitrary stack traces.
-  const component = SAFE_COMPONENTS.has(body.component)
-    ? body.component
-    : "unknown";
-  const errorCode = SAFE_ERROR_CODES.has(body.errorCode)
-    ? body.errorCode
-    : "UNKNOWN";
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const component = SAFE_COMPONENTS.has(body.component) ? body.component : "unknown";
+  const errorCode = SAFE_ERROR_CODES.has(body.errorCode) ? body.errorCode : "UNKNOWN";
   const status = Number.isInteger(body.status) && body.status >= 0 && body.status <= 599
-    ? body.status
-    : null;
+    ? body.status : null;
 
+  // Strict allowlist: no free text, stack traces, message content, secrets,
+  // tokens, cookies, recovery codes, file data, or image data.
   return {
     component,
     errorCode,
@@ -96,37 +56,57 @@ function validateReport(body) {
   };
 }
 
-async function readJson(request) {
+async function readRawBody(request) {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > MAX_BODY_BYTES) return null;
-
   const raw = await request.text();
   if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return null;
+  return raw;
+}
 
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
+function fromHex(hex) {
+  if (typeof hex !== "string" || !/^[0-9a-f]{64}$/i.test(hex)) return null;
+  const bytes = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return bytes;
+}
+
+async function verifySignature(rawBody, timestamp, signature, secret, nowSeconds) {
+  if (!secret || !/^\d{10}$/.test(timestamp || "")) return false;
+  const sentAt = Number(timestamp);
+  if (!Number.isSafeInteger(sentAt) || Math.abs(nowSeconds - sentAt) > MAX_CLOCK_SKEW_SECONDS) {
+    return false;
   }
+  const supplied = fromHex(signature);
+  if (!supplied) return false;
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"]
+  );
+  const signed = new TextEncoder().encode(timestamp + "." + rawBody);
+  return crypto.subtle.verify("HMAC", key, supplied, signed);
 }
 
 async function diagnose(env, report) {
   if (!env.AI) {
     return {
-      diagnosis: "تم استلام تقرير تقني منقح. تحليل الذكاء الاصطناعي غير مفعّل بعد.",
+      diagnosis: "تم استلام تقرير تقني منقح. تحليل الذكاء الاصطناعي غير مفعّل.",
       category: "unclassified",
       severity: report.status >= 500 ? "high" : "normal",
-      recommendedAction: "راجع سجل Cloudflare المنقح وحدد سبب الخطأ قبل اقتراح تعديل."
+      recommendedAction: "راجع سجلات التشغيل المنقحة قبل اقتراح تعديل."
     };
   }
 
   const prompt = [
     "أنت محلل أعطال تقني لمشروع ECHO.",
     "حلل البيانات التقنية المسموح بها فقط.",
-    "لا تطلب بيانات شخصية أو محتوى محادثات أو أسرار.",
-    "لا تقترح أو تنفذ أي تعديل في قواعد البيانات أو SQL أو migrations.",
+    "لا تفترض سببًا مؤكدًا دون دليل.",
+    "لا تقترح أو تنفذ SQL أو تغييرات D1 أو أي تعديل لقواعد البيانات.",
     "أعد JSON فقط بالحقول: category, severity, diagnosis, recommendedAction.",
-    "اجعل التشخيص احتماليًا إذا كانت الأدلة غير كافية.",
     "بيانات الخطأ:",
     JSON.stringify(report)
   ].join("\n");
@@ -140,17 +120,12 @@ async function diagnose(env, report) {
     chat_template_kwargs: { enable_thinking: false, clear_thinking: true }
   });
 
-  const raw = result?.response
-    || result?.choices?.[0]?.message?.content
-    || "";
-
+  const raw = result?.response || result?.choices?.[0]?.message?.content || "";
   try {
-    const parsed = JSON.parse(String(raw).replace(/^```json\s*/i, "").replace(/\s*```$/, ""));
+    const parsed = JSON.parse(String(raw).replace(/^\x60\x60\x60json\s*/i, "").replace(/\s*\x60\x60\x60$/, ""));
     return {
       category: safeString(parsed.category, 40) || "unclassified",
-      severity: ["low", "normal", "high", "critical"].includes(parsed.severity)
-        ? parsed.severity
-        : "normal",
+      severity: ["low", "normal", "high", "critical"].includes(parsed.severity) ? parsed.severity : "normal",
       diagnosis: safeString(parsed.diagnosis, 700),
       recommendedAction: safeString(parsed.recommendedAction, 500)
     };
@@ -170,14 +145,12 @@ export default {
     const origin = request.headers.get("Origin");
 
     if (request.method === "OPTIONS") {
-      if (origin && !ALLOWED_ORIGINS.has(origin)) {
-        return new Response(null, { status: 403 });
-      }
+      if (origin && !ALLOWED_ORIGINS.has(origin)) return new Response(null, { status: 403 });
       return new Response(null, {
         status: 204,
         headers: {
           "access-control-allow-methods": "GET, POST, OPTIONS",
-          "access-control-allow-headers": "Content-Type, Authorization",
+          "access-control-allow-headers": "Content-Type, X-Echo-Timestamp, X-Echo-Signature",
           "access-control-allow-origin": origin || "null",
           "vary": "Origin"
         }
@@ -203,28 +176,28 @@ export default {
       return response({ error: "Not found" }, 404, origin);
     }
 
-    if (!env.EVOLUTION_INGEST_TOKEN) {
+    if (!env.EVOLUTION_INGEST_SECRET) {
       return response({ error: "Evolution ingestion is not configured." }, 503, origin);
     }
 
-    const authorization = request.headers.get("Authorization") || "";
-    const supplied = authorization.startsWith("Bearer ")
-      ? authorization.slice(7)
-      : "";
+    const rawBody = await readRawBody(request);
+    if (rawBody === null) return response({ error: "Invalid or oversized body." }, 400, origin);
 
-    if (!constantTimeEqual(supplied, env.EVOLUTION_INGEST_TOKEN)) {
-      return response({ error: "Unauthorized" }, 401, origin);
-    }
+    const valid = await verifySignature(
+      rawBody,
+      request.headers.get("X-Echo-Timestamp"),
+      request.headers.get("X-Echo-Signature"),
+      env.EVOLUTION_INGEST_SECRET,
+      Math.floor(Date.now() / 1000)
+    );
+    if (!valid) return response({ error: "Unauthorized" }, 401, origin);
 
-    const body = await readJson(request);
-    if (!body) {
-      return response({ error: "Invalid or oversized JSON body." }, 400, origin);
-    }
+    let body;
+    try { body = JSON.parse(rawBody); }
+    catch { return response({ error: "Invalid JSON." }, 400, origin); }
 
     const report = validateReport(body);
-    if (!report || !report.component || !report.errorCode) {
-      return response({ error: "Invalid report." }, 400, origin);
-    }
+    if (!report) return response({ error: "Invalid report." }, 400, origin);
 
     try {
       const analysis = await diagnose(env, report);
@@ -237,7 +210,7 @@ export default {
         nextStep: "diagnosis_only"
       }, 200, origin);
     } catch {
-      // Do not log request bodies, authorization headers, or model output.
+      // Never log request bodies, signatures, secrets, or model output.
       return response({ error: "Diagnosis temporarily unavailable." }, 502, origin);
     }
   }
