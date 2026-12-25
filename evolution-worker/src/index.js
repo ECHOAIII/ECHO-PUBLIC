@@ -173,6 +173,7 @@ export default {
         status: "dependency-proposals-enabled",
         version: VERSION,
         databaseAccess: false,
+        automaticCodeChanges: false,
         automaticDependencyInstallation: false,
         dependencyPullRequests: true,
         automaticMerge: false,
