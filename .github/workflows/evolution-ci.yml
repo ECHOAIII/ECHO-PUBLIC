@@ -4,9 +4,6 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - "evolution-worker/**"
-      - ".github/workflows/evolution-ci.yml"
 
 permissions:
   contents: read
@@ -16,35 +13,27 @@ jobs:
     name: evolution-tests
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout proposed ECHO change
         uses: actions/checkout@v4
 
-      - name: Skip until the Evolution Worker is present on the PR
-        id: detect
-        run: |
-          if [ -f evolution-worker/package.json ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Checkout isolated Evolution Worker source
+        uses: actions/checkout@v4
+        with:
+          ref: echo-evolution
+          path: worker-source
 
       - name: Setup Node.js
-        if: steps.detect.outputs.present == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install dependencies
-        if: steps.detect.outputs.present == 'true'
-        working-directory: evolution-worker
-        run: npm install
+      - name: Verify proposed site file exists
+        run: test -s index.html
 
-      - name: Syntax check
-        if: steps.detect.outputs.present == 'true'
-        working-directory: evolution-worker
+      - name: Check Evolution Worker JavaScript syntax
+        working-directory: worker-source/evolution-worker
         run: npm run check
 
-      - name: Run tests
-        if: steps.detect.outputs.present == 'true'
-        working-directory: evolution-worker
+      - name: Run Evolution security boundary tests
+        working-directory: worker-source/evolution-worker
         run: npm test
