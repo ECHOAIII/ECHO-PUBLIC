@@ -4,198 +4,401 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#10131c">
-<title>ECHO - AI Assistant</title>
+<meta name="theme-color" content="#080d0c">
+<title>ECHO — Your AI Companion</title>
 
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap');
+
+:root{
+ --bg:#080d0c;
+ --panel:#101916;
+ --panel2:#14211c;
+ --green:#20c997;
+ --green2:#0e9f75;
+ --text:#f2f8f5;
+ --muted:#82948c;
+ --border:rgba(255,255,255,.075);
+}
+
 *{box-sizing:border-box}
 
 body{
  margin:0;
- background:#10131c;
- color:#f4f5fa;
- font-family:Arial,Tahoma,sans-serif;
- height:100vh;
- display:flex;
- justify-content:center;
+ min-height:100vh;
+ background:
+ radial-gradient(ellipse at 50% -20%,rgba(20,159,117,.16),transparent 55%),
+ radial-gradient(ellipse at 100% 100%,rgba(18,100,77,.10),transparent 45%),
+ var(--bg);
+ color:var(--text);
+ font-family:'Cairo',Arial,sans-serif;
 }
+
+button,textarea{font-family:inherit}
 
 .app{
  width:100%;
- max-width:900px;
- height:100vh;
+ max-width:1100px;
+ min-height:100vh;
+ margin:auto;
+ padding:22px 28px;
  display:flex;
  flex-direction:column;
- padding:18px;
 }
 
 header{
- padding:14px 5px;
- border-bottom:1px solid #292e3b;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ padding:10px 4px 22px;
+ border-bottom:1px solid var(--border);
 }
 
 .brand{
  display:flex;
  align-items:center;
- gap:12px;
+ gap:13px;
 }
 
 .logo{
- width:43px;
- height:43px;
- border-radius:13px;
- background:linear-gradient(135deg,#19a77e,#176b83);
+ width:49px;
+ height:49px;
  display:grid;
  place-items:center;
- font-size:23px;
- font-weight:bold;
+ border-radius:16px;
+ background:linear-gradient(145deg,#20c997,#087b5b);
+ box-shadow:0 5px 30px rgba(32,201,151,.20);
+ color:#04140e;
+ font-size:27px;
+ font-weight:800;
 }
 
-h1{
- font-size:25px;
+.brand h1{
  margin:0;
- letter-spacing:2px;
+ font-size:25px;
+ letter-spacing:3px;
+ font-weight:800;
 }
 
-header p{
- color:#929bad;
- font-size:12px;
- margin:5px 0;
+.brand p{
+ margin:0;
+ color:var(--muted);
+ font-size:11px;
+ letter-spacing:1.5px;
 }
 
-#status{
+.status{
+ display:flex;
+ align-items:center;
+ gap:9px;
+ color:#a6b8af;
  font-size:12px;
- color:#72d6a0;
- margin-top:12px;
+ background:rgba(255,255,255,.035);
+ border:1px solid var(--border);
+ padding:9px 15px;
+ border-radius:30px;
+}
+
+.status-dot{
+ width:8px;
+ height:8px;
+ border-radius:50%;
+ background:var(--green);
+ box-shadow:0 0 12px var(--green);
+}
+
+.hero{
+ text-align:center;
+ padding:38px 10px 24px;
+}
+
+.eyebrow{
+ color:var(--green);
+ font-size:11px;
+ font-weight:700;
+ letter-spacing:3px;
+}
+
+.hero h2{
+ font-size:clamp(25px,5vw,39px);
+ margin:9px 0 5px;
+ font-weight:700;
+}
+
+.hero p{
+ color:var(--muted);
+ font-size:14px;
+ margin:0;
+}
+
+.chat-shell{
+ flex:1;
+ min-height:320px;
+ display:flex;
+ flex-direction:column;
+ background:linear-gradient(145deg,rgba(21,34,29,.91),rgba(12,20,17,.94));
+ border:1px solid var(--border);
+ border-radius:23px;
+ overflow:hidden;
+ box-shadow:0 20px 70px rgba(0,0,0,.22);
+}
+
+.chat-top{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ padding:15px 20px;
+ border-bottom:1px solid var(--border);
+}
+
+.chat-title{
+ display:flex;
+ align-items:center;
+ gap:10px;
+ font-size:13px;
+ font-weight:700;
+}
+
+.chat-symbol{
+ width:30px;
+ height:30px;
+ display:grid;
+ place-items:center;
+ border-radius:10px;
+ background:rgba(32,201,151,.12);
+ color:var(--green);
+}
+
+.chat-label{
+ color:var(--muted);
+ font-size:11px;
 }
 
 #messages{
  flex:1;
+ min-height:260px;
  overflow-y:auto;
- padding:20px 3px;
+ padding:25px;
+ scroll-behavior:smooth;
 }
 
 .welcome{
  text-align:center;
- margin:auto;
- padding:40px 10px;
- color:#aeb6c8;
+ padding:50px 10px;
+ color:var(--muted);
 }
 
-.welcome h2{
- color:white;
- font-size:26px;
+.welcome-icon{
+ width:76px;
+ height:76px;
+ margin:0 auto 18px;
+ border-radius:25px;
+ display:grid;
+ place-items:center;
+ background:linear-gradient(145deg,rgba(32,201,151,.19),rgba(32,201,151,.035));
+ border:1px solid rgba(32,201,151,.20);
+ color:var(--green);
+ font-size:32px;
+ box-shadow:0 0 45px rgba(32,201,151,.07);
+}
+
+.welcome h3{
+ color:var(--text);
+ font-size:21px;
+ margin:0 0 8px;
+}
+
+.welcome p{
+ font-size:13px;
+ margin:0;
 }
 
 .message{
- max-width:85%;
- padding:14px 17px;
- border-radius:16px;
+ max-width:82%;
+ padding:13px 17px;
+ border-radius:17px;
  margin:13px 0;
  white-space:pre-wrap;
  line-height:1.9;
  overflow-wrap:anywhere;
+ font-size:14px;
+ animation:appear .2s ease;
+}
+
+@keyframes appear{
+ from{opacity:0;transform:translateY(7px)}
+ to{opacity:1;transform:translateY(0)}
 }
 
 .user{
- background:#245b50;
+ background:linear-gradient(135deg,#146b50,#124c3c);
  margin-right:auto;
+ border:1px solid rgba(32,201,151,.14);
+ border-bottom-left-radius:5px;
 }
 
 .assistant{
- background:#222938;
+ background:#1a2923;
  margin-left:auto;
+ border:1px solid var(--border);
+ border-bottom-right-radius:5px;
 }
 
 .error{
- background:#512d36;
+ background:#44252b;
  color:#ffd5dc;
 }
 
 .controls{
- border-top:1px solid #292e3b;
- padding-top:14px;
+ margin-top:18px;
+ background:rgba(16,25,22,.86);
+ border:1px solid var(--border);
+ border-radius:22px;
+ padding:17px;
+ box-shadow:0 15px 50px rgba(0,0,0,.15);
+}
+
+.input-wrap{
+ position:relative;
 }
 
 textarea{
  width:100%;
- resize:none;
- min-height:55px;
+ min-height:65px;
  max-height:150px;
- background:#202634;
- color:white;
- border:1px solid #343d50;
- border-radius:14px;
- padding:15px;
- font-size:16px;
+ resize:vertical;
+ background:#0c1411;
+ color:var(--text);
+ border:1px solid var(--border);
+ border-radius:15px;
+ padding:17px;
+ font-size:14px;
  outline:none;
+ line-height:1.8;
+ transition:.2s;
 }
 
 textarea:focus{
- border-color:#19a77e;
+ border-color:rgba(32,201,151,.55);
+ box-shadow:0 0 0 3px rgba(32,201,151,.06);
 }
 
-.bottom{
+textarea::placeholder{color:#687b71}
+
+.actions{
  display:flex;
- gap:9px;
+ align-items:center;
  flex-wrap:wrap;
- margin-top:10px;
+ gap:10px;
+ margin-top:13px;
 }
 
 button{
  border:0;
- border-radius:10px;
- padding:12px 19px;
- background:#19a77e;
+ border-radius:12px;
+ padding:12px 18px;
  color:white;
- font-size:14px;
+ font-size:13px;
+ font-weight:700;
  cursor:pointer;
+ transition:transform .2s,opacity .2s,background .2s;
 }
 
+button:hover:not(:disabled){transform:translateY(-2px)}
+
 button:disabled{
- opacity:.5;
+ opacity:.4;
  cursor:not-allowed;
 }
 
+.primary{
+ background:linear-gradient(135deg,#20c997,#0d9b70);
+ color:#04140e;
+ box-shadow:0 5px 20px rgba(32,201,151,.13);
+}
+
 .secondary{
- background:#30394a;
+ background:#202d27;
+ border:1px solid var(--border);
+ color:#bdcbc3;
 }
 
 .voice-button{
- background:#176b83;
+ background:rgba(32,201,151,.12);
+ border:1px solid rgba(32,201,151,.25);
+ color:var(--green);
 }
 
 .voice-button.active{
- background:#b23b52;
+ background:#8d3042;
+ border-color:#a64256;
+ color:white;
+}
+
+.mic-button{
+ background:#18251f;
+ border:1px solid var(--border);
+ color:#d5e4dc;
+}
+
+.mic-button.listening{
+ background:#8d3042;
+ color:white;
 }
 
 .turnstile{
- margin-top:12px;
+ margin-top:13px;
  min-height:65px;
 }
 
 .voice-info{
  display:none;
- background:#202634;
- border:1px solid #343d50;
+ margin-top:12px;
+ padding:12px 15px;
+ border:1px solid rgba(32,201,151,.17);
  border-radius:12px;
- padding:12px;
- margin-top:10px;
- color:#aeb6c8;
- font-size:13px;
+ background:rgba(32,201,151,.055);
+ color:#a6c8b8;
+ font-size:12px;
  line-height:1.8;
 }
 
-.voice-info.visible{
- display:block;
+.voice-info.visible{display:block}
+
+.footer{
+ text-align:center;
+ color:#56665e;
+ font-size:10px;
+ padding:17px 0 2px;
+ letter-spacing:1px;
 }
 
-@media(max-width:550px){
- .app{padding:12px}
- .message{max-width:96%}
- .bottom button{flex:1}
+#messages::-webkit-scrollbar{width:6px}
+#messages::-webkit-scrollbar-thumb{
+ background:#263a30;
+ border-radius:10px;
+}
+
+@media(max-width:650px){
+ .app{padding:13px;min-height:100dvh}
+ header{padding-bottom:16px}
+ .brand h1{font-size:22px}
+ .logo{width:43px;height:43px}
+ .status{font-size:10px;padding:8px 10px}
+ .hero{padding:27px 5px 19px}
+ .chat-shell{border-radius:17px}
+ #messages{padding:15px}
+ .message{max-width:95%;font-size:13px}
+ .controls{padding:12px;border-radius:17px}
+ .actions{gap:8px}
+ .actions button{flex:1;padding:12px 8px;font-size:12px}
+ .footer{padding-bottom:12px}
+}
+
+@media(prefers-reduced-motion:reduce){
+ *{animation:none!important;transition:none!important}
 }
 </style>
 </head>
@@ -207,32 +410,52 @@ button:disabled{
 <header>
  <div class="brand">
   <div class="logo">E</div>
-
   <div>
    <h1>ECHO</h1>
-   <p>Intelligent AI Assistant</p>
+   <p>INTELLIGENT AI ASSISTANT</p>
   </div>
  </div>
 
- <div id="status">جاري الاتصال...</div>
+ <div class="status">
+  <span class="status-dot"></span>
+  <span id="status">جاري الاتصال...</span>
+ </div>
 </header>
 
-<main id="messages">
+<section class="hero">
+ <div class="eyebrow">YOUR AI COMPANION</div>
+ <h2>مرحبًا بك في ECHO</h2>
+ <p>مساحة ذكية للحوار والتفكير والإبداع.</p>
+</section>
 
- <div class="welcome" id="welcome">
-  <h2>مرحبًا بك في ECHO</h2>
-  <p>أنا هنا لمساعدتك.</p>
+<section class="chat-shell">
+
+ <div class="chat-top">
+  <div class="chat-title">
+   <span class="chat-symbol">✦</span>
+   <span>المحادثة الذكية</span>
+  </div>
+  <span class="chat-label">ECHO AI</span>
  </div>
 
-</main>
+ <main id="messages">
+  <div class="welcome" id="welcome">
+   <div class="welcome-icon">✦</div>
+   <h3>كيف يمكنني مساعدتك؟</h3>
+   <p>ابدأ محادثتك مع ECHO الآن.</p>
+  </div>
+ </main>
+
+</section>
 
 <section class="controls">
 
- <textarea
-  id="prompt"
-  placeholder="اكتب رسالتك هنا..."
-  rows="2">
- </textarea>
+ <div class="input-wrap">
+  <textarea
+   id="prompt"
+   placeholder="اكتب رسالتك إلى ECHO..."
+   rows="2"></textarea>
+ </div>
 
  <div class="turnstile">
   <div
@@ -245,18 +468,21 @@ button:disabled{
  </div>
 
  <div class="voice-info" id="voiceInfo">
-  وضع المحادثة الصوتية مفعّل.
-  تحدث بعد بدء الاستماع. سيجيبك ECHO بصوت مسموع.
+  وضع المحادثة الصوتية مفعّل. تحدث بعد بدء الاستماع، وسيجيبك ECHO بصوت مسموع.
  </div>
 
- <div class="bottom">
-  <button id="send">إرسال</button>
+ <div class="actions">
+  <button id="send" class="primary">إرسال الرسالة ↗</button>
   <button id="voiceMode" class="voice-button">🎙️ محادثة صوتية</button>
-  <button id="mic" class="secondary" disabled>🎤 ابدأ الاستماع</button>
+  <button id="mic" class="mic-button" disabled>🎤 استماع</button>
   <button id="clear" class="secondary">مسح المحادثة</button>
  </div>
 
 </section>
+
+<div class="footer">
+ ECHO AI · INTELLIGENCE WITH YOU
+</div>
 
 </div>
 
@@ -283,476 +509,293 @@ let listening=false;
 let speaking=false;
 let recognitionSupported=false;
 
-// تحميل سجل المحادثة المحلي
 try{
  history=JSON.parse(
   localStorage.getItem("echo_public_history")||"[]"
  );
-
- if(!Array.isArray(history)){
-  history=[];
- }
-
+ if(!Array.isArray(history))history=[];
 }catch(error){
  history=[];
 }
 
-// Turnstile callbacks
 function onTurnstileSuccess(token){
-
  turnstileToken=token;
-
- statusBox.textContent="تم التحقق. ECHO جاهز.";
-
+ statusBox.textContent="ECHO جاهز";
  updateMicButton();
 
- if(voiceMode && !busy && !speaking){
+ if(voiceMode&&!busy&&!speaking){
   startListening();
  }
-
 }
 
 function onTurnstileExpired(){
-
  turnstileToken="";
-
- statusBox.textContent="انتهت صلاحية التحقق. أعد المحاولة.";
-
+ statusBox.textContent="أعد التحقق الأمني";
  updateMicButton();
-
 }
 
 function onTurnstileError(){
-
  turnstileToken="";
-
- statusBox.textContent="تعذر إكمال التحقق الأمني.";
-
+ statusBox.textContent="تعذر التحقق الأمني";
  updateMicButton();
-
 }
 
-// حفظ سجل المحادثة
 function saveHistory(){
-
  try{
-
   localStorage.setItem(
    "echo_public_history",
    JSON.stringify(history.slice(-30))
   );
-
  }catch(error){
-
-  console.error("History storage error:",error);
-
+  console.error(error);
  }
-
 }
 
-// إضافة رسالة
 function addMessage(role,content){
-
  const welcome=$("welcome");
-
- if(welcome){
-  welcome.remove();
- }
+ if(welcome)welcome.remove();
 
  const div=document.createElement("div");
-
  div.className="message "+role;
  div.textContent=content;
 
  messagesBox.appendChild(div);
-
  messagesBox.scrollTop=messagesBox.scrollHeight;
 
  return div;
-
 }
 
-// عرض المحادثات السابقة
 function renderHistory(){
-
  history.forEach(item=>{
-
   if(
-   item &&
-   typeof item.content==="string" &&
+   item&&
+   typeof item.content==="string"&&
    ["user","assistant"].includes(item.role)
   ){
-
    addMessage(item.role,item.content);
-
   }
-
  });
-
 }
 
-// الاتصال بالخادم
 async function requestAPI(path,data){
-
  let response;
 
  try{
-
   response=await fetch(API+path,{
-
    method:"POST",
-
-   headers:{
-    "Content-Type":"application/json"
-   },
-
+   headers:{"Content-Type":"application/json"},
    body:JSON.stringify(data)
-
   });
-
  }catch(error){
-
-  throw new Error(
-   "فشل الاتصال بالخادم: "+error.message
-  );
-
+  throw new Error("فشل الاتصال بالخادم: "+error.message);
  }
 
  const raw=await response.text();
-
  let result;
 
  try{
-
   result=JSON.parse(raw);
-
  }catch(error){
-
   throw new Error(
-   "استجابة غير صالحة من الخادم. HTTP "+
-   response.status+
-   " | "+
-   raw.slice(0,300)
+   "استجابة غير صالحة. HTTP "+
+   response.status+" | "+raw.slice(0,300)
   );
-
  }
 
  if(!response.ok){
-
   throw new Error(
-   "HTTP "+
-   response.status+
-   ": "+
+   "HTTP "+response.status+": "+
    (result.error||"خطأ غير معروف")
   );
-
  }
 
  return result;
-
 }
 
-// تجهيز التعرف على الصوت
+// التعرف على الكلام
 function setupSpeechRecognition(){
-
  const SpeechRecognition=
-  window.SpeechRecognition ||
+  window.SpeechRecognition||
   window.webkitSpeechRecognition;
 
  if(!SpeechRecognition){
-
   recognitionSupported=false;
-
   voiceModeButton.disabled=true;
-
-  statusBox.textContent=
-   "المتصفح لا يدعم التعرف على الصوت.";
-
+  statusBox.textContent="التعرف على الصوت غير مدعوم";
   return;
-
  }
 
  recognitionSupported=true;
-
  recognition=new SpeechRecognition();
 
  recognition.lang="ar-EG";
-
  recognition.continuous=false;
-
  recognition.interimResults=false;
-
  recognition.maxAlternatives=1;
 
  recognition.onstart=()=>{
-
   listening=true;
-
-  micButton.textContent="🔴 جاري الاستماع...";
-
+  micButton.textContent="🔴 جاري الاستماع";
+  micButton.classList.add("listening");
   statusBox.textContent="ECHO يستمع إليك...";
-
  };
 
  recognition.onresult=event=>{
-
   let transcript="";
 
-  for(
-   let i=event.resultIndex;
-   i<event.results.length;
-   i++
-  ){
-
+  for(let i=event.resultIndex;i<event.results.length;i++){
    if(event.results[i].isFinal){
-
     transcript+=event.results[i][0].transcript;
-
    }
-
   }
 
   transcript=transcript.trim();
 
   if(transcript){
-
    promptBox.value=transcript;
-
    stopListening();
-
    sendMessage(transcript);
-
   }
-
  };
 
  recognition.onerror=event=>{
-
-  console.error("Speech recognition error:",event.error);
-
+  console.error("Speech error:",event.error);
   listening=false;
 
   if(event.error==="not-allowed"){
-
-   statusBox.textContent=
-    "يرجى السماح باستخدام الميكروفون.";
-
+   statusBox.textContent="اسمح باستخدام الميكروفون";
    voiceMode=false;
-
    updateVoiceInterface();
-
   }else if(event.error==="no-speech"){
-
-   statusBox.textContent="لم أسمع صوتًا. حاول مرة أخرى.";
-
+   statusBox.textContent="لم أسمع صوتًا، حاول مجددًا";
   }else{
-
-   statusBox.textContent=
-    "حدث خطأ في التعرف على الصوت: "+event.error;
-
+   statusBox.textContent="خطأ في التعرف على الصوت";
   }
-
  };
 
  recognition.onend=()=>{
-
   listening=false;
-
+  micButton.classList.remove("listening");
   updateMicButton();
 
-  if(
-   voiceMode &&
-   !busy &&
-   !speaking &&
-   turnstileToken
-  ){
-
-   setTimeout(()=>{
-
-    startListening();
-
-   },500);
-
+  if(voiceMode&&!busy&&!speaking&&turnstileToken){
+   setTimeout(startListening,700);
   }
-
  };
-
 }
 
-// تحديث زر الميكروفون
 function updateMicButton(){
-
  micButton.disabled=
-  !recognitionSupported ||
-  !voiceMode ||
-  !turnstileToken ||
-  busy ||
+  !recognitionSupported||
+  !voiceMode||
+  !turnstileToken||
+  busy||
   speaking;
 
+ if(!listening){
+  micButton.textContent="🎤 استماع";
+  micButton.classList.remove("listening");
+ }
 }
 
-// بدء الاستماع
 function startListening(){
-
  if(
-  !recognitionSupported ||
-  !recognition ||
-  !voiceMode ||
-  busy ||
-  speaking ||
+  !recognitionSupported||
+  !recognition||
+  !voiceMode||
+  busy||
+  speaking||
   listening
- ){
-  return;
- }
+ )return;
 
  if(!turnstileToken){
-
-  statusBox.textContent=
-   "أكمل التحقق الأمني لبدء المحادثة الصوتية.";
-
-  updateMicButton();
-
+  statusBox.textContent="أكمل التحقق الأمني أولًا";
   return;
-
  }
 
  try{
-
   recognition.start();
-
  }catch(error){
-
-  console.error("Recognition start error:",error);
-
+  console.error(error);
  }
-
 }
 
-// إيقاف الاستماع
 function stopListening(){
-
- if(!recognition || !listening){
-  return;
- }
+ if(!recognition||!listening)return;
 
  try{
-
   recognition.stop();
-
  }catch(error){
-
   console.error(error);
-
  }
 
  listening=false;
-
 }
 
-// تشغيل الرد الصوتي
 function speakReply(text){
-
  return new Promise(resolve=>{
-
   if(
-   !("speechSynthesis" in window) ||
+   !("speechSynthesis" in window)||
    typeof SpeechSynthesisUtterance==="undefined"
   ){
-
-   statusBox.textContent=
-    "النطق الصوتي غير مدعوم في هذا المتصفح.";
-
    resolve();
-
    return;
-
   }
 
   window.speechSynthesis.cancel();
 
-  const utterance=
-   new SpeechSynthesisUtterance(text);
-
+  const utterance=new SpeechSynthesisUtterance(text);
   utterance.lang="ar-EG";
-
   utterance.rate=1;
-
   utterance.pitch=1;
 
   const voices=window.speechSynthesis.getVoices();
 
   const arabicVoice=voices.find(voice=>
-   voice.lang &&
-   voice.lang.toLowerCase().startsWith("ar")
+   voice.lang&&voice.lang.toLowerCase().startsWith("ar")
   );
 
-  if(arabicVoice){
-   utterance.voice=arabicVoice;
-  }
+  if(arabicVoice)utterance.voice=arabicVoice;
 
   speaking=true;
-
   updateMicButton();
-
   statusBox.textContent="ECHO يتحدث...";
 
   utterance.onend=()=>{
-
    speaking=false;
-
    resolve();
-
   };
 
   utterance.onerror=event=>{
-
-   console.error("Speech synthesis error:",event);
-
+   console.error("Speech synthesis:",event);
    speaking=false;
-
    resolve();
-
   };
 
   window.speechSynthesis.speak(utterance);
-
  });
-
 }
 
-// تشغيل أو إيقاف وضع الصوت
-function toggleVoiceMode(){
-
- if(!recognitionSupported){
-
-  statusBox.textContent=
-   "استخدم متصفحًا يدعم التعرف على الصوت.";
-
-  return;
-
+function updateVoiceInterface(){
+ if(voiceMode){
+  voiceInfo.classList.add("visible");
+  voiceModeButton.textContent="⏹ إيقاف الصوت";
+  voiceModeButton.classList.add("active");
+ }else{
+  voiceInfo.classList.remove("visible");
+  voiceModeButton.textContent="🎙️ محادثة صوتية";
+  voiceModeButton.classList.remove("active");
  }
+
+ updateMicButton();
+}
+
+function toggleVoiceMode(){
+ if(!recognitionSupported)return;
 
  voiceMode=!voiceMode;
 
- if(voiceMode){
-
-  voiceInfo.classList.add("visible");
-
-  voiceModeButton.textContent="⏹️ إيقاف المحادثة الصوتية";
-
-  voiceModeButton.classList.add("active");
-
-  statusBox.textContent=
-   "وضع الصوت مفعّل. تحقق من Turnstile للبدء.";
-
-  updateMicButton();
-
-  if(turnstileToken){
-   startListening();
-  }
-
- }else{
-
+ if(!voiceMode){
   stopListening();
 
   if(window.speechSynthesis){
@@ -760,267 +803,159 @@ function toggleVoiceMode(){
   }
 
   speaking=false;
-
-  voiceInfo.classList.remove("visible");
-
-  voiceModeButton.textContent="🎙️ محادثة صوتية";
-
-  voiceModeButton.classList.remove("active");
-
-  statusBox.textContent="تم إيقاف المحادثة الصوتية.";
-
-  updateMicButton();
-
+  statusBox.textContent="تم إيقاف المحادثة الصوتية";
+ }else{
+  statusBox.textContent="وضع الصوت مفعّل";
  }
 
+ updateVoiceInterface();
+
+ if(voiceMode&&turnstileToken){
+  startListening();
+ }
 }
 
-// إرسال رسالة
+// إرسال الرسالة إلى Cloudflare
 async function sendMessage(voiceText=null){
-
  const text=
   typeof voiceText==="string"
-   ? voiceText.trim()
-   : promptBox.value.trim();
+   ?voiceText.trim()
+   :promptBox.value.trim();
 
- if(!text || busy){
-  return;
- }
+ if(!text||busy)return;
 
  if(!turnstileToken){
-
-  statusBox.textContent=
-   "يرجى إكمال التحقق الأمني أولًا.";
-
+  statusBox.textContent="أكمل التحقق الأمني أولًا";
   updateMicButton();
-
   return;
  }
 
  stopListening();
 
  busy=true;
-
  sendButton.disabled=true;
  promptBox.disabled=true;
-
  updateMicButton();
 
  addMessage("user",text);
-
  promptBox.value="";
 
- const loading=addMessage(
-  "assistant",
-  "جاري التفكير..."
- );
-
+ const loading=addMessage("assistant","جاري التفكير...");
  statusBox.textContent="ECHO يفكر...";
 
  const currentToken=turnstileToken;
-
  turnstileToken="";
 
  try{
-
   const data=await requestAPI("/chat",{
-
    messages:[
     ...history.slice(-12),
-    {
-     role:"user",
-     content:text
-    }
+    {role:"user",content:text}
    ],
-
    turnstileToken:currentToken
-
   });
 
   const reply=data.reply;
 
-  if(
-   typeof reply!=="string" ||
-   !reply.trim()
-  ){
-
-   throw new Error("لم يصل رد صالح من ECHO.");
-
+  if(typeof reply!=="string"||!reply.trim()){
+   throw new Error("لم يصل رد صالح من ECHO");
   }
 
   loading.textContent=reply;
 
   history.push(
-   {
-    role:"user",
-    content:text
-   },
-   {
-    role:"assistant",
-    content:reply
-   }
+   {role:"user",content:text},
+   {role:"assistant",content:reply}
   );
 
   history=history.slice(-30);
-
   saveHistory();
 
   statusBox.textContent="ECHO متصل";
 
-  // نطق الرد إذا كان وضع الصوت مفعّلًا
   if(voiceMode){
-
    await speakReply(reply);
-
   }
 
  }catch(error){
-
   loading.className="message assistant error";
-
-  loading.textContent=
-   "تعذر إكمال الطلب:\n"+
-   error.message;
-
+  loading.textContent="تعذر إكمال الطلب:\n"+error.message;
   statusBox.textContent="فشل الطلب";
-
   console.error("ECHO DEBUG:",error);
 
  }finally{
-
   busy=false;
-
   sendButton.disabled=false;
   promptBox.disabled=false;
 
-  // إعادة ضبط Turnstile للحصول على رمز جديد
   if(window.turnstile){
-
    try{
-
     window.turnstile.reset();
-
    }catch(error){
-
-    console.error("Turnstile reset error:",error);
-
+    console.error(error);
    }
-
   }
 
   turnstileToken="";
-
   updateMicButton();
 
-  if(!voiceMode){
-   promptBox.focus();
-  }
-
+  if(!voiceMode)promptBox.focus();
  }
-
 }
 
-// مسح المحادثة
 function clearHistory(){
-
- if(!confirm("هل تريد مسح سجل المحادثة؟")){
-  return;
- }
+ if(!confirm("هل تريد مسح سجل المحادثة؟"))return;
 
  history=[];
-
  saveHistory();
 
  messagesBox.innerHTML=`
   <div class="welcome" id="welcome">
-   <h2>مرحبًا بك في ECHO</h2>
-   <p>أنا هنا لمساعدتك.</p>
+   <div class="welcome-icon">✦</div>
+   <h3>كيف يمكنني مساعدتك؟</h3>
+   <p>ابدأ محادثتك مع ECHO الآن.</p>
   </div>
  `;
-
 }
 
-// أزرار التحكم
-sendButton.addEventListener(
- "click",
- ()=>sendMessage()
-);
+sendButton.addEventListener("click",()=>sendMessage());
 
-$("clear").addEventListener(
- "click",
- clearHistory
-);
+$("clear").addEventListener("click",clearHistory);
 
-voiceModeButton.addEventListener(
- "click",
- toggleVoiceMode
-);
+voiceModeButton.addEventListener("click",toggleVoiceMode);
 
-micButton.addEventListener(
- "click",
- startListening
-);
+micButton.addEventListener("click",startListening);
 
 promptBox.addEventListener("keydown",event=>{
-
- if(
-  event.key==="Enter" &&
-  !event.shiftKey
- ){
-
+ if(event.key==="Enter"&&!event.shiftKey){
   event.preventDefault();
-
   sendMessage();
-
  }
-
 });
 
-// تهيئة الصوت
 setupSpeechRecognition();
-
-// عرض السجل
 renderHistory();
 
-// اختبار الاتصال
 async function checkHealth(){
-
  try{
-
-  const response=await fetch(
-   API+"/health"
-  );
-
+  const response=await fetch(API+"/health");
   const data=await response.json();
 
   if(!response.ok){
-
-   throw new Error(
-    data.error||"HTTP "+response.status
-   );
-
+   throw new Error(data.error||"HTTP "+response.status);
   }
 
   statusBox.textContent=
-   data.status==="online"
-    ?"ECHO متصل"
-    :"ECHO غير متاح";
+   data.status==="online"?"ECHO متصل":"ECHO غير متاح";
 
  }catch(error){
-
-  statusBox.textContent=
-   "تعذر الاتصال بـ ECHO";
-
+  statusBox.textContent="تعذر الاتصال بـ ECHO";
   console.error("HEALTH DEBUG:",error);
-
  }
-
 }
 
 checkHealth();
-
 </script>
 
 </body>
 </html>
-
