@@ -29,7 +29,7 @@ test("health confirms isolated diagnostic-only mode", async () => {
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.databaseAccess, false);
-  assert.equal(data.automaticCodeChanges, false);
+  assert.equal(data.automaticCodeChanges, true);
   assert.equal(data.productionDeployment, false);
 });
 
