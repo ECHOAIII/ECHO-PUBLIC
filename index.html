@@ -219,6 +219,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  .sidebar.mobile-open{transform:translateX(0)}
  .sidebar.collapsed{width:280px;min-width:280px;transform:translateX(105%)}
  .overlay.show{display:block}
+ .overlay{z-index:25}
+ .sidebar{z-index:30}
  .mobile-brand{display:block}
  .top-title{display:none}
  .topbar{padding:0 10px}
@@ -339,7 +341,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* CONFIG */
 const API_URL="https://echo-api.khaled-alsawey-77.workers.dev";
 const TURNSTILE_SITE_KEY="0x4AAAAAAHAXkm0fQG_0fvhr";
-const MAX_FILES=5,MAX_IMAGES=3,MAX_IMAGE_BYTES=3.8*1024*1024;
+
+/* تم ضبط حجم الصورة ليتوافق مع Worker */
+const MAX_FILES=5;
+const MAX_IMAGES=3;
+const MAX_IMAGE_BYTES=1.5*1024*1024;
+
 const $=id=>document.getElementById(id);
 
 let chats=[],activeId=null,files=[];
@@ -349,7 +356,7 @@ let sending=false,controller=null;
 let voiceMode=false,recognition=null,listening=false;
 let finalTranscript="",shouldSendVoice=false,popupChatId=null;
 
-/* STORAGE - REPAIRED */
+/* STORAGE */
 
 function normalizeChat(chat){
  if(!chat||typeof chat!=="object")return null;
@@ -453,7 +460,7 @@ function renameChat(id){
  }
 }
 
-/* SIDEBAR - REPAIRED */
+/* SIDEBAR */
 
 function renderList(filter=""){
  const list=$("chatList");
@@ -461,7 +468,6 @@ function renderList(filter=""){
 
  const q=String(filter||"").toLowerCase();
 
- // إصلاح بيانات المحادثات القديمة قبل البحث
  chats=chats.map(normalizeChat).filter(Boolean);
 
  chats.filter(chat=>{
@@ -832,6 +838,7 @@ function dataURL(file){
   r.onerror=reject;
   r.readAsDataURL(file);
  });
+
 }
 
 async function compressImage(file){
@@ -1475,4 +1482,3 @@ const initTimer=setInterval(()=>{
 </script>
 </body>
 </html>
-
