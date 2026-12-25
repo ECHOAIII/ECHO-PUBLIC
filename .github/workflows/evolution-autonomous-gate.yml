@@ -1,0 +1,151 @@
+name: ECHO Evolution Autonomous Gate
+
+on:
+  pull_request:
+    branches:
+      - main
+      - echo-evolution
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: echo-autonomous-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate safe automated proposal
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout proposed commit without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Read proposal metadata and changed files
+        id: proposal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > /tmp/changed-files.txt
+          test -s /tmp/changed-files.txt
+          echo "base=${BASE_BRANCH}" >> "$GITHUB_OUTPUT"
+          echo "head=${HEAD_BRANCH}" >> "$GITHUB_OUTPUT"
+          echo "Changed files:"
+          cat /tmp/changed-files.txt
+
+      - name: Validate visible-text-only website repair
+        if: steps.proposal.outputs.base == 'main'
+        env:
+          HEAD_BRANCH: ${{ steps.proposal.outputs.head }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test "${HEAD_BRANCH#echo-evolution/repair-}" != "${HEAD_BRANCH}"
+          test "$(wc -l < /tmp/changed-files.txt | tr -d ' ')" = "1"
+          test "$(cat /tmp/changed-files.txt)" = "index.html"
+          git fetch --no-tags origin "$BASE_SHA"
+          git show "$BASE_SHA:index.html" > /tmp/base-index.html
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const before = fs.readFileSync("/tmp/base-index.html", "utf8");
+          const after = fs.readFileSync("index.html", "utf8");
+          const tags = value => value.match(/<[^>]*>/g) || [];
+          const protectedBlocks = value => value.match(/<(script|style|textarea|title|template|noscript|iframe|object)\b[^>]*>[\s\S]*?<\/\1\s*>/gi) || [];
+          const same = (a, b) => a.length === b.length && a.every((item, i) => item === b[i]);
+          if (!same(tags(before), tags(after))) throw new Error("HTML tags or attributes changed.");
+          if (!same(protectedBlocks(before), protectedBlocks(after))) throw new Error("Protected or executable content changed.");
+          if (before === after) throw new Error("No actual repair was proposed.");
+          NODE
+
+      - name: Validate dependency-only Evolution proposal
+        if: steps.proposal.outputs.base == 'echo-evolution'
+        env:
+          HEAD_BRANCH: ${{ steps.proposal.outputs.head }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test "${HEAD_BRANCH#echo-evolution/dependencies-}" != "${HEAD_BRANCH}"
+          test "$(wc -l < /tmp/changed-files.txt | tr -d ' ')" = "1"
+          test "$(cat /tmp/changed-files.txt)" = "evolution-worker/package.json"
+          git fetch --no-tags origin "$BASE_SHA"
+          git show "$BASE_SHA:evolution-worker/package.json" > /tmp/base-package.json
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const base = JSON.parse(fs.readFileSync("/tmp/base-package.json", "utf8"));
+          const next = JSON.parse(fs.readFileSync("evolution-worker/package.json", "utf8"));
+          for (const key of new Set([...Object.keys(base), ...Object.keys(next)])) {
+            if (key === "dependencies" || key === "devDependencies") continue;
+            if (JSON.stringify(base[key]) !== JSON.stringify(next[key])) {
+              throw new Error("Only dependency sections may change; rejected field: " + key);
+            }
+          }
+          for (const section of ["dependencies", "devDependencies"]) {
+            const oldDeps = base[section] || {};
+            const newDeps = next[section] || {};
+            for (const [name, version] of Object.entries(oldDeps)) {
+              if (newDeps[name] !== version) throw new Error("Existing dependency changed: " + name);
+            }
+            for (const [name, version] of Object.entries(newDeps)) {
+              if (typeof version !== "string" || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+                throw new Error("New dependencies must use exact semver versions: " + name);
+              }
+            }
+          }
+          NODE
+          cd evolution-worker
+          npm install --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+          npm run check
+          npm test
+
+      - name: Reject unsupported target branches
+        if: steps.proposal.outputs.base != 'main' && steps.proposal.outputs.base != 'echo-evolution'
+        run: |
+          echo "Unsupported base branch; automatic merge is disabled."
+          exit 1
+
+  merge:
+    name: Merge after automated checks
+    needs: validate
+    if: needs.validate.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Mark proposal ready and merge without human review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
+          if [ "$IS_DRAFT" = "true" ]; then
+            gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+          if [ "$BASE_BRANCH" = "echo-evolution" ]; then
+            gh workflow run deploy-evolution-worker.yml --repo "$GITHUB_REPOSITORY" --ref main
+          fi
