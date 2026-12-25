@@ -1,4 +1,5 @@
 import { runDependencyProposal } from "./dependency-manager.js";
+import { runRepair } from "./repair.js";
 
 const VERSION = "0.3.0";
 const MAX_BODY_BYTES = 12 * 1024;
@@ -181,7 +182,7 @@ export default {
       }, 200, origin);
     }
 
-    if (!["/report", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
+    if (!["/report", "/repair", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
       return response({ error: "Not found" }, 404, origin);
     }
 
@@ -220,6 +221,17 @@ export default {
 
       const report = validateReport(body);
       if (!report) return response({ error: "Invalid report." }, 400, origin);
+
+      if (url.pathname === "/repair") {
+        const result = await runRepair(env, report);
+        return response({
+          service: "ECHO Evolution",
+          version: VERSION,
+          ...result,
+          nextStep: result.accepted ? "human_review_and_ci" : "no_safe_repair_proposal"
+        }, result.accepted ? 201 : 200, origin);
+      }
+
       const analysis = await diagnose(env, report);
       return response({
         service: "ECHO Evolution",
