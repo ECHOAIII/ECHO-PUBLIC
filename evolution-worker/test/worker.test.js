@@ -80,7 +80,7 @@ test("report rejects stale signed requests", async () => {
 });
 
 test("report rejects invalid JSON even when signed", async () => {
-  const response = await worker.fetch(signedRequest("{"));
+  const response = await worker.fetch(signedRequest("{"), env);
   assert.equal(response.status, 400);
 });
 
