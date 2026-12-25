@@ -78,6 +78,30 @@ test("signed /repair requests reach the constrained repair engine", async () => 
   assert.equal(body.nextStep, "no_safe_extension_change");
 });
 
+test("signed server-error /report automatically attempts a constrained repair", async () => {
+  const request = await signedRequest("/report", safeReport);
+  const response = await worker.fetch(request, { EVOLUTION_INGEST_SECRET: SECRET });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.accepted, true);
+  assert.equal(body.analysis.severity, "high");
+  assert.equal(body.repair.accepted, false);
+  assert.equal(body.repair.error, "Workers AI binding is unavailable.");
+  assert.equal(body.nextStep, "diagnosis_completed_repair_not_applied");
+});
+
+test("signed client-error /report remains diagnosis-only", async () => {
+  const request = await signedRequest("/report", { ...safeReport, status: 400, errorCode: "HTTP_400" });
+  const response = await worker.fetch(request, { EVOLUTION_INGEST_SECRET: SECRET });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.analysis.severity, "normal");
+  assert.equal(Object.hasOwn(body, "repair"), false);
+  assert.equal(body.nextStep, "diagnosis_only");
+});
+
 test("unsigned /repair requests are rejected before repair execution", async () => {
   const response = await worker.fetch(
     new Request("https://evolution.test/repair", {
