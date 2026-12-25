@@ -90,3 +90,19 @@ test("disallowed browser origin is rejected", async () => {
   }), env);
   assert.equal(response.status, 403);
 });
+
+test("dependency proposals require a signed request", async () => {
+  const response = await worker.fetch(new Request("https://evolution.example/dependencies", {
+    method: "POST",
+    body: JSON.stringify({ need: "Need a schema validation library" })
+  }), env);
+  assert.equal(response.status, 401);
+});
+
+test("dependency request rejects extra model-controlled fields", async () => {
+  const response = await worker.fetch(signedRequest({
+    need: "Need a schema validation library",
+    package: "attacker-controlled"
+  }), env);
+  assert.equal(response.status, 404);
+});
