@@ -6,113 +6,234 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10131c">
 <title>ECHO - AI Assistant</title>
+
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
 <style>
 *{box-sizing:border-box}
+
 body{
- margin:0;background:#10131c;color:#f4f5fa;
- font-family:Arial,Tahoma,sans-serif;height:100vh;
- display:flex;justify-content:center;
+ margin:0;
+ background:#10131c;
+ color:#f4f5fa;
+ font-family:Arial,Tahoma,sans-serif;
+ height:100vh;
+ display:flex;
+ justify-content:center;
 }
-.app{width:100%;max-width:900px;height:100vh;display:flex;flex-direction:column;padding:18px}
-header{padding:14px 5px;border-bottom:1px solid #292e3b}
-.brand{display:flex;align-items:center;gap:12px}
+
+.app{
+ width:100%;
+ max-width:900px;
+ height:100vh;
+ display:flex;
+ flex-direction:column;
+ padding:18px;
+}
+
+header{
+ padding:14px 5px;
+ border-bottom:1px solid #292e3b;
+}
+
+.brand{
+ display:flex;
+ align-items:center;
+ gap:12px;
+}
+
 .logo{
- width:43px;height:43px;border-radius:13px;
+ width:43px;
+ height:43px;
+ border-radius:13px;
  background:linear-gradient(135deg,#19a77e,#176b83);
- display:grid;place-items:center;font-size:23px;font-weight:bold
+ display:grid;
+ place-items:center;
+ font-size:23px;
+ font-weight:bold;
 }
-h1{font-size:25px;margin:0;letter-spacing:2px}
-header p{color:#929bad;font-size:12px;margin:5px 0}
-#status{font-size:12px;color:#72d6a0;margin-top:12px}
-#messages{flex:1;overflow-y:auto;padding:20px 3px}
-.welcome{text-align:center;margin:auto;padding:40px 10px;color:#aeb6c8}
-.welcome h2{color:white;font-size:26px}
+
+h1{
+ font-size:25px;
+ margin:0;
+ letter-spacing:2px;
+}
+
+header p{
+ color:#929bad;
+ font-size:12px;
+ margin:5px 0;
+}
+
+#status{
+ font-size:12px;
+ color:#72d6a0;
+ margin-top:12px;
+}
+
+#messages{
+ flex:1;
+ overflow-y:auto;
+ padding:20px 3px;
+}
+
+.welcome{
+ text-align:center;
+ margin:auto;
+ padding:40px 10px;
+ color:#aeb6c8;
+}
+
+.welcome h2{
+ color:white;
+ font-size:26px;
+}
+
 .message{
- max-width:85%;padding:14px 17px;border-radius:16px;
- margin:13px 0;white-space:pre-wrap;line-height:1.9;
- overflow-wrap:anywhere
+ max-width:85%;
+ padding:14px 17px;
+ border-radius:16px;
+ margin:13px 0;
+ white-space:pre-wrap;
+ line-height:1.9;
+ overflow-wrap:anywhere;
 }
-.user{background:#245b50;margin-right:auto}
-.assistant{background:#222938;margin-left:auto}
-.controls{border-top:1px solid #292e3b;padding-top:14px}
+
+.user{
+ background:#245b50;
+ margin-right:auto;
+}
+
+.assistant{
+ background:#222938;
+ margin-left:auto;
+}
+
+.error{
+ background:#512d36;
+ color:#ffd5dc;
+}
+
+.controls{
+ border-top:1px solid #292e3b;
+ padding-top:14px;
+}
+
 textarea{
- width:100%;resize:none;min-height:55px;max-height:150px;
- background:#202634;color:white;border:1px solid #343d50;
- border-radius:14px;padding:15px;font-size:16px;outline:none
+ width:100%;
+ resize:none;
+ min-height:55px;
+ max-height:150px;
+ background:#202634;
+ color:white;
+ border:1px solid #343d50;
+ border-radius:14px;
+ padding:15px;
+ font-size:16px;
+ outline:none;
 }
-textarea:focus{border-color:#19a77e}
-.bottom{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}
+
+textarea:focus{
+ border-color:#19a77e;
+}
+
+.bottom{
+ display:flex;
+ gap:9px;
+ flex-wrap:wrap;
+ margin-top:10px;
+}
+
 button{
- border:0;border-radius:10px;padding:12px 19px;
- background:#19a77e;color:white;font-size:14px;cursor:pointer
+ border:0;
+ border-radius:10px;
+ padding:12px 19px;
+ background:#19a77e;
+ color:white;
+ font-size:14px;
+ cursor:pointer;
 }
-button:disabled{opacity:.5;cursor:not-allowed}
-.secondary{background:#30394a}
-.danger{background:#743b45}
-.options{
- display:flex;align-items:center;gap:9px;
- color:#b8c1d1;font-size:13px;margin-top:12px
+
+button:disabled{
+ opacity:.5;
+ cursor:not-allowed;
 }
-.options input{accent-color:#19a77e;width:17px;height:17px}
-.turnstile{margin-top:12px;min-height:65px}
+
+.secondary{
+ background:#30394a;
+}
+
+.turnstile{
+ margin-top:12px;
+ min-height:65px;
+}
+
 @media(max-width:550px){
- .app{padding:12px}.message{max-width:96%}
+ .app{padding:12px}
+ .message{max-width:96%}
  .bottom button{flex:1}
 }
 </style>
 </head>
 
 <body>
+
 <div class="app">
 
 <header>
  <div class="brand">
   <div class="logo">E</div>
+
   <div>
    <h1>ECHO</h1>
    <p>Intelligent AI Assistant</p>
   </div>
  </div>
+
  <div id="status">جاري الاتصال...</div>
 </header>
 
 <main id="messages">
+
  <div class="welcome" id="welcome">
   <h2>مرحبًا بك في ECHO</h2>
   <p>أنا هنا لمساعدتك.</p>
  </div>
+
 </main>
 
 <section class="controls">
- <textarea id="prompt" placeholder="اكتب رسالتك هنا..." rows="2"></textarea>
 
- <label class="options">
-  <input type="checkbox" id="memoryConsent">
-  السماح لـ ECHO بحفظ ذكرياتي لاسترجاعها في المحادثات القادمة
- </label>
+ <textarea
+  id="prompt"
+  placeholder="اكتب رسالتك هنا..."
+  rows="2">
+ </textarea>
 
  <div class="turnstile">
-  <div class="cf-turnstile"
+  <div
+   class="cf-turnstile"
    data-sitekey="0x4AAAAAAHAXkm0fQG_0fvhr"
    data-callback="onTurnstileSuccess"
-   data-expired-callback="onTurnstileExpired">
+   data-expired-callback="onTurnstileExpired"
+   data-error-callback="onTurnstileError">
   </div>
  </div>
 
  <div class="bottom">
   <button id="send">إرسال</button>
   <button id="clear" class="secondary">مسح المحادثة</button>
-  <button id="deleteMemory" class="danger">حذف ذاكرتي</button>
  </div>
+
 </section>
+
 </div>
 
 <script>
 const API="https://echo-api.khaled-alsawey-77.workers.dev";
 
 const $=id=>document.getElementById(id);
+
 const messagesBox=$("messages");
 const promptBox=$("prompt");
 const statusBox=$("status");
@@ -120,205 +241,266 @@ const sendButton=$("send");
 
 let turnstileToken="";
 let busy=false;
-let sessionToken=localStorage.getItem("echo_session_v2")||"";
-
 let history=[];
 
+// تحميل سجل المحادثة المحلي
 try{
- history=JSON.parse(localStorage.getItem("echo_public_history")||"[]");
- if(!Array.isArray(history))history=[];
-}catch{
+ history=JSON.parse(
+  localStorage.getItem("echo_public_history")||"[]"
+ );
+
+ if(!Array.isArray(history)){
+  history=[];
+ }
+
+}catch(error){
  history=[];
 }
 
+// Turnstile callbacks
 function onTurnstileSuccess(token){
  turnstileToken=token;
+ statusBox.textContent="تم التحقق. ECHO جاهز.";
 }
 
 function onTurnstileExpired(){
  turnstileToken="";
+ statusBox.textContent="انتهت صلاحية التحقق. أعد المحاولة.";
 }
 
-function saveSession(token){
- if(typeof token==="string"&&token){
-  sessionToken=token;
-  localStorage.setItem("echo_session_v2",token);
+function onTurnstileError(){
+ turnstileToken="";
+ statusBox.textContent="تعذر إكمال التحقق الأمني.";
+}
+
+// حفظ سجل المحادثة
+function saveHistory(){
+ try{
+  localStorage.setItem(
+   "echo_public_history",
+   JSON.stringify(history.slice(-30))
+  );
+ }catch(error){
+  console.error("History storage error:",error);
  }
 }
 
-function saveHistory(){
- localStorage.setItem(
-  "echo_public_history",
-  JSON.stringify(history.slice(-30))
- );
-}
-
+// إضافة رسالة
 function addMessage(role,content){
  const welcome=$("welcome");
- if(welcome)welcome.remove();
+
+ if(welcome){
+  welcome.remove();
+ }
 
  const div=document.createElement("div");
+
  div.className="message "+role;
  div.textContent=content;
+
  messagesBox.appendChild(div);
+
  messagesBox.scrollTop=messagesBox.scrollHeight;
+
  return div;
 }
 
+// عرض المحادثات السابقة
 function renderHistory(){
  history.forEach(item=>{
-  if(item&&typeof item.content==="string"){
-   addMessage(
-    item.role==="user"?"user":"assistant",
-    item.content
-   );
+  if(
+   item &&
+   typeof item.content==="string" &&
+   ["user","assistant"].includes(item.role)
+  ){
+   addMessage(item.role,item.content);
   }
- }
- );
+ });
 }
 
+// الاتصال بالخادم
 async function requestAPI(path,data){
- const response=await fetch(API+path,{
-  method:"POST",
-  headers:{"Content-Type":"application/json"},
-  body:JSON.stringify(data)
- });
 
- const result=await response.json();
+ let response;
+
+ try{
+
+  response=await fetch(API+path,{
+   method:"POST",
+   headers:{
+    "Content-Type":"application/json"
+   },
+   body:JSON.stringify(data)
+  });
+
+ }catch(error){
+
+  throw new Error(
+   "فشل الاتصال بالخادم: "+error.message
+  );
+
+ }
+
+ const raw=await response.text();
+
+ let result;
+
+ try{
+
+  result=JSON.parse(raw);
+
+ }catch(error){
+
+  throw new Error(
+   "استجابة غير صالحة من الخادم. HTTP "+
+   response.status+
+   " | "+
+   raw.slice(0,300)
+  );
+
+ }
 
  if(!response.ok){
-  throw new Error(result.error||"تعذر الاتصال بالخدمة");
+
+  throw new Error(
+   "HTTP "+
+   response.status+
+   ": "+
+   (result.error||"خطأ غير معروف")
+  );
+
  }
 
  return result;
 }
 
+// إرسال رسالة
 async function sendMessage(){
+
  const text=promptBox.value.trim();
 
  if(!text||busy)return;
 
  if(!turnstileToken){
-  statusBox.textContent="يرجى إكمال التحقق أولًا.";
+
+  statusBox.textContent=
+   "يرجى إكمال التحقق الأمني أولًا.";
+
   return;
  }
 
  busy=true;
+
  sendButton.disabled=true;
  promptBox.disabled=true;
 
  addMessage("user",text);
+
  promptBox.value="";
 
- const loading=addMessage("assistant","...");
+ const loading=addMessage(
+  "assistant",
+  "جاري التفكير..."
+ );
+
  statusBox.textContent="ECHO يفكر...";
 
  const currentToken=turnstileToken;
+
  turnstileToken="";
 
  try{
+
   const data=await requestAPI("/chat",{
+
    messages:[
     ...history.slice(-12),
-    {role:"user",content:text}
+    {
+     role:"user",
+     content:text
+    }
    ],
-   turnstileToken:currentToken,
-   sessionToken:sessionToken||null,
-   memoryConsent:$("memoryConsent").checked
-  });
 
-  saveSession(data.sessionToken);
+   turnstileToken:currentToken
+
+  });
 
   const reply=data.reply;
 
-  if(typeof reply!=="string"||!reply.trim()){
-   throw new Error("لم يصل رد من ECHO");
+  if(
+   typeof reply!=="string" ||
+   !reply.trim()
+  ){
+
+   throw new Error("لم يصل رد صالح من ECHO.");
+
   }
 
   loading.textContent=reply;
 
   history.push(
-   {role:"user",content:text},
-   {role:"assistant",content:reply}
+   {
+    role:"user",
+    content:text
+   },
+   {
+    role:"assistant",
+    content:reply
+   }
   );
 
   history=history.slice(-30);
+
   saveHistory();
 
   statusBox.textContent="ECHO متصل";
 
  }catch(error){
-  loading.textContent="تعذر إكمال الطلب. حاول مرة أخرى.";
-  statusBox.textContent="الخدمة غير متاحة";
-  console.error(error);
+
+  loading.className="message assistant error";
+
+  loading.textContent=
+   "تعذر إكمال الطلب:\n"+
+   error.message;
+
+  statusBox.textContent="فشل الطلب";
+
+  console.error("ECHO DEBUG:",error);
 
  }finally{
+
   busy=false;
+
   sendButton.disabled=false;
   promptBox.disabled=false;
 
-  if(window.turnstile)turnstile.reset();
+  if(window.turnstile){
+
+   try{
+    turnstile.reset();
+   }catch(error){
+    console.error("Turnstile reset error:",error);
+   }
+
+  }
 
   turnstileToken="";
+
   promptBox.focus();
+
  }
+
 }
 
-async function deleteMemory(){
- if(busy)return;
+// مسح المحادثة
+function clearHistory(){
 
- if(!sessionToken){
-  statusBox.textContent="لا توجد ذاكرة مرتبطة بهذه الجلسة.";
+ if(!confirm("هل تريد مسح سجل المحادثة؟")){
   return;
  }
-
- if(!confirm("هل تريد حذف جميع الذكريات المحفوظة لهذه الجلسة؟"))return;
-
- if(!turnstileToken){
-  statusBox.textContent="أكمل التحقق أولًا.";
-  return;
- }
-
- busy=true;
-
- const currentToken=turnstileToken;
- turnstileToken="";
-
- try{
-  const data=await requestAPI("/memory/delete",{
-   turnstileToken:currentToken,
-   sessionToken
-  });
-
-  saveSession(data.sessionToken);
-  $("memoryConsent").checked=false;
-
-  statusBox.textContent="تم حذف ذاكرة هذه الجلسة.";
-
- }catch(error){
-  statusBox.textContent="تعذر حذف الذاكرة.";
-  console.error(error);
-
- }finally{
-  busy=false;
-  if(window.turnstile)turnstile.reset();
-  turnstileToken="";
- }
-}
-
-sendButton.addEventListener("click",sendMessage);
-
-promptBox.addEventListener("keydown",event=>{
- if(event.key==="Enter"&&!event.shiftKey){
-  event.preventDefault();
-  sendMessage();
- }
-});
-
-$("clear").addEventListener("click",()=>{
- if(!confirm("هل تريد مسح سجل المحادثة من هذا المتصفح؟"))return;
 
  history=[];
+
  saveHistory();
 
  messagesBox.innerHTML=`
@@ -327,24 +509,76 @@ $("clear").addEventListener("click",()=>{
    <p>أنا هنا لمساعدتك.</p>
   </div>
  `;
+
+}
+
+// أزرار التحكم
+sendButton.addEventListener(
+ "click",
+ sendMessage
+);
+
+$("clear").addEventListener(
+ "click",
+ clearHistory
+);
+
+promptBox.addEventListener("keydown",event=>{
+
+ if(
+  event.key==="Enter" &&
+  !event.shiftKey
+ ){
+
+  event.preventDefault();
+
+  sendMessage();
+
+ }
+
 });
 
-$("deleteMemory").addEventListener("click",deleteMemory);
-
+// عرض السجل
 renderHistory();
 
-fetch(API+"/health")
- .then(response=>{
-  if(!response.ok)throw new Error("API error");
-  return response.json();
- })
- .then(data=>{
+// اختبار الاتصال
+async function checkHealth(){
+
+ try{
+
+  const response=await fetch(
+   API+"/health"
+  );
+
+  const data=await response.json();
+
+  if(!response.ok){
+
+   throw new Error(
+    data.error||"HTTP "+response.status
+   );
+
+  }
+
   statusBox.textContent=
-   data.status==="online"?"ECHO متصل":"ECHO غير متاح";
- })
- .catch(()=>{
-  statusBox.textContent="تعذر الاتصال بـ ECHO";
- });
+   data.status==="online"
+    ?"ECHO متصل"
+    :"ECHO غير متاح";
+
+ }catch(error){
+
+  statusBox.textContent=
+   "تعذر الاتصال بـ ECHO";
+
+  console.error("HEALTH DEBUG:",error);
+
+ }
+
+}
+
+checkHealth();
+
 </script>
+
 </body>
 </html>
