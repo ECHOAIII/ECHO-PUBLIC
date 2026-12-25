@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -162,8 +161,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .voice-control.stop{color:#ffaaaa;border-color:#754343}
 .voice-control:disabled{opacity:.4;cursor:not-allowed}
 .voice-modal-note{color:#777;font-size:11px;text-align:center;margin-top:17px}
-
-/* ACCOUNT */
 .account-modal{position:fixed;inset:0;z-index:200;background:#000b;display:none;align-items:center;justify-content:center;padding:18px}
 .account-modal.show{display:flex}
 .account-panel{width:min(440px,100%);background:#242424;border:1px solid #454545;border-radius:19px;padding:23px;box-shadow:0 20px 70px #0009}
@@ -174,7 +171,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .account-panel button.secondary{background:#383838;color:#eee}
 .account-panel button:disabled{opacity:.5}
 .account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.recovery-code{direction:ltr;text-align:center;font: bold 17px Consolas,monospace;letter-spacing:1px;padding:14px;background:#151515;border:1px dashed #10a37f;border-radius:10px;overflow-wrap:anywhere}
+.recovery-code{direction:ltr;text-align:center;font:bold 17px Consolas,monospace;letter-spacing:1px;padding:14px;background:#151515;border:1px dashed #10a37f;border-radius:10px;overflow-wrap:anywhere}
 .account-error{color:#ff9b9b!important;min-height:20px}
 .account-success{color:#7de0b7!important}
 .account-divider{height:1px;background:#444;margin:18px 0}
@@ -301,7 +298,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  </div>
 </div>
 
-<!-- ACCOUNT MODAL -->
 <div class="account-modal" id="accountModal">
  <div class="account-panel">
   <h2 id="accountHeading">حساب ECHO</h2>
@@ -342,7 +338,7 @@ const TURNSTILE_SITE_KEY="0x4AAAAAAHAXkm0fQG_0fvhr";
 
 const MAX_FILES=5;
 const MAX_IMAGES=3;
-const MAX_IMAGE_BYTES=1.5*1024*1024;
+const MAX_IMAGE_BYTES=1.4*1024*1024;
 
 const $=id=>document.getElementById(id);
 
@@ -360,22 +356,13 @@ let echoAccount={
  user:null
 };
 
-/* HELPERS */
 function makeId(){
  return crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2);
 }
-function setAccountStatus(value){
- $("accountStatus").textContent=value;
-}
-function showAccountModal(){
- $("accountModal").classList.add("show");
-}
-function hideAccountModal(){
- $("accountModal").classList.remove("show");
-}
-function accountError(message){
- $("accountError").textContent=message||"";
-}
+function setAccountStatus(value){$("accountStatus").textContent=value}
+function showAccountModal(){$("accountModal").classList.add("show")}
+function hideAccountModal(){$("accountModal").classList.remove("show")}
+function accountError(message){$("accountError").textContent=message||""}
 
 /* STORAGE */
 function normalizeChat(chat){
@@ -396,12 +383,21 @@ function normalizeChat(chat){
   time:Number(chat.time)||Date.now()
  };
 }
+
+/* لا نحفظ الصور Base64 داخل localStorage */
 function save(){
  try{
-  chats=chats.map(normalizeChat).filter(Boolean);
-  localStorage.setItem("echo_chats",JSON.stringify(chats.slice(0,40)));
+  const safeChats=chats.map(normalizeChat).filter(Boolean).map(chat=>({
+   ...chat,
+   messages:chat.messages.map(message=>({
+    ...message,
+    previews:[]
+   }))
+  }));
+  localStorage.setItem("echo_chats",JSON.stringify(safeChats.slice(0,40)));
  }catch(e){console.warn("Storage error:",e)}
 }
+
 function current(){return chats.find(c=>c.id===activeId)||null}
 function newChat(){
  const chat={id:makeId(),conversationId:null,title:"محادثة جديدة",messages:[],time:Date.now()};
@@ -450,7 +446,6 @@ function renderList(filter=""){
   more.onclick=e=>{e.stopPropagation();showChatPopup(chat.id,more)};
   row.append(title,more);list.append(row);
  });
- save();
 }
 function showChatPopup(id,button){
  popupChatId=id;
@@ -716,19 +711,32 @@ function clearSession(){
  echoAccount.ready=false;
  setAccountStatus("الحساب يحتاج استردادًا");
 }
+
+/*
+  الإصلاح: إخفاء نافذة الحساب أثناء انتظار Turnstile
+  حتى يستطيع المستخدم إكمال التحقق الأمني.
+*/
 async function accountRequest(path,body={}){
- const token=await waitForTurnstile();
- if(!token)throw Error("أكمل التحقق الأمني أولًا.");
+ const wasVisible=$("accountModal").classList.contains("show");
+ hideAccountModal();
+
  try{
+  const token=await waitForTurnstile();
+  if(!token)throw Error("أكمل التحقق الأمني أولًا.");
+
   const response=await fetch(API_URL+path,{
    method:"POST",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({...body,turnstileToken:token})
   });
+
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||data.message||"فشل الطلب.");
   return data;
- }finally{resetTurnstile()}
+ }finally{
+  resetTurnstile();
+  if(wasVisible)showAccountModal();
+ }
 }
 async function checkEchoSession(){
  if(!sessionToken)return false;
@@ -793,12 +801,8 @@ async function initializeEchoAccount(){
    showAccountModal();
    return;
   }
-  if(data.alreadyRegistered&&data.sessionToken){
-   hideAccountModal();return;
-  }
-  if(data.sessionToken){
-   hideAccountModal();return;
-  }
+  if(data.alreadyRegistered&&data.sessionToken){hideAccountModal();return}
+  if(data.sessionToken){hideAccountModal();return}
   throw Error(data.error||"لم يرجع الخادم بيانات الحساب المطلوبة.");
  }catch(e){
   console.error("Account bootstrap:",e);
@@ -870,34 +874,46 @@ async function sendMessage(){
  if(!echoAccount.authenticated){showAccountModal();alert("يجب تفعيل الحساب أو استرداده أولًا.");return}
  const text=$("prompt").value.trim(),chosen=[...files];
  if(!text&&!chosen.length)return;
+
  $("prompt").value="";resizePrompt();files=[];renderFiles();setSending(true);
+ let userMessageAdded=false;
+
  try{
   const prepared=await prepareFiles(chosen);
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
   addUserMessage(userText,prepared);
+  userMessageAdded=true;
   await requestReply(prepared);
  }catch(e){
-  files=chosen;renderFiles();alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");
- }finally{setSending(false);$("prompt").focus()}
+  files=chosen;renderFiles();
+  if(!userMessageAdded)alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");
+  else alert("تعذر إرسال الرسالة: "+(e.message||"خطأ غير معروف"));
+ }finally{
+  setSending(false);$("prompt").focus();
+ }
 }
 async function sendExistingConversation(){
  if(sending)return;
  if(!echoAccount.authenticated){showAccountModal();return}
  setSending(true);
  try{await requestReply({attachments:[],images:[],previews:[],names:[]})}
+ catch(e){alert("تعذر إعادة المحاولة: "+e.message)}
  finally{setSending(false)}
 }
 async function requestReply(prepared){
  const chat=current();if(!chat)throw Error("المحادثة غير موجودة");
  if(!echoAccount.authenticated)throw Error("الحساب غير مفعل.");
  showTyping();
+
  try{
   const token=await waitForTurnstile();
   if(!token)throw Error("أكمل التحقق الأمني من Cloudflare ثم حاول مجددًا.");
+
   const messages=chat.messages.slice(-20).map(m=>({
    role:m.role==="assistant"?"assistant":"user",
    content:m.content||""
   }));
+
   controller=new AbortController();
   const body={
    messages,
@@ -915,7 +931,9 @@ async function requestReply(prepared){
    signal:controller.signal,
    body:JSON.stringify(body)
   });
+
   const data=await response.json().catch(()=>({}));
+
   if(!response.ok){
    if(response.status===401){
     clearSession();
@@ -923,21 +941,34 @@ async function requestReply(prepared){
    }
    throw Error(data.error||data.message||"خطأ في الخادم");
   }
+
   if(data.sessionToken)saveSession(data.sessionToken);
   if(data.conversationId){
    chat.conversationId=String(data.conversationId);
    save();
   }
+
   const reply=data.reply||data.response||data.message;
   if(!reply)throw Error("لم يصل رد من ECHO");
-  $("typing")?.remove();addAssistant(reply);
+
+  $("typing")?.remove();
+  addAssistant(reply);
+
   if(voiceMode)speakText(reply,()=>{if(voiceMode)startListening()});
+
  }catch(e){
   $("typing")?.remove();
-  if(e.name==="AbortError")addAssistant("تم إيقاف التوليد.");
-  else addAssistant("تعذر إكمال الطلب: "+e.message);
- }finally{controller=null;resetTurnstile()}
+  if(e.name==="AbortError"){
+   addAssistant("تم إيقاف التوليد.");
+  }else{
+   throw e;
+  }
+ }finally{
+  controller=null;
+  resetTurnstile();
+ }
 }
+
 function addAssistant(text){
  const chat=current();if(!chat)return;
  chat.messages.push({role:"assistant",content:String(text||"")});
