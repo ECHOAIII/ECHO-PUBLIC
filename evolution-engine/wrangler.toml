@@ -1,0 +1,14 @@
+name = "echo-evolution-engine"
+main = "src/index.js"
+compatibility_date = "2026-12-25"
+
+[ai]
+binding = "AI"
+
+[vars]
+GITHUB_OWNER = "ECHOAIII"
+GITHUB_REPO = "ECHO-PUBLIC"
+GITHUB_BRANCH = "echo-evolution"
+
+# Intentionally no D1, R2, KV, or Durable Object bindings.
+# Configure EVOLUTION_SECRET and GITHUB_TOKEN with Wrangler secrets.
