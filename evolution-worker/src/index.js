@@ -181,6 +181,7 @@ export default {
         extensionTools: EXTENSION_TOOLS.map(tool => tool.name),
         databaseAccess: false,
         automaticCodeChanges: true,
+        automaticRepairOnServerErrors: true,
         automaticDependencyInstallation: false,
         dependencyPullRequests: true,
         autonomousExtensionEdits: "direct_commit",
@@ -240,6 +241,25 @@ export default {
       }
 
       const analysis = await diagnose(env, report);
+
+      // Automatically attempt a constrained extension repair for server-side failures.
+      // Client/request errors remain diagnostic-only. The editor has no database access
+      // and can write only the isolated extension allowlist.
+      if (report.status >= 500 && ["high", "critical"].includes(analysis.severity)) {
+        const repair = await runAutonomousExtensionEdit(env, report);
+        return response({
+          service: "ECHO Evolution",
+          version: VERSION,
+          accepted: true,
+          report,
+          analysis,
+          repair,
+          nextStep: repair.accepted
+            ? "repair_committed_ci_and_deploy_pending"
+            : "diagnosis_completed_repair_not_applied"
+        }, 200, origin);
+      }
+
       return response({
         service: "ECHO Evolution",
         version: VERSION,
