@@ -151,21 +151,22 @@ jobs:
       pull-requests: write
       actions: write
     steps:
-      - name: Mark draft proposal ready for the final automated gate
-        if: github.event.pull_request.draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
-
-      - name: Merge validated proposal without human review
-        if: !github.event.pull_request.draft
+      - name: Mark ready and merge after successful automated checks
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
+          STATE="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state --jq '.state')"
+          if [ "$STATE" != "OPEN" ]; then
+            echo "Proposal is already closed; nothing to merge."
+            exit 0
+          fi
+          IS_DRAFT="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
+          if [ "$IS_DRAFT" = "true" ]; then
+            gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+          fi
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
           if [ "$BASE_BRANCH" = "echo-evolution" ]; then
             gh workflow run deploy-evolution-worker.yml --repo "$GITHUB_REPOSITORY" --ref main
