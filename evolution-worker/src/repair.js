@@ -65,6 +65,12 @@ function extractHtmlTags(source) {
   return source.match(/<[^>]*>/g) || [];
 }
 
+function extractProtectedBlocks(source) {
+  // These elements can contain executable code, styling, hidden templates,
+  // form values, or embedded documents. Their full contents must not change.
+  return source.match(/<(script|style|textarea|title|template|noscript|iframe|object)\b[^>]*>[\s\S]*?<\/\1\s*>/gi) || [];
+}
+
 /**
  * First repair phase is intentionally text-node-only.
  * HTML tags, attributes, scripts, styles, links, forms and event handlers
@@ -113,6 +119,13 @@ export function validatePatch(value, source, filePath = TARGET_FILE) {
   if (originalTags.length !== updatedTags.length ||
       originalTags.some((tag, index) => tag !== updatedTags[index])) {
     throw new Error("Only visible text may change; HTML tags and attributes are locked.");
+  }
+
+  const originalProtected = extractProtectedBlocks(source);
+  const updatedProtected = extractProtectedBlocks(updated);
+  if (originalProtected.length !== updatedProtected.length ||
+      originalProtected.some((block, index) => block !== updatedProtected[index])) {
+    throw new Error("Executable, hidden, metadata, and form-content blocks are locked.");
   }
 
   return { updated, reason };
