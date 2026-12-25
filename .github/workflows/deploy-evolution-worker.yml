@@ -1,10 +1,20 @@
 name: Deploy ECHO Evolution Worker
 
 on:
+  push:
+    branches:
+      - echo-evolution
+    paths:
+      - "evolution-worker/**"
+      - ".github/workflows/deploy-evolution-worker.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: echo-evolution-production-deploy
+  cancel-in-progress: false
 
 jobs:
   deploy-evolution-worker:
@@ -13,25 +23,29 @@ jobs:
       run:
         working-directory: evolution-worker
     steps:
-      - name: Checkout
+      - name: Checkout isolated Evolution Worker
         uses: actions/checkout@v4
         with:
           ref: echo-evolution
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
 
       - name: Run checks before deployment
         run: |
           npm run check
           npm test
 
-      - name: Deploy only the isolated evolution Worker
+      - name: Deploy only the isolated Evolution Worker
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
