@@ -1,5 +1,5 @@
 import { runDependencyProposal } from "./dependency-manager.js";
-import { runRepair } from "./repair.js";
+import { runAutonomousExtensionEdit } from "./extension-editor.js";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
 import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
@@ -180,15 +180,16 @@ export default {
         extensionModules: ["diagnostics", "prompt-library", "tool-registry"],
         extensionTools: EXTENSION_TOOLS.map(tool => tool.name),
         databaseAccess: false,
-        automaticCodeChanges: false,
+        automaticCodeChanges: true,
         automaticDependencyInstallation: false,
         dependencyPullRequests: true,
+        autonomousExtensionEdits: "direct_commit",
         automaticMerge: false,
         productionDeployment: false
       }, 200, origin);
     }
 
-    if (!["/report", "/repair", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
+    if (!["/report", "/repair", "/extend", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
       return response({ error: "Not found" }, 404, origin);
     }
 
@@ -228,13 +229,13 @@ export default {
       const report = validateReport(body);
       if (!report) return response({ error: "Invalid report." }, 400, origin);
 
-      if (url.pathname === "/repair") {
-        const result = await runRepair(env, report);
+      if (url.pathname === "/repair" || url.pathname === "/extend") {
+        const result = await runAutonomousExtensionEdit(env, report);
         return response({
           service: "ECHO Evolution",
           version: VERSION,
           ...result,
-          nextStep: result.accepted ? "human_review_and_ci" : "no_safe_repair_proposal"
+          nextStep: result.accepted ? "direct_commit_and_automatic_deploy" : "no_safe_extension_change"
         }, result.accepted ? 201 : 200, origin);
       }
 
