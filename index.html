@@ -159,7 +159,30 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .voice-status{display:none;color:#8be0c3;font-size:12px;padding:0 12px 9px}
 .voice-status.show{display:block}
 #fileInput{display:none}
-.turnstile-box{height:0;overflow:hidden;opacity:0;pointer-events:none}
+
+/* TURNSTILE: ظاهر وقابل للاستخدام على الهاتف */
+.turnstile-box{
+ min-height:65px;
+ width:100%;
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ margin:9px auto 4px;
+ overflow:visible;
+ opacity:1;
+ pointer-events:auto;
+ position:relative;
+ z-index:6;
+}
+.turnstile-box iframe{
+ max-width:100%;
+}
+.turnstile-help{
+ color:#999;
+ text-align:center;
+ font-size:11px;
+ margin:3px 0 7px;
+}
 
 /* POPUPS */
 .popup{position:fixed;z-index:80;background:#292929;border:1px solid #444;border-radius:11px;min-width:170px;padding:5px;box-shadow:0 12px 35px #0008;display:none}
@@ -231,6 +254,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  .welcome h1{font-size:23px}
  .suggestions{grid-template-columns:1fr}
  .share-btn{padding:6px 9px}
+ .turnstile-box{min-height:65px;margin-top:8px}
 }
 @media(max-width:500px){
  .voice-panel{min-height:440px;padding:20px}
@@ -296,7 +320,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     <button class="tool-btn" id="micBtn" title="التحدث">🎙</button>
     <button class="send-btn" id="sendBtn" title="إرسال">↑</button>
    </div>
+
    <div class="turnstile-box" id="turnstileBox"></div>
+   <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
    <div class="composer-footer">قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</div>
   </div>
  </section>
@@ -342,7 +368,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 const API_URL="https://echo-api.khaled-alsawey-77.workers.dev";
 const TURNSTILE_SITE_KEY="0x4AAAAAAHAXkm0fQG_0fvhr";
 
-/* تم ضبط حجم الصورة ليتوافق مع Worker */
 const MAX_FILES=5;
 const MAX_IMAGES=3;
 const MAX_IMAGE_BYTES=1.5*1024*1024;
@@ -352,6 +377,7 @@ const $=id=>document.getElementById(id);
 let chats=[],activeId=null,files=[];
 let sessionToken=localStorage.getItem("echo_session_token")||"";
 let turnstileToken="",widgetId=null;
+let turnstileRendering=false;
 let sending=false,controller=null;
 let voiceMode=false,recognition=null,listening=false;
 let finalTranscript="",shouldSendVoice=false,popupChatId=null;
@@ -838,7 +864,6 @@ function dataURL(file){
   r.onerror=reject;
   r.readAsDataURL(file);
  });
-
 }
 
 async function compressImage(file){
@@ -948,49 +973,98 @@ async function prepareFiles(input){
  return {attachments,images,previews,names};
 }
 
-/* TURNSTILE */
+/* TURNSTILE - MOBILE AND DESKTOP */
+
+function setTurnstileHelp(message){
+ const help=$("turnstileHelp");
+ if(help)help.textContent=message;
+}
 
 function initTurnstile(){
- if(!window.turnstile||widgetId!==null)return;
+ if(widgetId!==null||turnstileRendering)return false;
+ if(!window.turnstile)return false;
+
+ turnstileRendering=true;
 
  try{
-  widgetId=turnstile.render("#turnstileBox",{
+  widgetId=window.turnstile.render("#turnstileBox",{
    sitekey:TURNSTILE_SITE_KEY,
    theme:"dark",
-   size:"compact",
-   callback:t=>turnstileToken=t,
-   "expired-callback":()=>turnstileToken="",
-   "error-callback":()=>turnstileToken=""
+   size:"normal",
+
+   callback:function(token){
+    turnstileToken=token;
+    setTurnstileHelp("تم التحقق الأمني بنجاح.");
+   },
+
+   "expired-callback":function(){
+    turnstileToken="";
+    setTurnstileHelp("انتهت صلاحية التحقق. أعد المحاولة.");
+   },
+
+   "error-callback":function(){
+    turnstileToken="";
+    setTurnstileHelp("تعذر تحميل التحقق الأمني. تحقق من الاتصال ثم أعد تحميل الصفحة.");
+   },
+
+   "timeout-callback":function(){
+    turnstileToken="";
+    setTurnstileHelp("انتهت مهلة التحقق. حاول مرة أخرى.");
+   }
   });
- }catch(e){
-  console.warn(e);
+
+  turnstileRendering=false;
+  return true;
+
+ }catch(error){
+  turnstileRendering=false;
+  console.error("Turnstile render error:",error);
+  setTurnstileHelp("تعذر تشغيل التحقق الأمني.");
+  return false;
  }
 }
 
-function getTurnstile(){
+function waitForTurnstile(maxWait=45000){
  return new Promise(resolve=>{
   if(turnstileToken){
    resolve(turnstileToken);
    return;
   }
 
-  let tries=0;
+  const started=Date.now();
+
+  setTurnstileHelp("انتظر تحميل التحقق الأمني...");
+
   const timer=setInterval(()=>{
    initTurnstile();
-   tries++;
 
-   if(turnstileToken||tries>=30){
+   if(turnstileToken){
     clearInterval(timer);
     resolve(turnstileToken);
+    return;
+   }
+
+   if(Date.now()-started>=maxWait){
+    clearInterval(timer);
+    setTurnstileHelp("لم يكتمل التحقق. تأكد من ظهور مربع Cloudflare وحاول مرة أخرى.");
+    resolve("");
    }
   },300);
  });
 }
 
 function resetTurnstile(){
+ turnstileToken="";
+
  if(window.turnstile&&widgetId!==null){
-  turnstile.reset(widgetId);
-  turnstileToken="";
+  try{
+   window.turnstile.reset(widgetId);
+   setTurnstileHelp("أكمل التحقق الأمني لإرسال الرسالة التالية.");
+  }catch(error){
+   console.warn("Turnstile reset error:",error);
+   widgetId=null;
+   initTurnstile();
+  }
  }
 }
 
@@ -1089,10 +1163,11 @@ async function requestReply(prepared){
  showTyping();
 
  try{
-  const token=await getTurnstile();
+  const token=await waitForTurnstile();
 
-  if(!token)
-   throw Error("تعذر التحقق الأمني. حدّث الصفحة وحاول مجددًا.");
+  if(!token){
+   throw Error("تعذر التحقق الأمني. أكمل مربع Cloudflare الظاهر أسفل خانة الكتابة ثم حاول مجددًا.");
+  }
 
   const messages=(Array.isArray(chat.messages)?chat.messages:[])
    .slice(-20)
@@ -1122,8 +1197,10 @@ async function requestReply(prepared){
    data=await response.json();
   }catch{}
 
-  if(!response.ok)
-   throw Error(data.error||data.message||"خطأ في الخادم");
+  if(!response.ok){
+   const message=data.error||data.message||"خطأ في الخادم";
+   throw Error(message);
+  }
 
   if(data.sessionToken){
    sessionToken=data.sessionToken;
@@ -1474,11 +1551,25 @@ window.addEventListener("resize",()=>{
 load();
 setupVoice();
 
-const initTimer=setInterval(()=>{
- initTurnstile();
- if(widgetId!==null)clearInterval(initTimer);
-},500);
+/* تحميل Turnstile حتى لو وصل السكربت متأخرًا */
+const turnstileInitTimer=setInterval(()=>{
+ if(window.turnstile){
+  initTurnstile();
+  if(widgetId!==null){
+   clearInterval(turnstileInitTimer);
+  }
+ }
+},400);
+
+/* إيقاف المحاولة المتكررة بعد 30 ثانية */
+setTimeout(()=>{
+ clearInterval(turnstileInitTimer);
+ if(widgetId===null){
+  setTurnstileHelp("لم يتم تحميل Cloudflare Turnstile. تحقق من الاتصال أو إعدادات الموقع.");
+ }
+},30000);
 
 </script>
 </body>
 </html>
+
