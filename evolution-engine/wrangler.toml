@@ -1,9 +1,0 @@
-name = "echo-evolution-engine"
-main = "src/index.js"
-compatibility_date = "2026-12-25"
-
-[ai]
-binding = "AI"
-
-# Intentionally no D1, R2, KV, Durable Object, or GitHub credentials.
-# Configure EVOLUTION_SECRET with Wrangler secrets.
