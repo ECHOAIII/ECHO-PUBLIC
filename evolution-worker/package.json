@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "node --check src/index.js && node --check src/repair.js && node --check src/dependency-policy.js && node --check src/dependency-manager.js && node --check src/autonomous-boundary.js && node --check extensions/diagnostics.js && node --check extensions/prompt-library.js && node --check extensions/tool-registry.js",
+    "check": "node --check src/index.js && node --check src/extension-editor.js && node --check src/repair.js && node --check src/dependency-policy.js && node --check src/dependency-manager.js && node --check src/autonomous-boundary.js && node --check extensions/diagnostics.js && node --check extensions/prompt-library.js && node --check extensions/tool-registry.js",
     "test": "node --test"
   },
   "devDependencies": {
