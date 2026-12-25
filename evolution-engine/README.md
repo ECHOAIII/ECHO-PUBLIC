@@ -15,14 +15,13 @@ This Worker intentionally has **no D1, R2, KV, or Durable Object bindings**. Do 
 
 ## Configure
 
-Set secrets with Wrangler; never commit them:
+Set only the authentication secret; never commit it:
 
 ```sh
 npx wrangler secret put EVOLUTION_SECRET
-npx wrangler secret put GITHUB_TOKEN
 ```
 
-The GitHub token should initially be read-only and limited to `ECHOAIII/ECHO-PUBLIC`. The next phase will add a reviewed patch workflow and automated tests. It must create changes only on `echo-evolution` and open a pull request for human review. No automatic merge or production deployment.
+The next phase may add a tightly scoped GitHub integration for proposing changes only on `echo-evolution` and opening a pull request for human review. No automatic merge or production deployment.
 
 ## Deploy
 
@@ -32,4 +31,4 @@ From this directory:
 npx wrangler deploy
 ```
 
-Do not deploy until secrets and the Cloudflare account are configured and the worker has been reviewed.
+Do not deploy until the secret and Cloudflare account are configured and the worker has been reviewed.
