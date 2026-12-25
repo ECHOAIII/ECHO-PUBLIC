@@ -180,7 +180,7 @@ export default {
       }, 200, origin);
     }
 
-    if (!["/report", "/dependencies"].includes(url.pathname) || request.method !== "POST) {
+    if (!["/report", "/dependencies"].includes(url.pathname) || request.method !== "POST" {
       return response({ error: "Not found" }, 404, origin);
     }
 
