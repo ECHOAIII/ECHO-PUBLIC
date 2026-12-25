@@ -74,7 +74,7 @@ test("signed /repair requests reach the constrained repair engine", async () => 
   assert.equal(response.status, 200);
   assert.equal(body.service, "ECHO Evolution");
   assert.equal(body.accepted, false);
-  assert.equal(body.error, "GITHUB_TOKEN is not configured.");
+  assert.equal(body.error, "Workers AI binding is unavailable.");
   assert.equal(body.nextStep, "no_safe_extension_change");
 });
 
