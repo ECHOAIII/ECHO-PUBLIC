@@ -311,7 +311,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  <button data-action="clear">حذف جميع المحادثات</button>
 </div>
 
-<!-- VOICE WINDOW -->
 <div class="voice-modal" id="voiceModal">
  <div class="voice-panel">
   <div class="voice-modal-head">
@@ -335,6 +334,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 
 <script>
+"use strict";
+
 /* CONFIG */
 const API_URL="https://echo-api.khaled-alsawey-77.workers.dev";
 const TURNSTILE_SITE_KEY="0x4AAAAAAHAXkm0fQG_0fvhr";
@@ -348,111 +349,269 @@ let sending=false,controller=null;
 let voiceMode=false,recognition=null,listening=false;
 let finalTranscript="",shouldSendVoice=false,popupChatId=null;
 
-/* STORAGE */
-function save(){
- try{localStorage.setItem("echo_chats",JSON.stringify(chats.slice(0,40)))}
- catch(e){console.warn("Storage full",e)}
-}
-function current(){return chats.find(c=>c.id===activeId)}
-function newChat(){
- const chat={id:crypto.randomUUID(),title:"محادثة جديدة",messages:[],time:Date.now()};
- chats.unshift(chat);activeId=chat.id;save();renderAll();closeSide();$("prompt").focus();
-}
-function load(){
- try{chats=JSON.parse(localStorage.getItem("echo_chats")||"[]")}catch{chats=[]}
- if(!Array.isArray(chats))chats=[];
- if(chats.length)activeId=chats[0].id;else newChat();
- renderAll();
-}
-function selectChat(id){activeId=id;renderAll();closeSide()}
-function deleteChat(id){
- chats=chats.filter(c=>c.id!==id);
- if(!chats.length){activeId=null;newChat();return}
- if(activeId===id)activeId=chats[0].id;
- save();renderAll();
-}
-function renameChat(id){
- const chat=chats.find(c=>c.id===id);if(!chat)return;
- const value=prompt("اكتب اسم المحادثة:",chat.title);
- if(value&&value.trim()){chat.title=value.trim().slice(0,70);save();renderAll()}
+/* STORAGE - REPAIRED */
+
+function normalizeChat(chat){
+ if(!chat||typeof chat!=="object")return null;
+
+ const messages=Array.isArray(chat.messages)?chat.messages:[];
+
+ return {
+  ...chat,
+  id:typeof chat.id==="string"&&chat.id
+    ?chat.id
+    :(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()),
+  title:typeof chat.title==="string"?chat.title:"محادثة جديدة",
+  messages:messages
+   .filter(m=>m&&typeof m==="object")
+   .map(m=>({
+    ...m,
+    role:m.role==="assistant"?"assistant":"user",
+    content:typeof m.content==="string"?m.content:"",
+    previews:Array.isArray(m.previews)?m.previews:[],
+    files:Array.isArray(m.files)?m.files:[]
+   })),
+  time:Number(chat.time)||Date.now()
+ };
 }
 
-/* SIDEBAR */
+function save(){
+ try{
+  chats=chats.map(normalizeChat).filter(Boolean);
+  localStorage.setItem("echo_chats",JSON.stringify(chats.slice(0,40)));
+ }catch(e){
+  console.warn("Storage error:",e);
+ }
+}
+
+function current(){
+ return chats.find(c=>c.id===activeId)||null;
+}
+
+function newChat(){
+ const chat={
+  id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),
+  title:"محادثة جديدة",
+  messages:[],
+  time:Date.now()
+ };
+ chats.unshift(chat);
+ activeId=chat.id;
+ save();
+ renderAll();
+ closeSide();
+ $("prompt").focus();
+}
+
+function load(){
+ try{
+  const stored=JSON.parse(localStorage.getItem("echo_chats")||"[]");
+  chats=Array.isArray(stored)
+   ?stored.map(normalizeChat).filter(Boolean)
+   :[];
+ }catch(e){
+  console.warn("Chat loading error:",e);
+  chats=[];
+ }
+
+ if(chats.length){
+  activeId=chats[0].id;
+  save();
+  renderAll();
+ }else{
+  newChat();
+ }
+}
+
+function selectChat(id){
+ if(!chats.some(c=>c.id===id))return;
+ activeId=id;
+ renderAll();
+ closeSide();
+}
+
+function deleteChat(id){
+ chats=chats.filter(c=>c.id!==id);
+ if(!chats.length){
+  activeId=null;
+  newChat();
+  return;
+ }
+ if(activeId===id)activeId=chats[0].id;
+ save();
+ renderAll();
+}
+
+function renameChat(id){
+ const chat=chats.find(c=>c.id===id);
+ if(!chat)return;
+ const value=prompt("اكتب اسم المحادثة:",chat.title);
+ if(value&&value.trim()){
+  chat.title=value.trim().slice(0,70);
+  save();
+  renderAll();
+ }
+}
+
+/* SIDEBAR - REPAIRED */
+
 function renderList(filter=""){
- const list=$("chatList");list.innerHTML="";
- const q=filter.toLowerCase();
- chats.filter(c=>(c.title+" "+c.messages.map(m=>m.content).join(" ")).toLowerCase().includes(q))
- .forEach(chat=>{
+ const list=$("chatList");
+ list.innerHTML="";
+
+ const q=String(filter||"").toLowerCase();
+
+ // إصلاح بيانات المحادثات القديمة قبل البحث
+ chats=chats.map(normalizeChat).filter(Boolean);
+
+ chats.filter(chat=>{
+  const title=chat.title||"";
+  const messages=Array.isArray(chat.messages)?chat.messages:[];
+  const messageText=messages.map(m=>{
+   if(!m||typeof m!=="object")return "";
+   return typeof m.content==="string"?m.content:"";
+  }).join(" ");
+
+  return (title+" "+messageText).toLowerCase().includes(q);
+ }).forEach(chat=>{
   const row=document.createElement("div");
   row.className="chat-row"+(chat.id===activeId?" active":"");
   row.onclick=()=>selectChat(chat.id);
-  const title=document.createElement("span");title.className="chat-title";title.textContent=chat.title;
-  const more=document.createElement("button");more.className="chat-more";more.textContent="•••";
-  more.onclick=e=>{e.stopPropagation();showChatPopup(chat.id,more)};
-  row.append(title,more);list.append(row);
+
+  const title=document.createElement("span");
+  title.className="chat-title";
+  title.textContent=chat.title;
+
+  const more=document.createElement("button");
+  more.className="chat-more";
+  more.textContent="•••";
+  more.onclick=e=>{
+   e.stopPropagation();
+   showChatPopup(chat.id,more);
+  };
+
+  row.append(title,more);
+  list.append(row);
  });
+
+ save();
 }
+
 function showChatPopup(id,button){
- popupChatId=id;const rect=button.getBoundingClientRect(),p=$("chatPopup");
+ popupChatId=id;
+ const rect=button.getBoundingClientRect();
+ const p=$("chatPopup");
  p.style.top=Math.min(rect.bottom+5,innerHeight-150)+"px";
- p.style.left=Math.max(8,rect.left-130)+"px";p.classList.add("show");
+ p.style.left=Math.max(8,rect.left-130)+"px";
+ p.classList.add("show");
 }
-function closePopups(){document.querySelectorAll(".popup").forEach(p=>p.classList.remove("show"))}
+
+function closePopups(){
+ document.querySelectorAll(".popup").forEach(p=>p.classList.remove("show"));
+}
+
 $("chatPopup").onclick=e=>{
- const action=e.target.dataset.action;if(!action)return;closePopups();
+ const action=e.target.dataset.action;
+ if(!action)return;
+ closePopups();
  if(action==="rename")renameChat(popupChatId);
  if(action==="delete"&&confirm("حذف هذه المحادثة؟"))deleteChat(popupChatId);
  if(action==="export")exportChat(popupChatId);
 };
+
 $("profileButton").onclick=()=>{
- const p=$("profilePopup"),r=$("profileButton").getBoundingClientRect();
- p.style.bottom=(innerHeight-r.top+5)+"px";p.style.right="15px";p.classList.toggle("show");
+ const p=$("profilePopup");
+ const r=$("profileButton").getBoundingClientRect();
+ p.style.bottom=(innerHeight-r.top+5)+"px";
+ p.style.right="15px";
+ p.classList.toggle("show");
 };
+
 $("profilePopup").onclick=e=>{
- const a=e.target.dataset.action;closePopups();
+ const a=e.target.dataset.action;
+ closePopups();
  if(a==="about")alert("ECHO - مساعد ذكاء اصطناعي عربي.\nنسخة تجريبية قيد التطوير.");
  if(a==="clear"&&confirm("حذف كل المحادثات من هذا الجهاز؟")){
-  chats=[];localStorage.removeItem("echo_chats");newChat();
+  chats=[];
+  localStorage.removeItem("echo_chats");
+  newChat();
  }
 };
-$("focusSearch").onclick=()=>{$("searchWrap").style.display="block";$("searchInput").focus()};
+
+$("focusSearch").onclick=()=>{
+ $("searchWrap").style.display="block";
+ $("searchInput").focus();
+};
+
 $("searchInput").oninput=()=>renderList($("searchInput").value);
 $("newChat").onclick=newChat;
-function closeSide(){$("sidebar").classList.remove("mobile-open");$("overlay").classList.remove("show")}
+
+function closeSide(){
+ $("sidebar").classList.remove("mobile-open");
+ $("overlay").classList.remove("show");
+}
+
 $("menuBtn").onclick=()=>{
  if(innerWidth<=760){
-  $("sidebar").classList.toggle("mobile-open");$("overlay").classList.toggle("show");
- }else $("sidebar").classList.toggle("collapsed");
+  $("sidebar").classList.toggle("mobile-open");
+  $("overlay").classList.toggle("show");
+ }else{
+  $("sidebar").classList.toggle("collapsed");
+ }
 };
-$("collapseBtn").onclick=()=> $("sidebar").classList.add("collapsed");
+
+$("collapseBtn").onclick=()=>$("sidebar").classList.add("collapsed");
 $("overlay").onclick=closeSide;
 
 /* MARKDOWN */
+
 if(window.marked)marked.setOptions({breaks:true,gfm:true});
+
 function escapeHTML(s){
- return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ return String(s).replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
 }
+
 function renderMarkdown(text){
  if(!window.marked)return escapeHTML(text).replace(/\n/g,"<br>");
- const html=marked.parse(text||"");
+ const html=marked.parse(String(text||""));
  return window.DOMPurify?DOMPurify.sanitize(html):escapeHTML(text);
 }
+
 function enhanceCode(root){
  root.querySelectorAll("pre").forEach(pre=>{
   if(pre.parentElement.classList.contains("code-wrap"))return;
+
   const code=pre.querySelector("code");
   const lang=code?.className.match(/language-([\w-]+)/)?.[1]||"code";
-  const wrap=document.createElement("div");wrap.className="code-wrap";
-  const head=document.createElement("div");head.className="code-head";
-  const label=document.createElement("span");label.textContent=lang;
-  const copy=document.createElement("button");copy.textContent="نسخ الكود";
-  copy.onclick=()=>navigator.clipboard.writeText(code?.innerText||pre.innerText).then(()=>copy.textContent="تم النسخ").catch(()=>copy.textContent="تعذر النسخ");
-  head.append(label,copy);pre.replaceWith(wrap);wrap.append(head,pre);
+  const wrap=document.createElement("div");
+  wrap.className="code-wrap";
+
+  const head=document.createElement("div");
+  head.className="code-head";
+
+  const label=document.createElement("span");
+  label.textContent=lang;
+
+  const copy=document.createElement("button");
+  copy.textContent="نسخ الكود";
+  copy.onclick=()=>{
+   copyText(code?.innerText||pre.innerText).then(()=>{
+    copy.textContent="تم النسخ";
+   });
+  };
+
+  head.append(label,copy);
+  pre.replaceWith(wrap);
+  wrap.append(head,pre);
  });
 }
+
 function welcomeHTML(){
  return `<div class="welcome">
- <div class="welcome-mark">E</div><h1>كيف يمكنني مساعدتك اليوم؟</h1>
+ <div class="welcome-mark">E</div>
+ <h1>كيف يمكنني مساعدتك اليوم؟</h1>
  <div class="suggestions">
  <button class="suggestion" data-prompt="اشرح لي موضوعًا جديدًا بطريقة بسيطة"><strong>💡 تعلّم</strong>اشرح لي موضوعًا جديدًا</button>
  <button class="suggestion" data-prompt="ساعدني في كتابة كود برمجي"><strong>⌨ البرمجة</strong>اكتب معي كودًا برمجيًا</button>
@@ -460,265 +619,570 @@ function welcomeHTML(){
  <button class="suggestion" data-prompt="ساعدني في التخطيط لأهدافي"><strong>✦ التخطيط</strong>نظّم أفكاري وأهدافي</button>
  </div></div>`;
 }
-function renderAll(){renderList($("searchInput").value||"");renderMessages()}
+
+function renderAll(){
+ renderList($("searchInput").value||"");
+ renderMessages();
+}
+
 function renderMessages(){
- const area=$("chatContent"),chat=current();
- if(!chat||!chat.messages.length){
+ const area=$("chatContent");
+ const chat=current();
+
+ if(!chat||!Array.isArray(chat.messages)||!chat.messages.length){
   area.innerHTML=welcomeHTML();
-  area.querySelectorAll("[data-prompt]").forEach(b=>b.onclick=()=>{
-   $("prompt").value=b.dataset.prompt;resizePrompt();$("prompt").focus();
+  area.querySelectorAll("[data-prompt]").forEach(b=>{
+   b.onclick=()=>{
+    $("prompt").value=b.dataset.prompt;
+    resizePrompt();
+    $("prompt").focus();
+   };
   });
   return;
  }
- area.innerHTML="";chat.messages.forEach((m,i)=>area.append(createMessage(m,i)));scrollBottom();
+
+ area.innerHTML="";
+ chat.messages.forEach((m,i)=>{
+  if(m&&typeof m==="object")area.append(createMessage(m,i));
+ });
+ scrollBottom();
 }
+
 function createMessage(m,index){
- const row=document.createElement("div");row.className="message";
+ const row=document.createElement("div");
+ row.className="message";
+
  if(m.role==="user"){
   row.classList.add("user");
-  const bubble=document.createElement("div");bubble.className="user-bubble";
+
+  const bubble=document.createElement("div");
+  bubble.className="user-bubble";
   bubble.innerHTML=renderMarkdown(m.content||"");
-  if(m.previews)m.previews.forEach(src=>{
-   const img=document.createElement("img");img.src=src;img.className="message-image";bubble.append(img);
+
+  (Array.isArray(m.previews)?m.previews:[]).forEach(src=>{
+   const img=document.createElement("img");
+   img.src=src;
+   img.className="message-image";
+   img.alt="صورة مرفقة";
+   bubble.append(img);
   });
-  if(m.files?.length)m.files.forEach(name=>{
-   const tag=document.createElement("div");tag.className="file-label";tag.textContent="📄 "+name;bubble.append(tag);
+
+  (Array.isArray(m.files)?m.files:[]).forEach(name=>{
+   const tag=document.createElement("div");
+   tag.className="file-label";
+   tag.textContent="📄 "+name;
+   bubble.append(tag);
   });
+
   row.append(bubble);
-  const tools=document.createElement("div");tools.className="message-tools";
-  const edit=document.createElement("button");edit.textContent="✎ تعديل";edit.onclick=()=>editMessage(index);
-  const copy=document.createElement("button");copy.textContent="نسخ";copy.onclick=()=>copyText(m.content||"");
-  tools.append(edit,copy);row.append(tools);
+
+  const tools=document.createElement("div");
+  tools.className="message-tools";
+
+  const edit=document.createElement("button");
+  edit.textContent="✎ تعديل";
+  edit.onclick=()=>editMessage(index);
+
+  const copy=document.createElement("button");
+  copy.textContent="نسخ";
+  copy.onclick=()=>copyText(m.content||"");
+
+  tools.append(edit,copy);
+  row.append(tools);
  }else{
-  const wrap=document.createElement("div");wrap.className="assistant-message";
-  const avatar=document.createElement("div");avatar.className="assistant-avatar";avatar.textContent="E";
-  const body=document.createElement("div");body.className="assistant-body";
-  body.innerHTML=renderMarkdown(m.content||"");enhanceCode(body);
-  const tools=document.createElement("div");tools.className="message-tools";
-  const copy=document.createElement("button");copy.textContent="▢ نسخ";copy.onclick=()=>copyText(m.content||"");
-  const speak=document.createElement("button");speak.textContent="🔊 استمع";speak.onclick=()=>speakText(m.content||"");
-  const regen=document.createElement("button");regen.textContent="↻ إعادة المحاولة";regen.onclick=()=>regenerate(index);
-  tools.append(copy,speak,regen);body.append(tools);wrap.append(avatar,body);row.append(wrap);
+  const wrap=document.createElement("div");
+  wrap.className="assistant-message";
+
+  const avatar=document.createElement("div");
+  avatar.className="assistant-avatar";
+  avatar.textContent="E";
+
+  const body=document.createElement("div");
+  body.className="assistant-body";
+  body.innerHTML=renderMarkdown(m.content||"");
+  enhanceCode(body);
+
+  const tools=document.createElement("div");
+  tools.className="message-tools";
+
+  const copy=document.createElement("button");
+  copy.textContent="▢ نسخ";
+  copy.onclick=()=>copyText(m.content||"");
+
+  const speak=document.createElement("button");
+  speak.textContent="🔊 استمع";
+  speak.onclick=()=>speakText(m.content||"");
+
+  const regen=document.createElement("button");
+  regen.textContent="↻ إعادة المحاولة";
+  regen.onclick=()=>regenerate(index);
+
+  tools.append(copy,speak,regen);
+  body.append(tools);
+  wrap.append(avatar,body);
+  row.append(wrap);
  }
+
  return row;
 }
-function scrollBottom(){requestAnimationFrame(()=>{$("chatScroll").scrollTop=$("chatScroll").scrollHeight})}
+
+function scrollBottom(){
+ requestAnimationFrame(()=>{
+  $("chatScroll").scrollTop=$("chatScroll").scrollHeight;
+ });
+}
+
 async function copyText(text){
- try{await navigator.clipboard.writeText(text);alert("تم النسخ")}
- catch{alert("لم يتمكن المتصفح من النسخ")}
+ try{
+  await navigator.clipboard.writeText(text);
+  alert("تم النسخ");
+ }catch{
+  alert("لم يتمكن المتصفح من النسخ");
+ }
 }
+
 function editMessage(index){
- const chat=current(),m=chat?.messages[index];if(!m||m.role!=="user")return;
- $("prompt").value=m.content||"";chat.messages=chat.messages.slice(0,index);
- save();renderMessages();resizePrompt();$("prompt").focus();
+ const chat=current();
+ const m=chat?.messages[index];
+ if(!m||m.role!=="user")return;
+
+ $("prompt").value=m.content||"";
+ chat.messages=chat.messages.slice(0,index);
+ save();
+ renderMessages();
+ resizePrompt();
+ $("prompt").focus();
 }
+
 function regenerate(index){
- const chat=current();if(!chat)return;
- const lastUser=chat.messages.findLastIndex(m=>m.role==="user");if(lastUser<0)return;
- chat.messages=chat.messages.slice(0,lastUser+1);save();renderMessages();sendExistingConversation();
+ const chat=current();
+ if(!chat)return;
+
+ const lastUser=chat.messages.findLastIndex
+  ?chat.messages.findLastIndex(m=>m.role==="user")
+  :chat.messages.map(m=>m.role).lastIndexOf("user");
+
+ if(lastUser<0)return;
+
+ chat.messages=chat.messages.slice(0,lastUser+1);
+ save();
+ renderMessages();
+ sendExistingConversation();
 }
+
 function exportChat(id){
- const chat=chats.find(c=>c.id===id);if(!chat)return;
- const text=chat.messages.map(m=>(m.role==="user"?"أنت":"ECHO")+":\n"+m.content).join("\n\n");
+ const chat=chats.find(c=>c.id===id);
+ if(!chat)return;
+
+ const text=(Array.isArray(chat.messages)?chat.messages:[])
+  .map(m=>(m.role==="user"?"أنت":"ECHO")+":\n"+(m.content||""))
+  .join("\n\n");
+
  const blob=new Blob([text],{type:"text/plain;charset=utf-8"});
- const a=document.createElement("a");a.href=URL.createObjectURL(blob);
- a.download=(chat.title||"ECHO")+".txt";a.click();URL.revokeObjectURL(a.href);
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);
+ a.download=(chat.title||"ECHO")+".txt";
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 
 /* FILES */
+
 $("attachBtn").onclick=()=>$("fileInput").click();
+
 $("fileInput").onchange=e=>{
  const incoming=Array.from(e.target.files||[]);
- if(files.length+incoming.length>MAX_FILES){alert("الحد الأقصى 5 ملفات.");e.target.value="";return}
- files.push(...incoming);renderFiles();e.target.value="";
+ if(files.length+incoming.length>MAX_FILES){
+  alert("الحد الأقصى 5 ملفات.");
+  e.target.value="";
+  return;
+ }
+ files.push(...incoming);
+ renderFiles();
+ e.target.value="";
 };
+
 function renderFiles(){
- const box=$("filePreview");box.innerHTML="";
+ const box=$("filePreview");
+ box.innerHTML="";
+
  files.forEach((f,i)=>{
-  const chip=document.createElement("div");chip.className="file-chip";
-  const name=document.createElement("span");name.textContent=(f.type.startsWith("image/")?"🖼 ":"📄 ")+f.name;
-  const x=document.createElement("button");x.textContent="×";
-  x.onclick=()=>{files.splice(i,1);renderFiles()};
-  chip.append(name,x);box.append(chip);
+  const chip=document.createElement("div");
+  chip.className="file-chip";
+
+  const name=document.createElement("span");
+  name.textContent=(f.type.startsWith("image/")?"🖼 ":"📄 ")+f.name;
+
+  const x=document.createElement("button");
+  x.textContent="×";
+  x.onclick=()=>{
+   files.splice(i,1);
+   renderFiles();
+  };
+
+  chip.append(name,x);
+  box.append(chip);
  });
 }
+
 function dataURL(file){
  return new Promise((resolve,reject)=>{
-  const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);
+  const r=new FileReader();
+  r.onload=()=>resolve(r.result);
+  r.onerror=reject;
+  r.readAsDataURL(file);
  });
 }
+
 async function compressImage(file){
- const src=await dataURL(file),img=new Image();img.src=src;
- await new Promise((res,rej)=>{img.onload=res;img.onerror=rej});
+ const src=await dataURL(file);
+ const img=new Image();
+ img.src=src;
+
+ await new Promise((res,rej)=>{
+  img.onload=res;
+  img.onerror=rej;
+ });
+
  const scale=Math.min(1,1500/Math.max(img.width,img.height));
  const c=document.createElement("canvas");
- c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+ c.width=Math.round(img.width*scale);
+ c.height=Math.round(img.height*scale);
+
  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
- let q=.82,result=c.toDataURL("image/jpeg",q);
- while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){q-=.1;result=c.toDataURL("image/jpeg",q)}
- if(result.length*.75>MAX_IMAGE_BYTES)throw Error("الصورة أكبر من الحجم المسموح.");
+
+ let q=.82;
+ let result=c.toDataURL("image/jpeg",q);
+
+ while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){
+  q-=.1;
+  result=c.toDataURL("image/jpeg",q);
+ }
+
+ if(result.length*.75>MAX_IMAGE_BYTES)
+  throw Error("الصورة أكبر من الحجم المسموح.");
+
  return result;
 }
+
 async function extractFile(file){
  const ext=file.name.split(".").pop().toLowerCase();
- if(file.size>10*1024*1024)throw Error("الملف أكبر من 10 ميجابايت: "+file.name);
+
+ if(file.size>10*1024*1024)
+  throw Error("الملف أكبر من 10 ميجابايت: "+file.name);
+
  if(ext==="pdf"){
   if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF");
-  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+
+  pdfjsLib.GlobalWorkerOptions.workerSrc=
+   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  const pdf=await pdfjsLib.getDocument({
+   data:await file.arrayBuffer()
+  }).promise;
+
   let out="";
   for(let n=1;n<=pdf.numPages;n++){
-   const page=await pdf.getPage(n),data=await page.getTextContent();
+   const page=await pdf.getPage(n);
+   const data=await page.getTextContent();
    out+=data.items.map(x=>x.str).join(" ")+"\n";
   }
   return out;
  }
+
  if(ext==="docx"){
   if(!window.mammoth)throw Error("تعذر تحميل قارئ Word");
-  return (await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value;
+  return (await mammoth.extractRawText({
+   arrayBuffer:await file.arrayBuffer()
+  })).value;
  }
+
  if(["xlsx","xls"].includes(ext)){
   if(!window.XLSX)throw Error("تعذر تحميل قارئ Excel");
+
   const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});
-  return wb.SheetNames.map(n=>"الورقة: "+n+"\n"+XLSX.utils.sheet_to_csv(wb.Sheets[n])).join("\n");
+  return wb.SheetNames.map(n=>
+   "الورقة: "+n+"\n"+XLSX.utils.sheet_to_csv(wb.Sheets[n])
+  ).join("\n");
  }
- if(["txt","md","csv","json"].includes(ext))return await file.text();
- if(ext==="doc")throw Error("حوّل ملف DOC إلى DOCX أولًا.");
+
+ if(["txt","md","csv","json"].includes(ext))
+  return await file.text();
+
+ if(ext==="doc")
+  throw Error("حوّل ملف DOC إلى DOCX أولًا.");
+
  throw Error("نوع الملف غير مدعوم: "+file.name);
 }
+
 async function prepareFiles(input){
  const attachments=[],images=[],previews=[],names=[];
  const imageFiles=input.filter(f=>f.type.startsWith("image/"));
- if(imageFiles.length>MAX_IMAGES)throw Error("يمكن إرسال 3 صور كحد أقصى.");
+
+ if(imageFiles.length>MAX_IMAGES)
+  throw Error("يمكن إرسال 3 صور كحد أقصى.");
+
  for(const f of imageFiles){
   const data=await compressImage(f);
-  images.push({data,type:"image/jpeg"});previews.push(data);names.push(f.name);
+  images.push({data,type:"image/jpeg"});
+  previews.push(data);
+  names.push(f.name);
  }
+
  for(const f of input.filter(x=>!x.type.startsWith("image/"))){
   const text=(await extractFile(f)).slice(0,20000);
-  attachments.push({name:f.name,text:text||"لم يتم استخراج نص من الملف."});names.push(f.name);
+  attachments.push({
+   name:f.name,
+   text:text||"لم يتم استخراج نص من الملف."
+  });
+  names.push(f.name);
  }
+
  return {attachments,images,previews,names};
 }
 
 /* TURNSTILE */
+
 function initTurnstile(){
  if(!window.turnstile||widgetId!==null)return;
+
  try{
   widgetId=turnstile.render("#turnstileBox",{
-   sitekey:TURNSTILE_SITE_KEY,theme:"dark",size:"compact",
+   sitekey:TURNSTILE_SITE_KEY,
+   theme:"dark",
+   size:"compact",
    callback:t=>turnstileToken=t,
    "expired-callback":()=>turnstileToken="",
    "error-callback":()=>turnstileToken=""
   });
- }catch(e){console.warn(e)}
+ }catch(e){
+  console.warn(e);
+ }
 }
+
 function getTurnstile(){
  return new Promise(resolve=>{
-  if(turnstileToken){resolve(turnstileToken);return}
+  if(turnstileToken){
+   resolve(turnstileToken);
+   return;
+  }
+
   let tries=0;
   const timer=setInterval(()=>{
-   initTurnstile();tries++;
-   if(turnstileToken||tries>=30){clearInterval(timer);resolve(turnstileToken)}
+   initTurnstile();
+   tries++;
+
+   if(turnstileToken||tries>=30){
+    clearInterval(timer);
+    resolve(turnstileToken);
+   }
   },300);
  });
 }
+
 function resetTurnstile(){
- if(window.turnstile&&widgetId!==null){turnstile.reset(widgetId);turnstileToken=""}
+ if(window.turnstile&&widgetId!==null){
+  turnstile.reset(widgetId);
+  turnstileToken="";
+ }
 }
 
 /* CHAT API */
+
 function setSending(v){
  sending=v;
  $("sendBtn").disabled=v;
  $("sendBtn").textContent=v?"…":"↑";
 }
+
 function addUserMessage(text,prepared){
- const chat=current();if(!chat)return;
- chat.messages.push({role:"user",content:text,previews:prepared.previews,files:prepared.names});
- if(chat.messages.length===1)chat.title=text.slice(0,42)||"محادثة جديدة";
- chat.time=Date.now();save();renderAll();
+ const chat=current();
+ if(!chat)return;
+
+ if(!Array.isArray(chat.messages))chat.messages=[];
+
+ chat.messages.push({
+  role:"user",
+  content:text,
+  previews:Array.isArray(prepared.previews)?prepared.previews:[],
+  files:Array.isArray(prepared.names)?prepared.names:[]
+ });
+
+ if(chat.messages.length===1)
+  chat.title=text.slice(0,42)||"محادثة جديدة";
+
+ chat.time=Date.now();
+ save();
+ renderAll();
 }
+
 function showTyping(){
- const row=document.createElement("div");row.id="typing";
+ const row=document.createElement("div");
+ row.id="typing";
  row.className="assistant-message message";
  row.innerHTML='<div class="assistant-avatar">E</div><div class="assistant-body"><div class="typing"><i></i><i></i><i></i></div></div>';
- $("chatContent").append(row);scrollBottom();
+ $("chatContent").append(row);
+ scrollBottom();
 }
+
 async function sendMessage(){
  if(sending)return;
- const text=$("prompt").value.trim(),chosen=[...files];
+
+ const text=$("prompt").value.trim();
+ const chosen=[...files];
+
  if(!text&&!chosen.length)return;
- $("prompt").value="";resizePrompt();files=[];renderFiles();setSending(true);
+
+ $("prompt").value="";
+ resizePrompt();
+ files=[];
+ renderFiles();
+ setSending(true);
+
  try{
   const prepared=await prepareFiles(chosen);
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
+
   addUserMessage(userText,prepared);
   await requestReply(prepared);
+
  }catch(e){
-  files=chosen;renderFiles();alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");
+  files=chosen;
+  renderFiles();
+  alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");
  }finally{
-  setSending(false);$("prompt").focus();
+  setSending(false);
+  $("prompt").focus();
  }
 }
+
 async function sendExistingConversation(){
  if(sending)return;
+
  setSending(true);
- try{await requestReply({attachments:[],images:[],previews:[],names:[]})}
- catch(e){addAssistant("حدث خطأ: "+e.message)}
- finally{setSending(false)}
+
+ try{
+  await requestReply({
+   attachments:[],
+   images:[],
+   previews:[],
+   names:[]
+  });
+ }catch(e){
+  addAssistant("حدث خطأ: "+e.message);
+ }finally{
+  setSending(false);
+ }
 }
+
 async function requestReply(prepared){
- const chat=current();if(!chat)throw Error("المحادثة غير موجودة");
+ const chat=current();
+ if(!chat)throw Error("المحادثة غير موجودة");
+
  showTyping();
+
  try{
   const token=await getTurnstile();
-  if(!token)throw Error("تعذر التحقق الأمني. حدّث الصفحة وحاول مجددًا.");
-  const messages=chat.messages.slice(-20).map(m=>({
-   role:m.role==="assistant"?"assistant":"user",content:m.content||""
-  }));
+
+  if(!token)
+   throw Error("تعذر التحقق الأمني. حدّث الصفحة وحاول مجددًا.");
+
+  const messages=(Array.isArray(chat.messages)?chat.messages:[])
+   .slice(-20)
+   .map(m=>({
+    role:m.role==="assistant"?"assistant":"user",
+    content:m.content||""
+   }));
+
   controller=new AbortController();
+
   const response=await fetch(API_URL+"/chat",{
-   method:"POST",headers:{"Content-Type":"application/json"},
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
    signal:controller.signal,
    body:JSON.stringify({
-    messages,attachments:prepared.attachments||[],
-    images:prepared.images||[],turnstileToken:token,
-    sessionToken,memoryConsent:true
+    messages,
+    attachments:prepared.attachments||[],
+    images:prepared.images||[],
+    turnstileToken:token,
+    sessionToken,
+    memoryConsent:true
    })
   });
-  let data={};try{data=await response.json()}catch{}
-  if(!response.ok)throw Error(data.error||data.message||"خطأ في الخادم");
+
+  let data={};
+  try{
+   data=await response.json();
+  }catch{}
+
+  if(!response.ok)
+   throw Error(data.error||data.message||"خطأ في الخادم");
+
   if(data.sessionToken){
    sessionToken=data.sessionToken;
    localStorage.setItem("echo_session_token",sessionToken);
   }
+
   const reply=data.reply||data.response||data.message;
+
   if(!reply)throw Error("لم يصل رد من ECHO");
-  $("typing")?.remove();addAssistant(reply);
-  if(voiceMode)speakText(reply,()=>{if(voiceMode)startListening()});
+
+  $("typing")?.remove();
+  addAssistant(reply);
+
+  if(voiceMode)
+   speakText(reply,()=>{
+    if(voiceMode)startListening();
+   });
+
  }catch(e){
   $("typing")?.remove();
-  if(e.name==="AbortError")addAssistant("تم إيقاف التوليد.");
-  else addAssistant("تعذر إكمال الطلب: "+e.message);
+
+  if(e.name==="AbortError")
+   addAssistant("تم إيقاف التوليد.");
+  else
+   addAssistant("تعذر إكمال الطلب: "+e.message);
+
  }finally{
-  controller=null;resetTurnstile();
+  controller=null;
+  resetTurnstile();
  }
 }
+
 function addAssistant(text){
- const chat=current();if(!chat)return;
- chat.messages.push({role:"assistant",content:text});save();renderAll();
+ const chat=current();
+ if(!chat)return;
+
+ if(!Array.isArray(chat.messages))chat.messages=[];
+
+ chat.messages.push({
+  role:"assistant",
+  content:String(text||"")
+ });
+
+ save();
+ renderAll();
 }
+
 $("sendBtn").onclick=sendMessage;
+
 $("prompt").addEventListener("keydown",e=>{
- if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}
+ if(e.key==="Enter"&&!e.shiftKey){
+  e.preventDefault();
+  sendMessage();
+ }
 });
+
 $("prompt").addEventListener("input",resizePrompt);
+
 function resizePrompt(){
- const p=$("prompt");p.style.height="auto";p.style.height=Math.min(p.scrollHeight,180)+"px";
+ const p=$("prompt");
+ p.style.height="auto";
+ p.style.height=Math.min(p.scrollHeight,180)+"px";
 }
 
 /* VOICE MODE */
+
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 
 function setVoiceState(state,description,orbClass=""){
@@ -726,148 +1190,289 @@ function setVoiceState(state,description,orbClass=""){
  $("voiceDescription").textContent=description;
  $("voiceOrb").className="voice-orb"+(orbClass?" "+orbClass:"");
 }
+
 function openVoiceMode(){
- if(!SR){alert("المحادثة الصوتية تحتاج Chrome أو Edge حديثًا.");return}
+ if(!SR){
+  alert("المحادثة الصوتية تحتاج Chrome أو Edge حديثًا.");
+  return;
+ }
+
  voiceMode=true;
  $("voiceModal").classList.add("show");
  $("voiceModeBtn").classList.add("active");
- setVoiceState("المحادثة الصوتية جاهزة","اضغط على ابدأ التحدث لبدء المحادثة مع ECHO.");
- $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
+
+ setVoiceState(
+  "المحادثة الصوتية جاهزة",
+  "اضغط على ابدأ التحدث لبدء المحادثة مع ECHO."
+ );
+
+ $("startVoiceBtn").disabled=false;
+ $("stopVoiceBtn").disabled=true;
 }
+
 function closeVoiceMode(){
- voiceMode=false;shouldSendVoice=false;
- if(recognition&&listening){try{recognition.stop()}catch(e){}}
- if(window.speechSynthesis)window.speechSynthesis.cancel();
+ voiceMode=false;
+ shouldSendVoice=false;
+
+ if(recognition&&listening){
+  try{recognition.stop()}catch(e){}
+ }
+
+ if(window.speechSynthesis)
+  window.speechSynthesis.cancel();
+
  $("voiceModal").classList.remove("show");
  $("voiceModeBtn").classList.remove("active");
  $("voiceOrb").className="voice-orb";
  $("voiceStatus").classList.remove("show");
- $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
+ $("startVoiceBtn").disabled=false;
+ $("stopVoiceBtn").disabled=true;
 }
+
 function setupVoice(){
  if(!SR)return;
+
  recognition=new SR();
  recognition.lang="ar-EG";
  recognition.continuous=false;
  recognition.interimResults=true;
 
  recognition.onstart=()=>{
-  listening=true;$("micBtn").classList.add("active");
+  listening=true;
+  $("micBtn").classList.add("active");
+
   if(voiceMode){
-   setVoiceState("أستمع إليك الآن...","تحدث بشكل طبيعي، وسيقوم ECHO بفهم كلامك.","listening");
-   $("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;
+   setVoiceState(
+    "أستمع إليك الآن...",
+    "تحدث بشكل طبيعي، وسيقوم ECHO بفهم كلامك.",
+    "listening"
+   );
+   $("startVoiceBtn").disabled=true;
+   $("stopVoiceBtn").disabled=false;
   }else{
    $("voiceStatus").classList.add("show");
    $("voiceStatus").textContent="🎙️ أستمع إليك...";
   }
  };
+
  recognition.onresult=e=>{
   let interim="";
+
   for(let i=e.resultIndex;i<e.results.length;i++){
    const t=e.results[i][0].transcript;
-   if(e.results[i].isFinal)finalTranscript+=" "+t;
-   else interim+=" "+t;
+
+   if(e.results[i].isFinal)
+    finalTranscript+=" "+t;
+   else
+    interim+=" "+t;
   }
-  $("prompt").value=(finalTranscript+" "+interim).trim();resizePrompt();
+
+  $("prompt").value=(finalTranscript+" "+interim).trim();
+  resizePrompt();
  };
+
  recognition.onerror=e=>{
   console.warn("Voice error:",e.error);
+
   if(voiceMode){
    if(e.error==="not-allowed"){
-    setVoiceState("الميكروفون غير مسموح","اسمح لمتصفحك باستخدام الميكروفون من إعدادات الموقع.");
+    setVoiceState(
+     "الميكروفون غير مسموح",
+     "اسمح لمتصفحك باستخدام الميكروفون من إعدادات الموقع."
+    );
    }else if(e.error!=="no-speech"&&e.error!=="aborted"){
-    setVoiceState("حدثت مشكلة في الصوت","حاول بدء التحدث مرة أخرى.");
+    setVoiceState(
+     "حدثت مشكلة في الصوت",
+     "حاول بدء التحدث مرة أخرى."
+    );
    }
   }else if(e.error==="not-allowed"){
    $("voiceStatus").textContent="اسمح للمتصفح باستخدام الميكروفون.";
   }
  };
+
  recognition.onend=()=>{
-  listening=false;$("micBtn").classList.remove("active");
+  listening=false;
+  $("micBtn").classList.remove("active");
   $("voiceStatus").classList.remove("show");
-  const text=finalTranscript.trim(),send=shouldSendVoice;
-  finalTranscript="";shouldSendVoice=false;
+
+  const text=finalTranscript.trim();
+  const send=shouldSendVoice;
+
+  finalTranscript="";
+  shouldSendVoice=false;
+
   if(voiceMode){
-   $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
+   $("startVoiceBtn").disabled=false;
+   $("stopVoiceBtn").disabled=true;
   }
+
   if(send&&text){
-   $("prompt").value=text;resizePrompt();sendMessage();
+   $("prompt").value=text;
+   resizePrompt();
+   sendMessage();
   }else if(voiceMode&&!sending){
-   setVoiceState("المحادثة الصوتية جاهزة","اضغط على ابدأ التحدث عندما تريد الكلام.");
+   setVoiceState(
+    "المحادثة الصوتية جاهزة",
+    "اضغط على ابدأ التحدث عندما تريد الكلام."
+   );
   }
  };
 }
+
 function startListening(){
- if(!recognition){alert("التعرف على الصوت غير مدعوم. استخدم Chrome أو Edge.");return}
+ if(!recognition){
+  alert("التعرف على الصوت غير مدعوم. استخدم Chrome أو Edge.");
+  return;
+ }
+
  if(listening||sending)return;
- finalTranscript="";shouldSendVoice=true;$("prompt").value="";
- try{recognition.start()}catch(e){console.warn(e)}
-}
-function stopListening(){
- shouldSendVoice=false;
- if(recognition&&listening){try{recognition.stop()}catch(e){}}
- if(voiceMode){
-  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
-  setVoiceState("تم إيقاف الاستماع","يمكنك الضغط على ابدأ التحدث للمتابعة.");
+
+ finalTranscript="";
+ shouldSendVoice=true;
+ $("prompt").value="";
+
+ try{
+  recognition.start();
+ }catch(e){
+  console.warn(e);
  }
 }
+
+function stopListening(){
+ shouldSendVoice=false;
+
+ if(recognition&&listening){
+  try{recognition.stop()}catch(e){}
+ }
+
+ if(voiceMode){
+  $("startVoiceBtn").disabled=false;
+  $("stopVoiceBtn").disabled=true;
+
+  setVoiceState(
+   "تم إيقاف الاستماع",
+   "يمكنك الضغط على ابدأ التحدث للمتابعة."
+  );
+ }
+}
+
 function speakText(text,onEnd){
- if(!window.speechSynthesis){if(onEnd)onEnd();return}
+ if(!window.speechSynthesis){
+  if(onEnd)onEnd();
+  return;
+ }
+
  window.speechSynthesis.cancel();
+
  const cleanText=String(text)
   .replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.")
   .replace(/https?:\/\/\S+/g,"رابط")
   .replace(/[#*_`>]/g," ");
+
  const u=new SpeechSynthesisUtterance(cleanText);
- u.lang="ar-EG";u.rate=1;u.pitch=1;
+ u.lang="ar-EG";
+ u.rate=1;
+ u.pitch=1;
+
  u.onstart=()=>{
-  if(voiceMode)setVoiceState("ECHO يتحدث الآن","استمع إلى الرد، وسيعود ECHO للاستماع إليك بعد انتهائه.","speaking");
+  if(voiceMode){
+   setVoiceState(
+    "ECHO يتحدث الآن",
+    "استمع إلى الرد، وسيعود ECHO للاستماع إليك بعد انتهائه.",
+    "speaking"
+   );
+  }
  };
- u.onend=()=>{if(onEnd)onEnd()};
- u.onerror=()=>{if(onEnd)onEnd()};
+
+ u.onend=()=>{
+  if(onEnd)onEnd();
+ };
+
+ u.onerror=()=>{
+  if(onEnd)onEnd();
+ };
+
  window.speechSynthesis.speak(u);
 }
+
 $("micBtn").onclick=()=>{
- if(listening)stopListening();else startListening();
+ if(listening)stopListening();
+ else startListening();
 };
+
 $("voiceModeBtn").onclick=openVoiceMode;
 $("closeVoiceBtn").onclick=closeVoiceMode;
+
 $("startVoiceBtn").onclick=()=>{
  if(!voiceMode)return;
- if(window.speechSynthesis)window.speechSynthesis.cancel();
+
+ if(window.speechSynthesis)
+  window.speechSynthesis.cancel();
+
  startListening();
 };
+
 $("stopVoiceBtn").onclick=stopListening;
+
 $("stopAudioBtn").onclick=()=>{
- if(window.speechSynthesis)window.speechSynthesis.cancel();
- if(voiceMode)setVoiceState("تم إيقاف الصوت","يمكنك بدء التحدث مرة أخرى.");
+ if(window.speechSynthesis)
+  window.speechSynthesis.cancel();
+
+ if(voiceMode)
+  setVoiceState("تم إيقاف الصوت","يمكنك بدء التحدث مرة أخرى.");
 };
+
 $("voiceModal").addEventListener("click",e=>{
- if(e.target===$("voiceModal"))closeVoiceMode();
+ if(e.target===$("voiceModal"))
+  closeVoiceMode();
 });
+
 document.addEventListener("keydown",e=>{
- if(e.key==="Escape"&&voiceMode)closeVoiceMode();
+ if(e.key==="Escape"&&voiceMode)
+  closeVoiceMode();
 });
 
 /* SHARE */
+
 $("shareBtn").onclick=async()=>{
- const chat=current();if(!chat)return;
- const text=chat.messages.map(m=>(m.role==="user"?"أنت":"ECHO")+": "+m.content).join("\n\n");
+ const chat=current();
+ if(!chat)return;
+
+ const text=(Array.isArray(chat.messages)?chat.messages:[])
+  .map(m=>(m.role==="user"?"أنت":"ECHO")+": "+(m.content||""))
+  .join("\n\n");
+
  await copyText(text);
 };
 
 /* GLOBAL */
+
 document.addEventListener("click",e=>{
- if(!e.target.closest(".popup")&&!e.target.closest(".chat-more")&&!e.target.closest("#profileButton"))closePopups();
+ if(
+  !e.target.closest(".popup")&&
+  !e.target.closest(".chat-more")&&
+  !e.target.closest("#profileButton")
+ ){
+  closePopups();
+ }
 });
-window.addEventListener("resize",()=>{if(innerWidth>760)closeSide()});
+
+window.addEventListener("resize",()=>{
+ if(innerWidth>760)closeSide();
+});
+
+/* START */
 
 load();
 setupVoice();
+
 const initTimer=setInterval(()=>{
  initTurnstile();
  if(widgetId!==null)clearInterval(initTimer);
 },500);
+
 </script>
 </body>
 </html>
+
