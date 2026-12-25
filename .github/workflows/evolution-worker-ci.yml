@@ -1,0 +1,39 @@
+name: ECHO Evolution Worker CI
+
+on:
+  pull_request:
+    branches:
+      - echo-evolution
+    paths:
+      - "evolution-worker/**"
+      - ".github/workflows/evolution-worker-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  evolution-tests:
+    name: evolution-tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: evolution-worker
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Syntax check
+        run: |
+          npm run check
+          if [ -f src/repair.js ]; then node --check src/repair.js; fi
+
+      - name: Run tests
+        run: npm test
