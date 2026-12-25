@@ -41,7 +41,7 @@ test("report rejects missing signature", async () => {
   assert.equal(response.status, 401);
 });
 
-test("report accepts signed allowlisted metadata and drops sensitive extras", async () => {
+test("report automatically attempts constrained repair for signed server errors and drops sensitive extras", async () => {
   const response = await worker.fetch(signedRequest({
     component: "api",
     errorCode: "HTTP_503",
@@ -60,7 +60,9 @@ test("report accepts signed allowlisted metadata and drops sensitive extras", as
   assert.equal("message" in data.report, false);
   assert.equal("sessionToken" in data.report, false);
   assert.equal("recoveryCode" in data.report, false);
-  assert.equal(data.nextStep, "diagnosis_only");
+  assert.equal(data.repair.accepted, false);
+  assert.equal(data.repair.error, "Workers AI binding is unavailable.");
+  assert.equal(data.nextStep, "diagnosis_completed_repair_not_applied");
 });
 
 test("report rejects stale signed requests", async () => {
