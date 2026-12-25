@@ -1,5 +1,8 @@
 import { runDependencyProposal } from "./dependency-manager.js";
 import { runRepair } from "./repair.js";
+import { classifyReport } from "../extensions/diagnostics.js";
+import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
+import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
 
 const VERSION = "0.3.0";
 const MAX_BODY_BYTES = 12 * 1024;
@@ -112,6 +115,7 @@ async function diagnose(env, report) {
     "أنت محلل أعطال تقني لمشروع ECHO.",
     "حلل البيانات التقنية المسموح بها فقط.",
     "لا تفترض سببًا مؤكدًا دون دليل.",
+    DIAGNOSIS_GUIDANCE,
     "لا تقترح أو تنفذ SQL أو تغييرات D1 أو أي تعديل لقواعد البيانات.",
     "أعد JSON فقط بالحقول: category, severity, diagnosis, recommendedAction.",
     "بيانات الخطأ:",
@@ -131,8 +135,8 @@ async function diagnose(env, report) {
   try {
     const parsed = JSON.parse(String(raw).replace(/^\x60\x60\x60json\s*/i, "").replace(/\s*\x60\x60\x60$/, ""));
     return {
-      category: safeString(parsed.category, 40) || "unclassified",
-      severity: ["low", "normal", "high", "critical"].includes(parsed.severity) ? parsed.severity : "normal",
+      category: safeString(parsed.category, 40) || classifyReport(report).category,
+      severity: ["low", "normal", "high", "critical"].includes(parsed.severity) ? parsed.severity : classifyReport(report).severity,
       diagnosis: safeString(parsed.diagnosis, 700),
       recommendedAction: safeString(parsed.recommendedAction, 500)
     };
@@ -173,6 +177,8 @@ export default {
         service: "ECHO Evolution",
         status: "dependency-proposals-enabled",
         version: VERSION,
+        extensionModules: ["diagnostics", "prompt-library", "tool-registry"],
+        extensionTools: EXTENSION_TOOLS.map(tool => tool.name),
         databaseAccess: false,
         automaticCodeChanges: false,
         automaticDependencyInstallation: false,
