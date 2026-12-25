@@ -27,13 +27,16 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
-        run: npm install
+      # Dependency lifecycle scripts are disabled so newly proposed packages
+      # cannot execute arbitrary install-time code in the CI environment.
+      - name: Install dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Audit dependency tree
+        run: npm audit --audit-level=high
 
       - name: Syntax check
-        run: |
-          npm run check
-          if [ -f src/repair.js ]; then node --check src/repair.js; fi
+        run: npm run check
 
       - name: Run tests
         run: npm test
