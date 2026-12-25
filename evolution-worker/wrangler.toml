@@ -1,0 +1,11 @@
+name = "echo-evolution"
+main = "src/index.js"
+compatibility_date = "2026-12-25"
+
+[ai]
+binding = "AI"
+
+# SECURITY BOUNDARY:
+# This Worker intentionally has NO D1, R2, KV, Durable Objects,
+# service binding to echo-api, or database credentials.
+# Configure EVOLUTION_INGEST_TOKEN as a Cloudflare secret.
