@@ -1,0 +1,32 @@
+name: ECHO Evolution Engine Checks
+
+on:
+  push:
+    branches: [echo-evolution]
+    paths:
+      - "evolution-engine/**"
+      - ".github/workflows/evolution-engine.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "evolution-engine/**"
+      - ".github/workflows/evolution-engine.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check JavaScript syntax
+        run: node --check evolution-engine/src/index.js
+      - name: Verify no database bindings are configured
+        shell: bash
+        run: |
+          if grep -Eiq '^\s*\[(d1|r2_buckets|kv_namespaces|durable_objects)\]' evolution-engine/wrangler.toml; then
+            echo "Forbidden storage binding found"
+            exit 1
+          fi
