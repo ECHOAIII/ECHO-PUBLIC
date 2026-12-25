@@ -1,14 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
+import { createHmac } from "node:crypto";
 
-const env = { EVOLUTION_INGEST_TOKEN: "test-ingest-token" };
+const secret = "test-evolution-secret";
+const env = { EVOLUTION_INGEST_SECRET: secret };
+
+function signedRequest(body, overrides = {}) {
+  const raw = typeof body === "string" ? body : JSON.stringify(body);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac("sha256", secret)
+    .update(timestamp + "." + raw)
+    .digest("hex");
+  return new Request("https://evolution.example/report", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-echo-timestamp": timestamp,
+      "x-echo-signature": signature,
+      ...overrides
+    },
+    body: raw
+  });
+}
 
 test("health confirms isolated diagnostic-only mode", async () => {
-  const response = await worker.fetch(
-    new Request("https://evolution.example/health"),
-    env
-  );
+  const response = await worker.fetch(new Request("https://evolution.example/health"), env);
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.databaseAccess, false);
@@ -16,39 +33,25 @@ test("health confirms isolated diagnostic-only mode", async () => {
   assert.equal(data.productionDeployment, false);
 });
 
-test("report endpoint rejects missing credentials", async () => {
-  const response = await worker.fetch(
-    new Request("https://evolution.example/report", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ component: "api", errorCode: "HTTP_500" })
-    }),
-    env
-  );
+test("report rejects missing signature", async () => {
+  const response = await worker.fetch(new Request("https://evolution.example/report", {
+    method: "POST",
+    body: JSON.stringify({ component: "api", errorCode: "HTTP_500" })
+  }), env);
   assert.equal(response.status, 401);
 });
 
-test("report accepts allowlisted metadata and ignores sensitive extra fields", async () => {
-  const response = await worker.fetch(
-    new Request("https://evolution.example/report", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "authorization": "Bearer test-ingest-token"
-      },
-      body: JSON.stringify({
-        component: "api",
-        errorCode: "HTTP_503",
-        status: 503,
-        route: "/chat",
-        appVersion: "6.1",
-        message: "PRIVATE CONVERSATION TEXT",
-        sessionToken: "DO_NOT_ACCEPT",
-        recoveryCode: "DO_NOT_ACCEPT"
-      })
-    }),
-    env
-  );
+test("report accepts signed allowlisted metadata and drops sensitive extras", async () => {
+  const response = await worker.fetch(signedRequest({
+    component: "api",
+    errorCode: "HTTP_503",
+    status: 503,
+    route: "/chat",
+    appVersion: "6.1",
+    message: "PRIVATE CONVERSATION TEXT",
+    sessionToken: "DO_NOT_ACCEPT",
+    recoveryCode: "DO_NOT_ACCEPT"
+  }), env);
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.accepted, true);
@@ -60,27 +63,30 @@ test("report accepts allowlisted metadata and ignores sensitive extra fields", a
   assert.equal(data.nextStep, "diagnosis_only");
 });
 
-test("report rejects invalid JSON", async () => {
-  const response = await worker.fetch(
-    new Request("https://evolution.example/report", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "authorization": "Bearer test-ingest-token"
-      },
-      body: "{"
-    }),
-    env
-  );
+test("report rejects stale signed requests", async () => {
+  const raw = JSON.stringify({ component: "api", errorCode: "HTTP_500" });
+  const oldTimestamp = String(Math.floor(Date.now() / 1000) - 600);
+  const signature = createHmac("sha256", secret)
+    .update(oldTimestamp + "." + raw).digest("hex");
+  const response = await worker.fetch(new Request("https://evolution.example/report", {
+    method: "POST",
+    headers: {
+      "x-echo-timestamp": oldTimestamp,
+      "x-echo-signature": signature
+    },
+    body: raw
+  }), env);
+  assert.equal(response.status, 401);
+});
+
+test("report rejects invalid JSON even when signed", async () => {
+  const response = await worker.fetch(signedRequest("{"));
   assert.equal(response.status, 400);
 });
 
 test("disallowed browser origin is rejected", async () => {
-  const response = await worker.fetch(
-    new Request("https://evolution.example/health", {
-      headers: { origin: "https://attacker.example" }
-    }),
-    env
-  );
+  const response = await worker.fetch(new Request("https://evolution.example/health", {
+    headers: { origin: "https://attacker.example" }
+  }), env);
   assert.equal(response.status, 403);
 });
