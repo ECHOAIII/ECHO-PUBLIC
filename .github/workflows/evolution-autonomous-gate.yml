@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: echo-autonomous-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   validate:
@@ -77,6 +77,23 @@ jobs:
           if (before === after) throw new Error("No actual repair was proposed.");
           NODE
 
+      - name: Checkout isolated Evolution Worker for website repair checks
+        if: steps.proposal.outputs.base == 'main'
+        uses: actions/checkout@v4
+        with:
+          ref: echo-evolution
+          path: worker-source
+          persist-credentials: false
+
+      - name: Test isolated Evolution Worker before website repair merge
+        if: steps.proposal.outputs.base == 'main'
+        working-directory: worker-source/evolution-worker
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+          npm run check
+          npm test
+
       - name: Validate dependency-only Evolution proposal
         if: steps.proposal.outputs.base == 'echo-evolution'
         env:
@@ -134,17 +151,21 @@ jobs:
       pull-requests: write
       actions: write
     steps:
-      - name: Mark proposal ready and merge without human review
+      - name: Mark draft proposal ready for the final automated gate
+        if: github.event.pull_request.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+
+      - name: Merge validated proposal without human review
+        if: !github.event.pull_request.draft
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
-          IS_DRAFT="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
-          if [ "$IS_DRAFT" = "true" ]; then
-            gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
-          fi
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
           if [ "$BASE_BRANCH" = "echo-evolution" ]; then
             gh workflow run deploy-evolution-worker.yml --repo "$GITHUB_REPOSITORY" --ref main
