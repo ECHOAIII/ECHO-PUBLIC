@@ -1801,6 +1801,36 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  .assistant-body table{display:block!important;overflow-x:auto!important;white-space:nowrap}
 }
 
+
+/* ECHO Christmas snowfall — subtle, seasonal and non-interactive */
+#echoChristmasSnow{
+ position:fixed;inset:0;z-index:3;overflow:hidden;pointer-events:none;
+ contain:layout paint;opacity:.72;
+}
+.echo-snowball{
+ position:absolute;top:-24px;left:var(--x);width:var(--size);height:var(--size);
+ border-radius:50%;
+ background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.98) 0%,rgba(255,255,255,.8) 25%,rgba(220,231,238,.48) 58%,rgba(255,255,255,.08) 100%);
+ box-shadow:0 0 8px rgba(255,255,255,.16),inset -2px -3px 5px rgba(150,170,185,.13);
+ opacity:var(--opacity);filter:blur(var(--blur));
+ animation:echoSnowDrift var(--duration) linear var(--delay) infinite;
+ will-change:transform;
+}
+@keyframes echoSnowDrift{
+ 0%{transform:translate3d(0,-5vh,0)}
+ 25%{transform:translate3d(var(--drift),23vh,0)}
+ 50%{transform:translate3d(calc(var(--drift)*-.55),51vh,0)}
+ 75%{transform:translate3d(var(--drift),77vh,0)}
+ 100%{transform:translate3d(0,108vh,0)}
+}
+:root[data-theme="claude-light"] #echoChristmasSnow,
+:root[data-theme="default"] #echoChristmasSnow{opacity:.62}
+:root[data-theme="claude-dark"] #echoChristmasSnow{opacity:.82}
+@media(prefers-reduced-motion:reduce){
+ #echoChristmasSnow{display:none!important}
+ .echo-snowball{animation:none!important}
+}
+
 </style>
 </head>
 
@@ -2845,6 +2875,28 @@ $("themeToggleBtn").onclick=()=>{
  const index=echoThemes.indexOf(current);
  applyEchoTheme(echoThemes[(index+1)%echoThemes.length]);
 };
+
+
+/* CHRISTMAS SNOWFALL */
+(function initEchoChristmasSnow(){
+ if(document.getElementById("echoChristmasSnow"))return;
+ const layer=document.createElement("div");
+ layer.id="echoChristmasSnow";layer.setAttribute("aria-hidden","true");
+ const count=window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:(window.innerWidth<600?19:30);
+ for(let i=0;i<count;i++){
+  const ball=document.createElement("i");ball.className="echo-snowball";
+  const size=(3+Math.random()*7).toFixed(1)+"px";
+  ball.style.setProperty("--x",(Math.random()*100).toFixed(2)+"%");
+  ball.style.setProperty("--size",size);
+  ball.style.setProperty("--opacity",(0.28+Math.random()*.55).toFixed(2));
+  ball.style.setProperty("--blur",(Math.random()*.65).toFixed(2)+"px");
+  ball.style.setProperty("--duration",(11+Math.random()*17).toFixed(1)+"s");
+  ball.style.setProperty("--delay",(-Math.random()*26).toFixed(1)+"s");
+  ball.style.setProperty("--drift",(Math.random()*70-35).toFixed(1)+"px");
+  layer.appendChild(ball);
+ }
+ document.body.appendChild(layer);
+})();
 
 /* GLOBAL */
 document.addEventListener("click",e=>{
