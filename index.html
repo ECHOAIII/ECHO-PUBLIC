@@ -2751,7 +2751,7 @@ async function liveApi(path,data,secure=false){
 }
 async function loadVoiceProviders(){
  if(voiceProviders)return voiceProviders;
- const r=await fetch(API_URL+"/voice/providers",{headers:{Authorization:"Bearer "+sessionToken});
+ const r=await fetch(API_URL+"/voice/providers",{headers:{Authorization:"Bearer "+sessionToken}});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر تحميل محركات الصوت");
  voiceProviders=d.providers||[];return voiceProviders;
 }
