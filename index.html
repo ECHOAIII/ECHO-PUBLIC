@@ -2860,7 +2860,7 @@ function setVoiceState(state,description,orbClass=""){
 function openVoiceMode(){
  $("voiceMemoryConsent").checked=$("memoryConsent").checked;
  voiceMode=true;$("voiceModal").classList.add("show");$("voiceModeBtn").classList.add("active");
- setVoiceState("المحادثة الصوتية جاهزة","اضغط على ابدأ التحدث للاتصال بـ Gemini Live.");
+ setVoiceState("المحادثة الصوتية جاهزة","");
  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
 }
 async function closeVoiceMode(){
