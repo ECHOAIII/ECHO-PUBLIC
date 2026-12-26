@@ -2,11 +2,16 @@
 
 ## Files
 
-- Worker reference: `worker-live-voice-v6.4.js`
+- Worker reference: `worker-live-voice-v6.5.js`
 - Frontend: `index.html`
-- Worker version: `6.4`
+- Worker version: `6.5`
 
 ## What changed
+
+- Adds automatic specialist behavior for advanced mathematics, software engineering across programming languages, and global physical/human/economic/political geography.
+- The specialist instructions are shared by text chat and Gemini Live voice sessions through the common system prompt.
+- Preserves the existing account, Turnstile, conversation, memory, and D1 logic; no database schema changes are included.
+
 
 - Adds authenticated `POST /voice/session` to create a Gemini Live interaction and mint an interaction-scoped temporary token.
 - Uses `gemini-live-1`, Live Interactions API `v1beta`, and `store: false`.
@@ -19,9 +24,9 @@
 
 ## Manual deployment
 
-1. Open `worker-live-voice-v6.4.js` in this repository and copy the complete file.
+1. Open `worker-live-voice-v6.5.js` in this repository and copy the complete file.
 2. Open Cloudflare Dashboard → Workers & Pages → the existing `echo-api` Worker → Edit code.
-3. Replace the editor contents with the complete contents of `worker-live-voice-v6.4.js`.
+3. Replace the editor contents with the complete contents of `worker-live-voice-v6.5.js`.
 4. Save and Deploy the Worker.
 5. The updated `index.html` is committed to GitHub Pages. Wait for the Pages build, then hard-refresh `https://echoaiii.github.io`.
 
