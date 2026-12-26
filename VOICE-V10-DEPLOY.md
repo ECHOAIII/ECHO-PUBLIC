@@ -16,7 +16,7 @@
 - Prioritizes Deepgram when an Arabic regional dialect was already detected; otherwise tries automatic multilingual recognition and falls through available providers.
 - Adds text-to-speech routing through Azure Speech, ElevenLabs, and 60dB, with browser speech synthesis as the final fallback.
 - Detects common Arabic dialect signals from recognized text (Egyptian, Gulf, Levantine, Maghrebi, Iraqi, Sudanese). This is a heuristic, not guaranteed dialect identification; uncertain cases remain general Arabic.
-- Carries the detected language/dialect into the next turn and selects a matching speech locale where the provider supports it.
+- Carries the detected language/dialect into the existing GLM chat request so the text answer follows the speaker's language and dialect, then selects a matching speech locale where the provider supports it.
 - Keeps the existing GLM chat model, account authentication, Turnstile, conversation persistence, memory consent, and existing D1 schema.
 - No SQL, D1 migration, table creation, or automatic database change is required.
 
