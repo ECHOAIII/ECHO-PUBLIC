@@ -1287,6 +1287,20 @@ button:focus-visible{
 :root[data-theme="claude-dark"] .memory-card{background:#1A1A19;border-color:#393733;color:#E4E1D9}
 :root[data-theme="claude-dark"] .memory-action{background:#262624;border-color:#49463F;color:#9A9891}
 
+
+/* ECHO composer sizing — Claude-like width and comfortable input height */
+.composer-inner{width:min(100%,768px)!important;max-width:768px!important}
+.composer{min-height:68px!important;padding:12px 14px!important;gap:10px!important;border-radius:18px!important;align-items:center!important}
+.composer textarea{min-height:42px!important;max-height:180px!important;padding:9px 5px!important;font-size:16px!important;line-height:1.5!important}
+.composer .tool-btn,.composer .send-btn{width:36px!important;height:36px!important;min-width:36px!important;flex:0 0 36px!important;border-radius:10px!important}
+.composer-footer{padding-top:9px!important}
+@media(max-width:600px){
+ .composer-area{padding-left:12px!important;padding-right:12px!important}
+ .composer-inner{width:100%!important;max-width:100%!important}
+ .composer{min-height:62px!important;padding:9px 10px!important;gap:7px!important}
+ .composer textarea{min-height:40px!important;font-size:15px!important}
+ .composer .tool-btn,.composer .send-btn{width:34px!important;height:34px!important;min-width:34px!important;flex-basis:34px!important}
+}
 </style>
 </head>
 
