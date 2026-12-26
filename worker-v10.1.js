@@ -550,16 +550,8 @@ async function authenticate(env, token) {
       return null;
     }
 
-    await env.DB.prepare(`
-      UPDATE devices
-      SET last_seen_at = CURRENT_TIMESTAMP
-      WHERE device_id = ?
-        AND visitor_id = ?
-        AND revoked_at IS NULL
-    `).bind(
-      row.device_id,
-      row.visitor_id
-    ).run();
+    // Authentication stays read-only on hot request paths.
+    // Device activity is refreshed by the explicit /auth/me endpoint.
 
     return {
       visitorId: row.visitor_id,
@@ -2969,6 +2961,16 @@ export default {
       // =================================
 
       if (path === "/auth/me") {
+        // Refresh device activity only during account initialization/profile refresh,
+        // not on every chat, voice, or conversation request.
+        await env.DB.prepare(`
+          UPDATE devices
+          SET last_seen_at = CURRENT_TIMESTAMP
+          WHERE device_id = ?
+            AND visitor_id = ?
+            AND revoked_at IS NULL
+        `).bind(session.deviceId, visitorId).run();
+
         const info = await getAccountInfo(
           env,
           visitorId,
