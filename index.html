@@ -1476,6 +1476,29 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  .voice-orb,.voice-wave i{animation:none!important}
 }
 
+
+/* ECHO action placement: voice beside composer actions; share stays in conversation header */
+.top-right{display:flex!important;align-items:center!important;gap:8px!important}
+.top-right #shareBtn{order:0!important}
+.top-right #themeToggleBtn{order:1!important}
+.composer #voiceModeBtn{
+  order:0!important;position:relative!important;display:grid!important;place-items:center!important;
+  width:36px!important;height:36px!important;min-width:36px!important;flex:0 0 36px!important;
+  padding:0!important;margin:0!important;border:1px solid var(--border)!important;border-radius:11px!important;
+  background:transparent!important;color:var(--text)!important;box-shadow:none!important;transform:none!important;
+}
+.composer #voiceModeBtn:hover{background:var(--hover)!important;border-color:var(--accent)!important}
+.composer #voiceModeBtn .voice-launch-label,.composer #voiceModeBtn .voice-launch-halo{display:none!important}
+.composer #voiceModeBtn .voice-launch-icon{width:17px!important;height:18px!important;gap:2px!important}
+.composer #voiceModeBtn .voice-launch-icon i{width:2.5px!important;background:var(--muted)!important}
+.composer #voiceModeBtn.active{background:color-mix(in srgb,var(--accent) 13%,var(--surface))!important;border-color:var(--accent)!important}
+.composer #voiceModeBtn.active .voice-launch-icon i{background:var(--accent)!important}
+@media(max-width:600px){
+ .top-right{gap:6px!important}
+ .top-right #shareBtn{padding:6px 9px!important}
+ .composer #voiceModeBtn{width:34px!important;height:34px!important;min-width:34px!important;flex-basis:34px!important}
+}
+
 </style>
 </head>
 
@@ -1524,7 +1547,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
   <div class="top-right">
    <button class="share-btn theme-toggle" id="themeToggleBtn" type="button" title="تغيير المظهر" aria-label="تغيير المظهر">◑ Claude Dark</button>
    <button class="share-btn" id="shareBtn">↗ مشاركة</button>
-   <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
+   
   </div>
  </header>
 
@@ -1545,7 +1568,8 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
     <button class="tool-btn" id="attachBtn">＋</button>
     <input type="file" id="fileInput" multiple accept="image/*,.pdf,.docx,.doc,.xlsx,.xls,.csv,.txt,.md,.json">
     <textarea id="prompt" rows="1" placeholder="اسأل ECHO أي شيء"></textarea>
-    <button class="tool-btn" id="micBtn">🎙</button>
+    <button class="tool-btn" id="micBtn" title="إملاء صوتي" aria-label="إملاء صوتي">🎙</button>
+    <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
    <div class="composer-footer">قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</div>
