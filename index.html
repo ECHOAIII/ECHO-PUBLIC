@@ -2637,7 +2637,11 @@ async function sendMessage(){
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
   addUserMessage(userText,prepared);
   userMessageAdded=true;
-  await requestReply(prepared);
+  const reply=await requestReply(prepared);
+  if(voiceMode&&reply){
+   if(voiceFallbackMode==="server")void speakTextWithProvider(reply,()=>{if(voiceMode)startVoiceFallback()});
+   else speakText(reply,()=>{if(voiceMode)startListening()});
+  }
  }catch(e){
   files=chosen;renderFiles();
   if(!userMessageAdded)alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");
@@ -2709,7 +2713,7 @@ async function requestReply(prepared){
   $("typing")?.remove();
   addAssistant(reply);
 
-  if(voiceMode){if(voiceFallbackMode==="server")speakTextWithProvider(reply,()=>{if(voiceMode)startVoiceFallback()});else speakText(reply,()=>{if(voiceMode)startListening()})}
+  return reply;
 
  }catch(e){
   $("typing")?.remove();
