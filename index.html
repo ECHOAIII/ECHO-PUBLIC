@@ -1832,6 +1832,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 }
 
 .voice-transcript{width:min(100%,390px);min-height:36px;max-height:92px;overflow:auto;padding:9px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);font-size:12px;line-height:1.8;text-align:right;direction:rtl;white-space:pre-wrap}.voice-transcript:empty{display:none}
+.voice-memory-consent{display:flex;align-items:center;gap:9px;max-width:100%;font-size:11px;line-height:1.6;color:var(--muted);direction:rtl}.voice-memory-consent input{accent-color:var(--accent);width:15px;height:15px;flex:0 0 auto}
 </style>
 </head>
 
@@ -2000,6 +2001,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
    <button class="voice-close" id="closeVoiceBtn" type="button" aria-label="إغلاق المحادثة الصوتية">×</button>
   </header>
   <div class="voice-session-label"><span class="voice-live-dot"></span><span>جلسة صوتية مباشرة</span></div>
+  <label class="voice-memory-consent"><input id="voiceMemoryConsent" type="checkbox"><span>أوافق على حفظ نص المحادثة واستخراج ذكريات منها</span></label>
   <div class="voice-orb-area">
    <div class="voice-visual-stage">
     <div class="voice-orbit voice-orbit-one"></div><div class="voice-orbit voice-orbit-two"></div>
@@ -2673,7 +2675,7 @@ async function requestReply(prepared){
    images:prepared.images||[],
    turnstileToken:token,
    sessionToken,
-   memoryConsent:$("memoryConsent").checked
+   memoryConsent:$("voiceMemoryConsent").checked
   };
   if(chat.conversationId)body.conversationId=chat.conversationId;
 
@@ -2738,7 +2740,7 @@ function resizePrompt(){
 /* GEMINI LIVE VOICE */
 let liveSdkPromise=null,liveSession=null,liveClient=null,liveStream=null;
 let liveAuth="",liveInteraction="",liveConversationId=null,liveClosing=false;
-let liveStreams=new Map(),pendingUserTranscript="";
+let liveStreams=new Map(),pendingUserTranscript="",liveReconnects=0;
 async function liveApi(path,data,secure=false){
  let challenge="";
  if(secure){challenge=await waitForTurnstile();if(!challenge)throw Error("أكمل التحقق الأمني أولًا")}
@@ -2752,7 +2754,7 @@ async function connectGeminiVoice(){
  if(!echoAccount.authenticated){showAccountModal();throw Error("فعّل حساب ECHO أولًا")}
  setVoiceState("جارٍ الاتصال بـ Gemini Live","نجهز الاتصال الصوتي الآمن...");
  const chat=current();
- const data=await liveApi("/voice/session",{conversationId:chat?.conversationId||liveConversationId||null,memoryConsent:$("memoryConsent").checked},true);
+ const data=await liveApi("/voice/session",{conversationId:chat?.conversationId||liveConversationId||null,memoryConsent:$("voiceMemoryConsent").checked},true);
  liveAuth=data.authToken;liveInteraction=data.interactionId;liveConversationId=data.conversationId||null;
  if(chat&&liveConversationId){chat.conversationId=liveConversationId;save()}
  if(!navigator.mediaDevices?.getUserMedia)throw Error("المتصفح لا يدعم الميكروفون");
@@ -2766,6 +2768,7 @@ async function connectGeminiVoice(){
  setVoiceState("ECHO متصل الآن","تحدث بشكل طبيعي، ويمكنك مقاطعة الرد.","listening");
  $("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;
  receiveGeminiVoice(liveSession);
+ liveReconnects=0;
 }
 async function receiveGeminiVoice(session){
  try{
@@ -2793,8 +2796,27 @@ async function receiveGeminiVoice(session){
   }
  }catch(e){if(!liveClosing)console.warn("Gemini Live stream:",e)}
  if(!liveClosing&&voiceMode&&session===liveSession){
-  liveSession=null;setVoiceState("انقطع الاتصال","اضغط ابدأ التحدث لإعادة الاتصال.");
-  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
+  liveSession=null;
+  if(liveReconnects<3){
+   liveReconnects++;
+   const wait=1000*Math.pow(2,liveReconnects);
+   setVoiceState("إعادة الاتصال","سنحاول استعادة Gemini Live تلقائيًا...");
+   setTimeout(async()=>{
+    if(liveClosing||!voiceMode)return;
+    try{
+     const sdk=await liveSdkPromise;
+     liveClient=new sdk.GoogleGenAI({apiKey:liveAuth,apiVersion:"v1beta"});
+     const transport=new sdk.InteractionWebRTCTransport({mediaStream:liveStream,audioElement:$("liveVoiceAudio")});
+     liveSession=await liveClient.interactions.connect(liveInteraction,{transport,api_version:"v1beta"},{timeout_ms:30000});
+     receiveGeminiVoice(liveSession);
+    }catch(error){console.warn("Gemini reconnect:",error);liveSession=null;receiveGeminiVoice({receive:async function*(){}})}
+   },wait);
+  }else{
+   setVoiceState("المحرك الاحتياطي","تعذر استعادة Gemini Live. استخدمنا التعرف الصوتي في المتصفح.");
+   if(liveStream){liveStream.getTracks().forEach(t=>t.stop());liveStream=null}
+   if(SR){if(!recognition)setupVoice();startListening()}
+   $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
+  }
  }
 }
 async function saveGeminiVoiceTurn(userText,assistantText){
