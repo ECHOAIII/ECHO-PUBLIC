@@ -1301,6 +1301,68 @@ button:focus-visible{
  .composer textarea{min-height:40px!important;font-size:15px!important}
  .composer .tool-btn,.composer .send-btn{width:34px!important;height:34px!important;min-width:34px!important;flex-basis:34px!important}
 }
+
+/* ECHO 2026 interface refinement: left sidebar + unified modern controls */
+.app{direction:ltr!important}
+.app>.sidebar{order:0!important;direction:rtl!important;flex:0 0 260px}
+.app>.main{order:1!important;direction:rtl!important}
+@media(min-width:761px){
+ .app>.sidebar.collapsed{flex-basis:0!important}
+}
+@media(max-width:760px){
+ .sidebar{left:0!important;right:auto!important;transform:translateX(-105%)!important}
+ .sidebar.mobile-open{transform:translateX(0)!important}
+ .sidebar.collapsed{transform:translateX(-105%)!important}
+ .app>.sidebar{flex-basis:260px}
+}
+/* Shared button language */
+button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.side-icon,.icon-btn,.tool-btn,.send-btn,.share-btn,.side-action,
+.voice-launch,.voice-control,.memory-close,.memory-tab,.popup button,
+.account-actions button,.suggestion-card{
+ transition:background .18s ease,color .18s ease,border-color .18s ease,
+ transform .18s ease,box-shadow .18s ease!important;
+}
+.side-icon,.icon-btn{
+ width:36px!important;height:36px!important;border:1px solid transparent!important;
+ border-radius:11px!important;background:transparent!important;color:var(--text)!important;
+}
+.side-icon:hover,.icon-btn:hover{background:var(--hover)!important;border-color:var(--border)!important;transform:translateY(-1px)}
+.side-action{
+ min-height:40px!important;padding:10px 12px!important;border:1px solid transparent!important;
+ border-radius:11px!important;background:transparent!important;color:var(--text)!important;
+ font-size:13px!important;font-weight:550!important;
+}
+.side-action:hover{background:var(--hover)!important;border-color:var(--border)!important}
+.side-action.primary-nav{background:var(--surface)!important;border-color:var(--border)!important;box-shadow:0 1px 2px #0000000a!important}
+.share-btn{
+ min-height:36px!important;padding:8px 13px!important;border:1px solid var(--border)!important;
+ border-radius:11px!important;background:var(--surface)!important;color:var(--text)!important;
+ font-size:12px!important;font-weight:600!important;
+}
+.share-btn:hover{background:var(--hover)!important;transform:translateY(-1px);box-shadow:0 3px 10px #0000000b!important}
+.tool-btn{
+ width:36px!important;height:36px!important;min-width:36px!important;
+ border:1px solid transparent!important;border-radius:11px!important;
+ background:transparent!important;color:var(--muted)!important;font-size:18px!important;
+}
+.tool-btn:hover{background:var(--hover)!important;color:var(--text)!important;border-color:var(--border)!important}
+.tool-btn:active,.send-btn:active,.voice-launch:active{transform:scale(.95)!important}
+.send-btn{
+ width:38px!important;height:38px!important;min-width:38px!important;
+ border:0!important;border-radius:12px!important;background:var(--text)!important;
+ color:var(--bg)!important;font-size:20px!important;font-weight:600!important;
+ box-shadow:0 2px 5px #00000012!important;
+}
+.send-btn:hover{filter:brightness(.88);transform:translateY(-1px);box-shadow:0 4px 12px #00000018!important}
+button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3px!important}
+:root[data-theme="claude-light"]{
+ --accent:#D97757;
+}
+:root[data-theme="claude-dark"]{
+ --accent:#D97757;
+}
+
 </style>
 </head>
 
