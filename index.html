@@ -344,7 +344,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
    <span class="top-title">ECHO <span>▾</span></span>
   </div>
   <div class="top-right">
-   <button class="share-btn theme-toggle" id="themeToggleBtn" type="button" title="تغيير المظهر" aria-label="تغيير المظهر">◐ المظهر</button>
+   <button class="share-btn theme-toggle" id="themeToggleBtn" type="button" title="تغيير المظهر" aria-label="تغيير المظهر">◑ Claude Dark</button>
    <button class="share-btn" id="shareBtn">↗ مشاركة</button>
    <button class="icon-btn" id="voiceModeBtn">◖</button>
   </div>
@@ -1286,15 +1286,15 @@ $("shareBtn").onclick=async()=>{
 function applyEchoTheme(theme){
  const selected=theme==="claude-dark"?"claude-dark":"default";
  document.documentElement.dataset.theme=selected;
- localStorage.setItem("echo_theme",selected);
+ localStorage.setItem("echo_theme_v2",selected);
  const btn=$("themeToggleBtn");
  if(btn){
-  btn.textContent=selected==="claude-dark"?"◐ مظهر ECHO":"◑ مظهر Claude";
+  btn.textContent=selected==="claude-dark"?"◐ Claude Dark":"◑ ECHO الأصلي";
   btn.title=selected==="claude-dark"?"العودة إلى مظهر ECHO الأصلي":"تفعيل المظهر الداكن المستوحى من Claude";
   btn.setAttribute("aria-pressed",selected==="claude-dark"?"true":"false");
  }
 }
-const savedEchoTheme=localStorage.getItem("echo_theme")||"default";
+const savedEchoTheme=localStorage.getItem("echo_theme_v2")||"claude-dark";
 applyEchoTheme(savedEchoTheme);
 $("themeToggleBtn").onclick=()=>applyEchoTheme(document.documentElement.dataset.theme==="claude-dark"?"default":"claude-dark");
 
