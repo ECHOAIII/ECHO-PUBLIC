@@ -1014,6 +1014,89 @@ button:focus-visible{
 }
 @media(prefers-reduced-motion:reduce){.voice-modal.show,.voice-control,.voice-close,.voice-wave i{animation:none!important;transition:none!important}}
 
+
+/* ECHO VOICE PALETTE — porcelain, forest and soft sage */
+.voice-panel{
+ background:linear-gradient(155deg,#fffefa 0%,#f8faf6 56%,#eff4ee 100%);
+ border-color:#dfe8df;color:#26352c;
+}
+.voice-panel:before{
+ background:radial-gradient(ellipse at 50% 46%,#dce9dfb8 0%,transparent 48%),
+ linear-gradient(120deg,transparent 25%,#ffffff80 50%,transparent 75%);
+}
+.voice-modal-head,.voice-footer{border-color:#e4ebe3}
+.voice-brand-mark{
+ background:linear-gradient(145deg,#456b55,#203d2d);
+ color:#f7fbf6;box-shadow:0 6px 18px #294d3830;
+}
+.voice-kicker{color:#8a9b8d}
+.voice-modal-title,.voice-state{color:#26372c}
+.voice-close{border-color:#e2e9e1;background:#f7faf6;color:#66776a}
+.voice-close:hover{background:#eaf1e9;color:#294a36}
+.voice-session-label{border-color:#dce8dd;background:#f4f8f3;color:#617666}
+.voice-live-dot{background:#6c9b78;box-shadow:0 0 0 3px #6c9b7825}
+.voice-orbit{border-color:#b8cdbb}
+.voice-orbit-two{border-color:#c6d6c8}
+.voice-orb{
+ background:radial-gradient(circle at 32% 24%,#a8cbb0 0%,#5d9270 30%,#315d43 66%,#1d3e2b 100%);
+ border-color:#ffffffa8;
+ box-shadow:inset 0 2px 13px #ffffff65,inset 0 -18px 32px #102b1b80,
+ 0 18px 48px #315d4338,0 0 55px #8db99a25;
+}
+.voice-orb:before,.voice-orb:after{border-color:#7ba88970}
+.voice-orb-letter{color:#f8fff8;text-shadow:0 2px 12px #173b2680}
+.voice-wave i{background:#668e70}
+.voice-description{color:#78877b}
+.voice-control{border-color:#dce6dc;background:#fff;color:#526456}
+.voice-control:hover:not(:disabled){background:#f0f6ef;border-color:#bfd1c0}
+.voice-control.primary{
+ background:linear-gradient(135deg,#365f45,#234632);border-color:#31583f;
+ color:#f8fff8;box-shadow:0 7px 19px #2b563b30;
+}
+.voice-control.primary:hover:not(:disabled){background:#1f402d;border-color:#1f402d}
+.voice-control-icon{background:#eaf1e9;color:#46694f}
+.voice-control.primary .voice-control-icon{background:#ffffff20;color:#fff}
+.voice-control.audio{background:#f3f7f1}
+.voice-control.stop{background:#f8faf6;color:#5c6e60}
+.voice-control:focus-visible,.voice-close:focus-visible{outline-color:#6d9675}
+.voice-modal-note{color:#929e91}
+:root[data-theme="claude-dark"] .voice-panel{
+ background:linear-gradient(155deg,#26342b 0%,#202c24 58%,#1b261f 100%);
+ border-color:#405447;color:#e7eee7;
+}
+:root[data-theme="claude-dark"] .voice-panel:before{
+ background:radial-gradient(ellipse at 50% 46%,#52785a38 0%,transparent 52%);
+}
+:root[data-theme="claude-dark"] .voice-modal-head,:root[data-theme="claude-dark"] .voice-footer{border-color:#3b4b3e}
+:root[data-theme="claude-dark"] .voice-brand-mark{background:linear-gradient(145deg,#c0d9c1,#779b7c);color:#1e3023}
+:root[data-theme="claude-dark"] .voice-kicker{color:#9cad9d}
+:root[data-theme="claude-dark"] .voice-modal-title,:root[data-theme="claude-dark"] .voice-state{color:#edf4ec}
+:root[data-theme="claude-dark"] .voice-description{color:#a4b3a5}
+:root[data-theme="claude-dark"] .voice-close,:root[data-theme="claude-dark"] .voice-session-label{
+ background:#2c3b30;border-color:#465b49;color:#d1e0d1;
+}
+:root[data-theme="claude-dark"] .voice-live-dot{background:#91bd96;box-shadow:0 0 0 3px #91bd9625}
+:root[data-theme="claude-dark"] .voice-orbit{border-color:#69876e}
+:root[data-theme="claude-dark"] .voice-orb{
+ background:radial-gradient(circle at 32% 24%,#b0d4b4 0%,#669b70 30%,#345c3c 66%,#1d3825 100%);
+ box-shadow:inset 0 2px 13px #ffffff50,inset 0 -18px 32px #102b1b90,0 18px 48px #0006,0 0 55px #8db99a20;
+}
+:root[data-theme="claude-dark"] .voice-wave i{background:#a5c5a7}
+:root[data-theme="claude-dark"] .voice-control{
+ background:#2c3a30;border-color:#46594a;color:#e0eade;
+}
+:root[data-theme="claude-dark"] .voice-control:hover:not(:disabled){background:#35483a;border-color:#607a64}
+:root[data-theme="claude-dark"] .voice-control.primary{
+ background:linear-gradient(135deg,#b6d2b8,#8eaf93);border-color:#a8c8aa;color:#203325;
+ box-shadow:0 7px 20px #0003;
+}
+:root[data-theme="claude-dark"] .voice-control.primary:hover:not(:disabled){background:#c5dfc6;border-color:#c5dfc6}
+:root[data-theme="claude-dark"] .voice-control.primary .voice-control-icon{background:#20332518;color:#203325}
+:root[data-theme="claude-dark"] .voice-control-icon{background:#405544;color:#d9e8da}
+:root[data-theme="claude-dark"] .voice-control.audio{background:#26352b}
+:root[data-theme="claude-dark"] .voice-control.stop{background:#2c3a30;color:#e0eade}
+:root[data-theme="claude-dark"] .voice-modal-note{color:#879b89}
+
 </style>
 </head>
 
