@@ -2230,8 +2230,10 @@ function guessArabicDialect(text) {
 
 function inferVoiceLanguage(text, providerLanguage) {
   const raw = String(providerLanguage || "").toLowerCase();
-  if (raw.startsWith("ar")) return guessArabicDialect(text);
-  if (raw) return { language: raw.split("-")[0], dialect: raw, dialectName: raw, confidence: "provider" };
+  const iso3 = { ara: "ar", eng: "en", fra: "fr", deu: "de", spa: "es", por: "pt", ita: "it", rus: "ru", zho: "zh", jpn: "ja", hin: "hi", tur: "tr", nld: "nl", kor: "ko" };
+  const normalized = iso3[raw] || raw;
+  if (normalized.startsWith("ar")) return guessArabicDialect(text);
+  if (normalized) return { language: normalized.split("-")[0], dialect: normalized, dialectName: normalized, confidence: "provider" };
   if (/[\u0600-\u06ff]/.test(text)) return guessArabicDialect(text);
   if (/[ก-๙]/.test(text)) return { language: "th", dialect: "th", dialectName: "Thai", confidence: "low" };
   if (/[一-龯]/.test(text)) return { language: "zh", dialect: "zh", dialectName: "Chinese", confidence: "low" };
