@@ -50,6 +50,14 @@
 The repository files passed JavaScript syntax checks and static route/configuration checks. A real Gemini Live connection and Cloudflare deployment have not yet been tested from this repository workflow; those require the Worker to be deployed in the user's Cloudflare account.
 
 
+## Automatic language and dialect adaptation
+
+- Gemini Live voice instructions now tell ECHO to follow the language and dialect actually spoken, including multilingual mixing, rather than forcing Egyptian Arabic.
+- A short or noisy phrase must not switch the conversation language; ECHO should wait for clearer context or repeated turns unless the user explicitly requests a change.
+- The fixed `ar-EG` speech locale was removed from the Gemini Live request so the session is not explicitly pinned to Egyptian Arabic.
+- This is adaptive response behavior, not a guarantee of perfect dialect identification. Real-world testing with speakers from different regions is still required.
+- The browser SpeechRecognition fallback still uses `ar-EG` `recognition.lang` and has not yet been upgraded to automatic multilingual recognition. The five-provider router is also not integrated yet.
+
 ## Planned multi-provider voice layer (not yet integrated)
 
 ECHO's existing Gemini Live connection remains the current native speech-to-speech path. The following providers are candidates for a selectable speech pipeline that keeps GLM as the conversation/reasoning model:
