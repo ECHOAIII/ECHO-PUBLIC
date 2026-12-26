@@ -659,8 +659,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  <section class="composer-area">
   <div class="composer-inner">
    <div class="file-preview" id="filePreview"></div>
-   <label style="display:flex;align-items:center;gap:8px;color:#aaa;font-size:12px;padding:0 8px 9px;cursor:pointer">
-    <input id="memoryConsent" type="checkbox" aria-label="الموافقة على استخدام الذكريات المحفوظة في هذه المحادثة" style="accent-color:var(--green)"> السماح باستخدام ذكرياتي المحفوظة في هذه المحادثة (اختياري)
+   <label id="memoryConsentLabel" hidden style="display:none!important">
+    <input id="memoryConsent" type="checkbox" aria-label="الموافقة على استخدام الذكريات المحفوظة في هذه المحادثة">
    </label>
    <div class="turnstile-box" id="turnstileBox"></div>
    <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
