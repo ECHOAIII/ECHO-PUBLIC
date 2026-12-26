@@ -2790,6 +2790,12 @@ async function receiveGeminiVoice(session){
      void saveGeminiVoiceTurn(userText,text);
     }
    }
+   if(type==="interaction.requires_reconnection"){
+    try{session.detach()}catch(e){}
+    if(session===liveSession)liveSession=null;
+    scheduleGeminiReconnect();
+    break;
+   }
    if(type==="output.interrupted")setVoiceState("تمت مقاطعة الرد","يمكنك متابعة الحديث.");
   }
  }catch(e){if(!liveClosing)console.warn("Gemini Live stream:",e)}
