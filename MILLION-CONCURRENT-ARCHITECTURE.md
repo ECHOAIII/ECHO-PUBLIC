@@ -1,8 +1,8 @@
-# ECHO Million-Concurrent-User Architecture (Target M1)
+# ECHO 50-Million Concurrent-Active-User Architecture (Target M50)
 
 ## Explicit capacity target
 
-The product target is **1,000,000 simultaneously connected users, all eligible to submit a message and receive a response at the same time**. This is not the same as one million registered accounts or one million mostly-idle WebSockets.
+The product target is **50,000,000 simultaneously connected users, all eligible to submit a message and receive a response at the same time**. This is not the same as 50 million registered accounts or 50 million mostly-idle connections.
 
 This document is a target architecture and capacity plan, not a claim that the current deployment has achieved this capacity.
 
@@ -11,7 +11,7 @@ This document is a target architecture and capacity plan, not a claim that the c
 The platform must size every downstream dependency for the actual request rate and response-token rate.
 
 Let:
-- U = 1,000,000 simultaneously active users
+- U = 50,000,000 simultaneously active users
 - m = average messages sent per active user per minute
 - L = average model response latency in seconds
 - O = average generated output tokens per response
@@ -22,16 +22,16 @@ Then:
 - Output token throughput = incoming messages/second × O
 
 Examples:
-- One message per user per minute = about 16,667 new turns/second.
-- If each response takes 5 seconds, that is about 83,335 average in-flight turns even at that sustained rate.
-- A synchronized one-million-user burst is a separate, much harder requirement: the inference platform must admit and serve a million simultaneous turns or explicitly apply admission control. A queue cannot make this instant; it only delays work.
+- One message per user per minute = about 833,333 new turns/second.
+- If each response takes 5 seconds, that is about 4,166,665 average in-flight turns even at that sustained rate.
+- A synchronized 50-million-user burst is a separate, much harder requirement: the inference platform must admit and serve 50 million simultaneous turns or explicitly apply admission control. A queue cannot make this instant; it only delays work.
 
 The AI inference layer, not the Worker edge, is likely to be the dominant capacity and cost constraint. Free-tier APIs are not a viable capacity guarantee for this target.
 
 ## Target topology
 
 ```text
-1,000,000 concurrent clients
+50,000,000 concurrent clients
         |
         v
 Cloudflare global edge / WAF / bot controls
@@ -88,7 +88,7 @@ Stateless API gateway Workers (multiple services)
 
 ### 4. Data layer — preserve the existing database first
 - Do not send one million chat turns to the current single D1 database.
-- Cloudflare documents that an individual D1 database is single-threaded and processes queries one at a time. D1 is designed to scale out across smaller databases, but one database is not a million-user write engine.
+- Cloudflare documents that an individual D1 database is single-threaded and processes queries one at a time. D1 is designed to scale out across smaller databases, but one database is not a 50-million-user write engine.
 - Keep the existing D1 database intact for current users and compatibility during the first stage.
 - Introduce a versioned data-access interface. New high-volume conversation/message writes should go to a partitioned distributed datastore selected by measured write throughput, consistency needs, regional latency, backup/restore, and operational cost.
 - Partition messages by stable user/account hash and time; avoid one global hot partition. Keep account ownership and conversation isolation checks.
@@ -123,7 +123,7 @@ Initial proposed objectives:
 - Accepted turns do not wait in an unbounded queue.
 - A provider outage does not take down authentication, history access, or the whole platform.
 - The system sheds load safely before cascading failure.
-- A million simultaneously active users can submit together only after a synchronized-burst test proves the full path, including model inference and persistence.
+- 50 million simultaneously active users can submit together only after a synchronized-burst test proves the full path, including model inference and persistence.
 
 These are test targets, not present guarantees.
 
@@ -139,8 +139,12 @@ Use a production-like environment and a distributed load generator. Test real up
 6. 250,000 active users.
 7. 500,000 active users.
 8. 1,000,000 connected and active users.
-9. At each stage, run both a sustained profile (e.g. one turn/user/minute) and a synchronized burst (all clients send within the same short window).
-10. Repeat with primary inference provider failure, secondary provider saturation, datastore latency, queue backlog, and reconnect storms.
+9. 5,000,000 connected and active users.
+10. 10,000,000 connected and active users.
+11. 25,000,000 connected and active users.
+12. 50,000,000 connected and active users.
+13. At each stage, run both a sustained profile (e.g. one turn/user/minute) and a synchronized burst (all clients send within the same short window).
+14. Repeat with primary inference provider failure, secondary provider saturation, datastore latency, queue backlog, and reconnect storms.
 
 Do not advance to the next stage until p50/p95/p99, error rate, token throughput, datastore write rate, provider concurrency, and cost per successful turn meet the agreed budgets.
 
@@ -168,12 +172,18 @@ Do not advance to the next stage until p50/p95/p99, error rate, token throughput
 - Progress through the load-test programme, fix bottlenecks, and repeat.
 - Publish a capacity report with demonstrated concurrent users, requests/sec, tokens/sec, latency percentiles, error rates, and monthly cost estimates.
 
-### Phase 5 — million-user production readiness
-- Only claim the target after a full end-to-end one-million-active-user test, including synchronized message submission and real model inference, has passed repeatedly.
+### Phase 5 — 50-million-user production readiness
+- Only claim the target after a full end-to-end 50-million-active-user test, including synchronized message submission and real model inference, has passed repeatedly.
+
+## 50-million scale reality and critical warning
+
+At one message per active user per minute, 50 million active users generate approximately **833,333 chat turns per second**. With a five-second average model latency, that implies approximately **4.17 million concurrent in-flight generations** before accounting for retries, voice, image analysis, or traffic spikes. If all 50 million users submit at once, the system faces a 50-million-request synchronized burst. These figures are capacity-planning arithmetic, not a promise that any current provider can supply this capacity.
+
+This target requires a multi-provider or self-operated inference fleet with reserved GPU capacity, regional traffic engineering, a globally distributed data plane, and a substantial operating budget. A consumer/free API tier is not sufficient. The exact design and cost must be based on measured tokens per request and written provider capacity commitments.
 
 ## Current reality and critical warning
 
-ECHO v10.1 is **not** million-concurrent-user ready. It still uses the existing D1 for session/history/message operations and a configured Workers AI model for response generation. The v10.1 improvements are useful first steps, but do not prove the required throughput.
+ECHO v10.1 is **not** 50-million-concurrent-user ready. It still uses the existing D1 for session/history/message operations and a configured Workers AI model for response generation. The v10.1 improvements are useful first steps, but do not prove the required throughput.
 
 Cloudflare platform documentation:
 - Workers limits: https://developers.cloudflare.com/workers/platform/limits/
