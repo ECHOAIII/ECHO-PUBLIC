@@ -1,10 +1,10 @@
-# ECHO v10.1 — Scalability foundation
+# ECHO v10.2 — Scalability foundation
 
 ## Status
 
 This release is a first latency and database-write optimization. It is **not** a certification that the current deployment can serve millions of concurrent users.
 
-Worker source: `worker-v10.1.js`
+Worker source: `worker-v10.2.js`
 
 ## Changes implemented without touching D1 schema
 
@@ -14,6 +14,8 @@ Worker source: `worker-v10.1.js`
 4. Existing authentication, Turnstile, conversation persistence, memory-consent checks, provider routing, and D1 schema are preserved.
 5. No SQL migration, CREATE, ALTER, DROP, or automatic database mutation was introduced.
 
+6. Repeated chat/voice requests no longer rewrite `visitors.memory_consent` when the stored value already matches the request. This is a write-amplification reduction only; it does not remove the D1 dependency or make D1 horizontally scalable.
+
 ## What this release does not solve
 
 - The main chat model still depends on the configured Cloudflare Workers AI model.
@@ -22,7 +24,9 @@ Worker source: `worker-v10.1.js`
 - There is no configured global rate limiter, distributed queue, shard router, or load-test evidence yet.
 - The voice provider quotas and concurrency limits remain external dependencies.
 
-## Target architecture for million-user growth
+## Target architecture for 50-50-million-user growth
+
+The explicit target is 50,000,000 users simultaneously connected and actively submitting turns. The capacity model and synchronized-burst test plan are documented in [MILLION-CONCURRENT-ARCHITECTURE.md](./MILLION-CONCURRENT-ARCHITECTURE.md). This target is not achieved by v10.2.
 
 ### Edge/API layer
 - Keep Workers as the globally distributed stateless API entry point.
@@ -64,7 +68,7 @@ Official references:
 - https://developers.cloudflare.com/workers/platform/storage-options/
 - https://developers.cloudflare.com/durable-objects/platform/limits/
 
-## Load-test gates before claiming million-user readiness
+## Load-test gates before claiming 50-million-user readiness
 
 Run staged tests against a production-like environment:
 1. 100 concurrent active sessions.
@@ -83,7 +87,7 @@ Acceptance targets (to be validated, not promised):
 
 This Worker is a GitHub reference file only. To run it:
 1. Open the existing `echo-api` Worker in Cloudflare Dashboard.
-2. Replace its code with the full contents of `worker-v10.1.js`.
+2. Replace its code with the full contents of `worker-v10.2.js`.
 3. Save and Deploy.
 4. Test sign-in, chat, conversation history, voice, consented memory saving, and revocation.
 5. Review Worker analytics and D1 metrics before increasing traffic.
