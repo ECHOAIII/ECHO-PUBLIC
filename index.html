@@ -1142,6 +1142,8 @@ function setTurnstileHelp(message){
  el.textContent=message;
  const show=/(تعذر|انتهت|لم يتم|أكمل|حاول مرة أخرى|تحقق من الاتصال)/.test(message);
  el.classList.toggle("show",show);
+ const widget=$("turnstileBox");
+ if(widget)widget.classList.toggle("show",show);
 }
 function initTurnstile(){
  if(widgetId!==null||turnstileRendering||!window.turnstile)return false;
