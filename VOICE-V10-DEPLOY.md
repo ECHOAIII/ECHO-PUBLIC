@@ -1,10 +1,10 @@
-# ECHO v10.1 — Voice Router Deployment
+# ECHO v10.2 — Voice Router Deployment
 
 ## Release files
 
-- Worker: `worker-v10.1.js`
+- Worker: `worker-v10.2.js`
 - Frontend: `index.html`
-- Worker version: `10.0`
+- Worker version: `10.2`
 
 ## What v10 adds
 
@@ -57,7 +57,7 @@ Do not put any API key in `index.html`, GitHub Pages, or public source files. Th
 
 ## Manual deployment
 
-1. Open [worker-v10.1.js](https://github.com/ECHOAIII/ECHO-PUBLIC/blob/main/worker-v10.1.js).
+1. Open [worker-v10.2.js](https://github.com/ECHOAIII/ECHO-PUBLIC/blob/main/worker-v10.2.js).
 2. Copy the entire file.
 3. In Cloudflare Dashboard, open Workers & Pages → the existing `echo-api` Worker → Edit code.
 4. Replace the editor contents with the complete v10 Worker.
@@ -83,8 +83,8 @@ GitHub is the source/reference repository. This workflow does not deploy the Wor
 - No real Cloudflare deployment has been performed. The live Gemini, STT, and TTS calls must be tested after you deploy and add the relevant secrets.
 
 
-## Scalability foundation — v10.1
+## Scalability foundation — v10.2
 
-Use `worker-v10.1.js` for the first performance-focused release. It reduces D1 write amplification by refreshing device activity only on `/auth/me`, runs independent context retrieval tasks concurrently, and moves consented memory extraction to `ctx.waitUntil()`. The existing D1 schema is unchanged.
+Use `worker-v10.2.js` for the current performance-focused release. It reduces D1 write amplification by refreshing device activity only on `/auth/me`, updating memory consent only when it changes, running independent context retrieval tasks concurrently, and moving consented memory extraction to `ctx.waitUntil()`. The existing D1 schema is unchanged.
 
 This is not million-user readiness certification. Read [SCALING-ARCHITECTURE-V10.1.md](SCALING-ARCHITECTURE-V10.1.md) for the target architecture, required Cloudflare bindings/services, load-test stages, and the remaining scaling work. The Worker must still be deployed manually in Cloudflare.
