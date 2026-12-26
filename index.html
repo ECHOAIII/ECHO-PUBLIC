@@ -1831,6 +1831,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  .echo-snowball{animation:none!important}
 }
 
+.voice-transcript{width:min(100%,390px);min-height:36px;max-height:92px;overflow:auto;padding:9px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);font-size:12px;line-height:1.8;text-align:right;direction:rtl;white-space:pre-wrap}.voice-transcript:empty{display:none}
 </style>
 </head>
 
@@ -2006,6 +2007,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
    </div>
    <div class="voice-state" id="voiceState">المحادثة الصوتية متوقفة</div>
    <div class="voice-description" id="voiceDescription">ابدأ التحدث، وسيرد عليك ECHO صوتيًا.</div>
+   <div class="voice-transcript" id="voiceTranscript" aria-live="polite"></div>
    <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
   <footer class="voice-footer">
@@ -2020,6 +2022,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
   </footer>
  </section>
 </div>
+<audio id="liveVoiceAudio" autoplay playsinline hidden></audio>
 
 <div class="account-modal" id="accountModal">
  <div class="account-panel">
@@ -2732,6 +2735,86 @@ function resizePrompt(){
  const p=$("prompt");p.style.height="auto";p.style.height=Math.min(p.scrollHeight,180)+"px";
 }
 
+/* GEMINI LIVE VOICE */
+let liveSdkPromise=null,liveSession=null,liveClient=null,liveStream=null;
+let liveAuth="",liveInteraction="",liveConversationId=null,liveClosing=false;
+let liveStreams=new Map(),pendingUserTranscript="";
+async function liveApi(path,data,secure=false){
+ let challenge="";
+ if(secure){challenge=await waitForTurnstile();if(!challenge)throw Error("أكمل التحقق الأمني أولًا")}
+ try{
+  const r=await fetch(API_URL+path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({...data,...(secure?{turnstileToken:challenge}:{})})});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر الاتصال بخدمة الصوت");return d;
+ }finally{if(secure)resetTurnstile()}
+}
+async function connectGeminiVoice(){
+ if(liveSession||!voiceMode)return;
+ if(!echoAccount.authenticated){showAccountModal();throw Error("فعّل حساب ECHO أولًا")}
+ setVoiceState("جارٍ الاتصال بـ Gemini Live","نجهز الاتصال الصوتي الآمن...");
+ const chat=current();
+ const data=await liveApi("/voice/session",{conversationId:chat?.conversationId||liveConversationId||null,memoryConsent:$("memoryConsent").checked},true);
+ liveAuth=data.authToken;liveInteraction=data.interactionId;liveConversationId=data.conversationId||null;
+ if(chat&&liveConversationId){chat.conversationId=liveConversationId;save()}
+ if(!navigator.mediaDevices?.getUserMedia)throw Error("المتصفح لا يدعم الميكروفون");
+ liveStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+ if(!liveSdkPromise)liveSdkPromise=import("https://esm.sh/@google/genai@3.7.0?bundle");
+ const sdk=await liveSdkPromise;
+ liveClient=new sdk.GoogleGenAI({apiKey:liveAuth,apiVersion:"v1beta"});
+ const transport=new sdk.InteractionWebRTCTransport({mediaStream:liveStream,audioElement:$("liveVoiceAudio")});
+ liveSession=await liveClient.interactions.connect(liveInteraction,{transport,api_version:"v1beta"},{timeout_ms:30000});
+ liveClosing=false;
+ setVoiceState("ECHO متصل الآن","تحدث بشكل طبيعي، ويمكنك مقاطعة الرد.","listening");
+ $("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;
+ receiveGeminiVoice(liveSession);
+}
+async function receiveGeminiVoice(session){
+ try{
+  for await(const ev of session.receive()){
+   if(liveClosing||session!==liveSession)break;
+   const type=ev.event_type||"",id=ev.transcript_id||"";
+   if(type==="output.transcript.start")liveStreams.set(id,{source:ev.source==="user"?"user":"model",text:"",interim:""});
+   if(type==="output.transcript.delta"){
+    let s=liveStreams.get(id);if(!s){s={source:ev.source==="user"?"user":"model",text:"",interim:""};liveStreams.set(id,s)}
+    const part=typeof ev.text==="string"?ev.text:(ev.delta?.text||"");
+    if(ev.transcription_type==="interim")s.interim=part;else{s.text+=part;s.interim=""}
+    $("voiceTranscript").textContent=(s.source==="user"?"أنت: ":"ECHO: ")+(s.text+s.interim);
+    setVoiceState(s.source==="user"?"أستمع إليك الآن":"ECHO يتحدث الآن",s.source==="user"?"يتم تحويل كلامك إلى نص.":"استمع إلى الرد.","listening");
+   }
+   if(type==="output.transcript.stop"){
+    const s=liveStreams.get(id);if(!s)continue;liveStreams.delete(id);
+    const text=(s.text+s.interim).trim();
+    if(s.source==="user"&&text)pendingUserTranscript=(pendingUserTranscript+" "+text).trim();
+    if(s.source==="model"&&text&&pendingUserTranscript){
+     const userText=pendingUserTranscript;pendingUserTranscript="";
+     void saveGeminiVoiceTurn(userText,text);
+    }
+   }
+   if(type==="output.interrupted")setVoiceState("تمت مقاطعة الرد","يمكنك متابعة الحديث.");
+  }
+ }catch(e){if(!liveClosing)console.warn("Gemini Live stream:",e)}
+ if(!liveClosing&&voiceMode&&session===liveSession){
+  liveSession=null;setVoiceState("انقطع الاتصال","اضغط ابدأ التحدث لإعادة الاتصال.");
+  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
+ }
+}
+async function saveGeminiVoiceTurn(userText,assistantText){
+ try{
+  const r=await fetch(API_URL+"/voice/turn",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({conversationId:liveConversationId,userText:userText.slice(0,8000),assistantText:assistantText.slice(0,8000),memoryConsent:$("memoryConsent").checked})});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر حفظ نص المحادثة الصوتية");
+  liveConversationId=d.conversationId||liveConversationId;
+  const chat=current();if(chat){chat.conversationId=liveConversationId;addUserMessage(userText,{previews:[],names:[]});addAssistant(assistantText)}
+  if(d.memoriesSaved)setVoiceState("تم حفظ الذكريات","حُفظ الحوار واُستخرجت "+d.memoriesSaved+" ذكريات بموافقتك.");
+ }catch(e){console.warn("Voice memory:",e);setVoiceState("تعذر حفظ النص","الصوت يعمل لكن تعذر حفظ نص هذه الجولة.")}
+}
+async function stopGeminiVoice(){
+ liveClosing=true;
+ const s=liveSession;liveSession=null;
+ if(s){try{await s.complete()}catch(e){}}
+ if(liveStream){liveStream.getTracks().forEach(t=>t.stop());liveStream=null}
+ if($("liveVoiceAudio")){$("liveVoiceAudio").pause();$("liveVoiceAudio").srcObject=null}
+ liveClient=null;liveStreams.clear();pendingUserTranscript="";
+}
+
 /* VOICE */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function setVoiceState(state,description,orbClass=""){
@@ -2739,13 +2822,12 @@ function setVoiceState(state,description,orbClass=""){
  $("voiceOrb").className="voice-orb"+(orbClass?" "+orbClass:"");
 }
 function openVoiceMode(){
- if(!SR){alert("المحادثة الصوتية تحتاج Chrome أو Edge حديثًا.");return}
  voiceMode=true;$("voiceModal").classList.add("show");$("voiceModeBtn").classList.add("active");
- setVoiceState("المحادثة الصوتية جاهزة","اضغط على ابدأ التحدث لبدء المحادثة.");
+ setVoiceState("المحادثة الصوتية جاهزة","اضغط على ابدأ التحدث للاتصال بـ Gemini Live.");
  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
 }
-function closeVoiceMode(){
- voiceMode=false;shouldSendVoice=false;
+async function closeVoiceMode(){
+ voiceMode=false;shouldSendVoice=false;await stopGeminiVoice();
  if(recognition&&listening){try{recognition.stop()}catch(e){}}
  if(window.speechSynthesis)window.speechSynthesis.cancel();
  $("voiceModal").classList.remove("show");$("voiceModeBtn").classList.remove("active");
@@ -2812,8 +2894,8 @@ function speakText(text,onEnd){
 $("micBtn").onclick=()=>{if(listening)stopListening();else startListening()};
 $("voiceModeBtn").onclick=openVoiceMode;
 $("closeVoiceBtn").onclick=closeVoiceMode;
-$("startVoiceBtn").onclick=()=>{if(!voiceMode)return;if(window.speechSynthesis)window.speechSynthesis.cancel();startListening()};
-$("stopVoiceBtn").onclick=stopListening;
+$("startVoiceBtn").onclick=async()=>{if(!voiceMode)return;if(liveSession){try{liveSession.transport.setAudioEnabled(true);setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي.","listening")}catch(e){}return}if(window.speechSynthesis)window.speechSynthesis.cancel();try{await connectGeminiVoice()}catch(e){console.warn(e);setVoiceState("المحرك الاحتياطي","تعذر Gemini Live: "+e.message);if(SR){if(!recognition)setupVoice();startListening()}else alert(e.message)}};
+$("stopVoiceBtn").onclick=()=>{if(liveSession){try{liveSession.transport.setAudioEnabled(false);setVoiceState("تم إيقاف الاستماع","اضغط ابدأ التحدث للمتابعة.")}catch(e){}$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true}else stopListening()};
 $("stopAudioBtn").onclick=()=>{
  if(window.speechSynthesis)window.speechSynthesis.cancel();
  if(voiceMode)setVoiceState("تم إيقاف الصوت","يمكنك بدء التحدث مرة أخرى.");
