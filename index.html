@@ -1509,6 +1509,90 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 .main .topbar .top-left .mobile-brand{order:1!important}
 .main .topbar .top-left .top-title{direction:ltr!important}
 
+
+/* Compact, premium voice experience with a living glass-like ECHO orb */
+.voice-panel{
+ width:min(430px,calc(100vw - 28px))!important;
+ min-height:0!important;height:auto!important;max-height:calc(100dvh - 32px)!important;
+ padding:19px 22px 17px!important;gap:9px!important;justify-content:flex-start!important;
+ border-radius:24px!important;overflow-y:auto!important;
+}
+.voice-modal-head{padding-bottom:12px!important;flex:0 0 auto!important}
+.voice-brand-mark{width:36px!important;height:36px!important;border-radius:12px!important}
+.voice-session-label{margin-top:11px!important;padding:6px 11px!important;font-size:10px!important}
+.voice-orb-area{flex:0 0 auto!important;gap:5px!important;padding:3px 0 7px!important}
+.voice-visual-stage{width:168px!important;height:168px!important;margin:0 auto!important}
+.voice-orbit-one{inset:9px!important}
+.voice-orbit-two{inset:22px!important}
+.voice-orb{
+ width:116px!important;height:116px!important;border-radius:50%!important;overflow:hidden!important;
+ display:block!important;position:relative!important;
+ background:
+  radial-gradient(ellipse at 29% 19%,#fff9 0%,#ffffff38 10%,transparent 27%),
+  radial-gradient(ellipse at 70% 78%,#7e342a 0%,transparent 44%),
+  radial-gradient(ellipse at 37% 34%,#f6b39a 0%,#df795d 32%,#bd6048 58%,#783c32 100%)!important;
+ box-shadow:inset -12px -15px 25px #54271e70,inset 7px 8px 19px #fff7,0 13px 32px #9d4c3738,0 0 32px #d9775730!important;
+ transform:translateZ(0);will-change:transform,filter;
+ animation:echoOrbIdle 4.2s ease-in-out infinite!important;
+}
+.voice-orb:before{
+ content:""!important;position:absolute!important;inset:2px!important;border:1px solid #fff7!important;
+ border-radius:50%!important;opacity:.65!important;pointer-events:none!important;
+ animation:echoOrbRim 7s linear infinite!important;
+}
+.voice-orb:after{
+ content:""!important;position:absolute!important;inset:13px!important;border:1px solid #fff3!important;
+ border-radius:50%!important;opacity:.42!important;pointer-events:none!important;
+ animation:echoOrbRim 10s linear infinite reverse!important;
+}
+.voice-orb-glow{
+ position:absolute!important;inset:-18%!important;border-radius:50%!important;pointer-events:none!important;
+ background:conic-gradient(from 0deg,transparent 0 18%,#ffe0d266 29%,transparent 42% 58%,#fff4 70%,transparent 84% 100%)!important;
+ filter:blur(8px)!important;mix-blend-mode:screen!important;
+ animation:echoOrbFlow 5s linear infinite!important;
+}
+.voice-orb-shine{
+ position:absolute!important;inset:0!important;border-radius:50%!important;
+ background:
+  radial-gradient(ellipse at 31% 17%,#fff9 0%,#fff5 7%,transparent 25%),
+  linear-gradient(145deg,#ffffff18 0%,transparent 42%,#40180f42 100%)!important;
+ filter:none!important;pointer-events:none!important;z-index:2!important;
+}
+.voice-orb.listening{
+ animation:echoOrbListen 1.35s ease-in-out infinite!important;
+ box-shadow:inset -12px -15px 25px #54271e70,inset 7px 8px 19px #fff7,0 15px 40px #d9775760,0 0 48px #d9775750!important;
+}
+.voice-orb.speaking{
+ animation:echoOrbSpeak .48s ease-in-out infinite alternate!important;
+ box-shadow:inset -12px -15px 25px #54271e70,inset 7px 8px 19px #fff7,0 16px 46px #d9775770,0 0 58px #d9775760!important;
+}
+.voice-state{font-size:15px!important;margin-top:0!important}
+.voice-description{font-size:11px!important;line-height:1.55!important}
+.voice-wave{height:19px!important;margin-top:3px!important;opacity:.72!important}
+.voice-wave i{width:3px!important}
+.voice-footer{padding-top:12px!important;gap:9px!important}
+.voice-controls{gap:8px!important}
+.voice-control{min-height:42px!important;padding:10px 12px!important}
+.voice-modal-note{margin-top:8px!important}
+@keyframes echoOrbIdle{0%,100%{transform:scale(.98) rotate(-3deg)}50%{transform:scale(1.025) rotate(3deg)}}
+@keyframes echoOrbListen{0%,100%{transform:scale(.97)}50%{transform:scale(1.075)}}
+@keyframes echoOrbSpeak{from{transform:scale(.98)}to{transform:scale(1.12)}}
+@keyframes echoOrbFlow{to{transform:rotate(360deg)}}
+@keyframes echoOrbRim{to{transform:rotate(360deg)}}
+@media(max-width:600px){
+ .voice-modal{padding:10px!important}
+ .voice-panel{width:min(400px,calc(100vw - 20px))!important;max-height:calc(100dvh - 20px)!important;padding:15px 16px 13px!important;gap:7px!important}
+ .voice-modal-head{padding-bottom:10px!important}
+ .voice-session-label{margin-top:8px!important}
+ .voice-visual-stage{width:148px!important;height:148px!important}
+ .voice-orb{width:102px!important;height:102px!important}
+ .voice-orb-area{gap:4px!important;padding-bottom:5px!important}
+ .voice-footer{padding-top:10px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .voice-orb,.voice-orb:before,.voice-orb:after,.voice-orb-glow{animation:none!important}
+}
+
 </style>
 </head>
 
@@ -1680,7 +1764,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
   <div class="voice-orb-area">
    <div class="voice-visual-stage">
     <div class="voice-orbit voice-orbit-one"></div><div class="voice-orbit voice-orbit-two"></div>
-    <div class="voice-orb" id="voiceOrb"><span class="voice-orb-letter">E</span><span class="voice-orb-shine"></span></div>
+    <div class="voice-orb" id="voiceOrb"><span class="voice-orb-glow" aria-hidden="true"></span><span class="voice-orb-shine" aria-hidden="true"></span></div>
    </div>
    <div class="voice-state" id="voiceState">المحادثة الصوتية متوقفة</div>
    <div class="voice-description" id="voiceDescription">ابدأ التحدث، وسيرد عليك ECHO صوتيًا.</div>
