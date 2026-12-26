@@ -2,11 +2,12 @@
 ECHO - Public AI Assistant
 
 ## Current release
-**ECHO Worker v10.0**
+**ECHO Worker v10.1**
 
 - Frontend: [index.html](./index.html)
-- Cloudflare Worker reference: [worker-v10.js](./worker-v10.js)
+- Cloudflare Worker reference: [worker-v10.1.js](./worker-v10.1.js)
 - Voice deployment guide: [VOICE-V10-DEPLOY.md](./VOICE-V10-DEPLOY.md)
+- Scalability architecture and load-test plan: [SCALING-ARCHITECTURE-V10.1.md](./SCALING-ARCHITECTURE-V10.1.md)
 
 The Worker is deployed manually through the Cloudflare Dashboard. GitHub Pages publishes the frontend; committing a Worker file here does not deploy it to Cloudflare.
 
@@ -16,3 +17,11 @@ The Worker is deployed manually through the Cloudflare Dashboard. GitHub Pages p
 - Automatic speech language detection and best-effort Arabic dialect adaptation.
 - Existing account, memory consent, conversation, Turnstile, and D1 structure retained.
 - No automatic database schema changes.
+
+
+## v10.1 scalability foundation
+- Runs memory retrieval, image analysis, and optional web search concurrently.
+- Moves consented memory extraction off the critical response path using `ctx.waitUntil()`.
+- Avoids writing device activity to D1 on every authenticated request; refreshes it on `/auth/me`.
+- Preserves the current D1 schema and does not perform automatic database changes.
+- This is an initial latency/write-amplification improvement, not a claim of million-user capacity. Production scale requires sharding/data architecture, queues, rate limiting, observability, provider capacity planning, and staged load tests.
