@@ -2769,7 +2769,7 @@ async function startVoiceFallback(){
   voiceRecorder.ondataavailable=e=>{if(e.data&&e.data.size)voiceRecorderChunks.push(e.data)};
   voiceRecorder.onerror=e=>{console.warn("Voice recorder:",e);setVoiceState("تعذر تسجيل الصوت","تحقق من إذن الميكروفون وحاول مرة أخرى.")};
   voiceRecorder.onstart=()=>{setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي، ثم أوقف الاستماع لإرسال كلامك.","listening");$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false};
-  voiceRecorder.onstop=()=>{const blob=new Blob(voiceRecorderChunks,{type:voiceRecorder.mimeType||"audio/webm"});voiceRecorder=null;processVoiceFallbackBlob(blob)};
+  voiceRecorder.onstop=()=>{const blob=new Blob(voiceRecorderChunks,{type:voiceRecorder.mimeType||"audio/webm"});voiceRecorder=null;if(!voiceMode){if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}return}processVoiceFallbackBlob(blob)};
   voiceRecorder.start();
  }catch(e){console.warn("Voice fallback start:",e);setVoiceState("تعذر تشغيل المحرك الاحتياطي",e.message||"تحقق من الميكروفون.");if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}if(SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=navigator.language||"ar";startListening()}}
 }
@@ -2788,7 +2788,11 @@ async function processVoiceFallbackBlob(blob){
   $("voiceTranscript").textContent="أنت: "+spoken;
   setVoiceState("تم التعرف على الصوت",result.dialectName?("اللهجة: "+result.dialectName+" · المحرك: "+result.provider):("اللغة: "+voiceLastLanguage+" · المحرك: "+result.provider));
   $("prompt").value=spoken;resizePrompt();await sendMessage();
- }catch(e){console.warn("Voice transcription:",e);setVoiceState("تعذر فهم التسجيل",e.message||"جرّب مرة أخرى.")}
+ }catch(e){
+  console.warn("Voice transcription:",e);
+  setVoiceState("تعذر فهم التسجيل",e.message||"نجرب التعرف الصوتي في المتصفح...");
+  if(voiceMode&&SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(navigator.language||"ar");setTimeout(()=>{if(voiceMode)startListening()},500)}
+ }
 }
 async function speakTextWithProvider(text,onEnd){
  const cleanText=String(text||"").replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_>]/g," ").slice(0,5000);
