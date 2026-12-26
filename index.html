@@ -1702,6 +1702,44 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  .voice-footer{padding-top:9px!important}
 }
 
+
+/* ECHO premium identity, conversation typography and settings surfaces */
+:root{--echo-accent:#B96F52;--echo-accent-soft:color-mix(in srgb,#B96F52 11%,transparent);--echo-panel-shadow:0 18px 55px rgba(30,25,19,.10)}
+.brand-mark,.welcome-mark,.memory-logo,.voice-brand-mark{position:relative;isolation:isolate;overflow:hidden;border:1px solid color-mix(in srgb,var(--echo-accent) 30%,transparent);background:linear-gradient(145deg,#34332f 0%,#171715 100%)!important;color:#F7F2E9!important;box-shadow:0 4px 13px rgba(30,25,19,.14),inset 0 1px 0 rgba(255,255,255,.18);font-family:Georgia,"Times New Roman",serif;font-weight:700;letter-spacing:-1.5px}
+.brand-mark:after,.welcome-mark:after,.memory-logo:after{content:"";position:absolute;inset:3px;border:1px solid rgba(255,255,255,.16);border-radius:inherit;pointer-events:none}
+.brand{letter-spacing:.15px}.brand>span{font-weight:750;letter-spacing:1.1px}.welcome-mark{font-size:25px!important}.memory-logo{font-size:20px}
+.assistant-body{font-family:"Segoe UI","Noto Sans Arabic",Tahoma,sans-serif!important;font-size:15.5px!important;line-height:1.95!important;letter-spacing:0!important}
+.assistant-body p{margin:0 0 14px!important}
+.assistant-body h1,.assistant-body h2,.assistant-body h3{color:var(--text);font-family:"Segoe UI","Noto Sans Arabic",Tahoma,sans-serif!important;font-weight:700;letter-spacing:-.25px}
+.assistant-body h1{font-size:1.55em}.assistant-body h2{font-size:1.3em}.assistant-body h3{font-size:1.12em}
+.assistant-body ul,.assistant-body ol{line-height:1.9}.assistant-body strong{font-weight:750;color:var(--text)}
+.message-tools{opacity:.82}
+.user-bubble{border:1px solid color-mix(in srgb,var(--border) 72%,transparent);box-shadow:0 2px 8px rgba(30,25,19,.035);line-height:1.9}
+.popup{min-width:220px;padding:7px;border-radius:15px;background:var(--surface);border:1px solid var(--border);box-shadow:0 18px 55px rgba(0,0,0,.18);backdrop-filter:blur(18px)}
+.popup button{display:flex;align-items:center;gap:10px;min-height:40px;padding:10px 12px;border-radius:9px;color:var(--text);font-size:12.5px;transition:background .16s,color .16s}
+.popup button:hover{background:var(--echo-accent-soft);color:var(--text)}.popup button.danger{color:#bd6c60}
+.account-modal,.memory-modal{backdrop-filter:blur(14px)}
+.account-panel,.memory-panel{background:var(--surface)!important;color:var(--text);border:1px solid var(--border)!important;border-radius:22px!important;box-shadow:var(--echo-panel-shadow)!important}
+.account-panel h2,.memory-title h2{letter-spacing:-.35px;font-weight:700}.account-panel p,.memory-subtitle{line-height:1.9}
+.account-panel input{background:var(--bg)!important;color:var(--text)!important;border:1px solid var(--border)!important;border-radius:11px!important}
+.account-panel input:focus{border-color:var(--echo-accent)!important;outline:3px solid var(--echo-accent-soft)}
+.account-panel button:not(.secondary){background:var(--echo-accent)!important;color:#fff!important;border-radius:10px!important;font-weight:650}
+.account-panel button.secondary{background:var(--surface2)!important;color:var(--text)!important;border:1px solid var(--border)!important}
+.memory-tabs{border-color:var(--border)}.memory-tab{background:var(--surface2);border-color:var(--border);color:var(--muted);transition:.18s}
+.memory-tab.active{background:var(--echo-accent-soft);border-color:color-mix(in srgb,var(--echo-accent) 40%,var(--border));color:var(--text)}
+.memory-card{background:var(--bg)!important;border-color:var(--border)!important;border-radius:14px}
+.memory-status{background:var(--echo-accent-soft)!important;border-color:color-mix(in srgb,var(--echo-accent) 24%,var(--border))!important;color:var(--text)!important}
+.memory-chip{background:var(--echo-accent-soft);border-color:var(--border);color:var(--text)}
+:root[data-theme="claude-light"] .brand-mark,:root[data-theme="claude-light"] .welcome-mark,:root[data-theme="claude-light"] .memory-logo,:root[data-theme="claude-light"] .voice-brand-mark,:root[data-theme="claude-dark"] .brand-mark,:root[data-theme="claude-dark"] .welcome-mark,:root[data-theme="claude-dark"] .memory-logo,:root[data-theme="claude-dark"] .voice-brand-mark{background:linear-gradient(145deg,#34332f 0%,#171715 100%)!important;color:#F7F2E9!important}
+:root[data-theme="claude-light"] .popup{background:#fffefa;border-color:#e7e2d8;box-shadow:0 18px 55px rgba(40,32,22,.13)}
+:root[data-theme="claude-light"] .popup button{color:#35332e}:root[data-theme="claude-light"] .popup button:hover{background:#f3eee6}
+:root[data-theme="claude-light"] .account-panel,:root[data-theme="claude-light"] .memory-panel{background:#fffefa!important}
+:root[data-theme="claude-light"] .account-panel input{background:#faf9f5!important;color:#292824!important}
+:root[data-theme="claude-light"] .memory-card{background:#faf9f5!important}
+:root[data-theme="claude-dark"] .popup{background:#242321;border-color:#403d37}
+:root[data-theme="claude-dark"] .account-panel input{background:#191918!important}
+@media(max-width:600px){.assistant-body{font-size:14.5px!important;line-height:1.9!important}.popup{min-width:205px}}
+
 </style>
 </head>
 
