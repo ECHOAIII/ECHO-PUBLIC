@@ -581,6 +581,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 :root[data-theme="claude-light"] .welcome h1 span{color:#666}
 :root[data-theme="claude-light"] .file-label,:root[data-theme="claude-light"] .file-chip{background:#f5f5f5;border-color:#e5e5e5;color:#444}
 
+
+/* Cloudflare verification: discreet, centered, and above the composer */
+:root[data-theme="claude-light"] .turnstile-box{min-height:0;height:62px;margin:0 auto;justify-content:center}
+:root[data-theme="claude-light"] .turnstile-help{color:#888;text-align:center;font-size:10px;margin:0 0 5px}
+.main:has(.welcome) .turnstile-box{margin-top:0}
+
 </style>
 </head>
 
@@ -643,6 +649,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
    <label style="display:flex;align-items:center;gap:8px;color:#aaa;font-size:12px;padding:0 8px 9px;cursor:pointer">
     <input id="memoryConsent" type="checkbox" aria-label="الموافقة على استخدام الذكريات المحفوظة في هذه المحادثة" style="accent-color:var(--green)"> السماح باستخدام ذكرياتي المحفوظة في هذه المحادثة (اختياري)
    </label>
+   <div class="turnstile-box" id="turnstileBox"></div>
+   <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
    <div class="voice-status" id="voiceStatus">🎙️ أستمع إليك الآن...</div>
    <div class="composer">
     <button class="tool-btn" id="attachBtn">＋</button>
@@ -651,8 +659,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     <button class="tool-btn" id="micBtn">🎙</button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
-   <div class="turnstile-box" id="turnstileBox"></div>
-   <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
    <div class="composer-footer">قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</div>
   </div>
  </section>
@@ -1129,7 +1135,7 @@ function initTurnstile(){
  turnstileRendering=true;
  try{
   widgetId=window.turnstile.render("#turnstileBox",{
-   sitekey:TURNSTILE_SITE_KEY,theme:"dark",size:"normal",
+   sitekey:TURNSTILE_SITE_KEY,theme:"light",size:"normal",
    callback:token=>{turnstileToken=token;setTurnstileHelp("تم التحقق الأمني بنجاح.")},
    "expired-callback":()=>{turnstileToken="";setTurnstileHelp("انتهت صلاحية التحقق. أعد المحاولة.")},
    "error-callback":()=>{turnstileToken="";setTurnstileHelp("تعذر تحميل التحقق الأمني. تحقق من الاتصال.")},
