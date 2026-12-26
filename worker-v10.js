@@ -2257,7 +2257,7 @@ async function transcribeWith60db(env, bytes, mimeType) {
 async function transcribeWithDeepgram(env, bytes, mimeType, languageHint) {
   const params = new URLSearchParams({ model: "nova-3", smart_format: "true" });
   if (/^ar-(AE|SA|QA|KW|SY|LB|PS|JO|EG|SD|TD|MA|DZ|TN|IQ)$/i.test(languageHint || "")) {
-    params.set("language", languageHint.toLowerCase());
+    params.set("language", languageHint);
   } else {
     params.set("language", "multi");
   }
