@@ -1743,6 +1743,64 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 :root[data-theme="claude-dark"] .account-panel input{background:#191918!important}
 @media(max-width:600px){.assistant-body{font-size:14.5px!important;line-height:1.9!important}.popup{min-width:205px}}
 
+
+/* ECHO editorial answer theme — clean, readable ChatGPT/Claude-inspired output */
+.assistant-message{align-items:flex-start!important}
+.assistant-body{
+ width:100%;max-width:790px;margin:0!important;padding:2px 0 0!important;
+ color:var(--text);font-size:15.7px!important;line-height:1.9!important;
+ overflow-wrap:anywhere;text-wrap:pretty;
+}
+.assistant-body>*:first-child{margin-top:0!important}
+.assistant-body>*:last-child{margin-bottom:0!important}
+.assistant-body p{margin:0 0 16px!important;line-height:1.92!important}
+.assistant-body h1,.assistant-body h2,.assistant-body h3{
+ color:var(--text)!important;font-weight:700!important;line-height:1.48!important;
+ margin:27px 0 12px!important;letter-spacing:-.35px!important;
+}
+.assistant-body h1{font-size:1.55em!important}
+.assistant-body h2{font-size:1.3em!important;padding-bottom:7px;border-bottom:1px solid var(--border)}
+.assistant-body h3{font-size:1.12em!important}
+.assistant-body strong{font-weight:750!important;color:var(--text)!important}
+.assistant-body em{color:var(--muted)}
+.assistant-body ul,.assistant-body ol{padding-inline-start:27px!important;margin:5px 0 18px!important}
+.assistant-body li{padding-inline-start:4px;margin:6px 0;line-height:1.85}
+.assistant-body li::marker{color:var(--echo-accent,#B96F52)}
+.assistant-body blockquote{
+ margin:18px 0!important;padding:12px 17px!important;
+ border-inline-start:3px solid var(--echo-accent,#B96F52)!important;
+ border-radius:0 10px 10px 0;background:var(--echo-accent-soft,rgba(185,111,82,.08));
+ color:var(--muted)!important;
+}
+.assistant-body blockquote>*:last-child{margin-bottom:0!important}
+.assistant-body a{color:var(--echo-accent,#B96F52)!important;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--echo-accent,#B96F52) 40%,transparent);text-underline-offset:3px}
+.assistant-body a:hover{text-decoration-color:currentColor}
+.assistant-body :not(pre)>code{
+ direction:ltr;unicode-bidi:embed;display:inline-block;
+ padding:2px 6px!important;border:1px solid var(--border);
+ border-radius:6px;background:var(--surface2)!important;
+ color:var(--text)!important;font: .88em/1.65 Consolas,"Cascadia Code",monospace!important;
+}
+.assistant-body .code-wrap{margin:18px 0 21px!important;border:1px solid var(--border)!important;border-radius:13px!important;background:var(--surface)!important;box-shadow:0 5px 18px rgba(0,0,0,.07);overflow:hidden}
+.assistant-body .code-head{min-height:39px;padding:8px 13px!important;background:var(--surface2)!important;border-bottom:1px solid var(--border);color:var(--muted)!important}
+.assistant-body .code-head button{border:1px solid var(--border)!important;border-radius:7px!important;background:var(--bg)!important;color:var(--text)!important;padding:5px 10px!important}
+.assistant-body pre{margin:0!important;padding:16px 18px!important;overflow:auto!important;background:transparent!important;color:var(--text)!important;direction:ltr;text-align:left;font:13px/1.75 Consolas,"Cascadia Code",monospace!important;tab-size:2}
+.assistant-body pre code{color:inherit!important;background:transparent!important;border:0!important;padding:0!important;font:inherit!important}
+.assistant-body table{display:table!important;width:100%!important;max-width:100%;margin:18px 0 22px!important;border-collapse:separate!important;border-spacing:0!important;overflow:hidden;border:1px solid var(--border);border-radius:11px}
+.assistant-body th,.assistant-body td{padding:10px 13px!important;border:0!important;border-bottom:1px solid var(--border)!important;border-inline-end:1px solid var(--border)!important;text-align:start!important;line-height:1.7}
+.assistant-body th{background:var(--surface2)!important;font-weight:700;color:var(--text)}
+.assistant-body tr:last-child td{border-bottom:0!important}
+.assistant-body td:last-child,.assistant-body th:last-child{border-inline-end:0!important}
+.assistant-body hr{border:0;border-top:1px solid var(--border);margin:24px 0}
+.assistant-body img{max-width:100%;height:auto;border-radius:10px}
+.assistant-body input[type=checkbox]{accent-color:var(--echo-accent,#B96F52)}
+@media(max-width:600px){
+ .assistant-body{font-size:15px!important;line-height:1.88!important}
+ .assistant-body h1{font-size:1.4em!important}.assistant-body h2{font-size:1.22em!important}
+ .assistant-body pre{font-size:12px!important;padding:13px!important}
+ .assistant-body table{display:block!important;overflow-x:auto!important;white-space:nowrap}
+}
+
 </style>
 </head>
 
