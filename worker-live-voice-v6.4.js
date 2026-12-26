@@ -2436,17 +2436,21 @@ export default {
       if (!isGetRoute) {
         body = await readBody(request);
 
-        const valid = await verifyTurnstile(
-          body.turnstileToken,
-          request,
-          env
-        );
-
-        if (!valid) {
-          throw new EchoError(
-            "أكمل التحقق الأمني ثم حاول مرة أخرى.",
-            403
+        // Voice turns are accepted only from an authenticated account session.
+        // The initial Live session still requires Turnstile verification.
+        if (path !== "/voice/turn") {
+          const valid = await verifyTurnstile(
+            body.turnstileToken,
+            request,
+            env
           );
+
+          if (!valid) {
+            throw new EchoError(
+              "أكمل التحقق الأمني ثم حاول مرة أخرى.",
+              403
+            );
+          }
         }
       }
 
