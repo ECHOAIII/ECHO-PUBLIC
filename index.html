@@ -894,6 +894,126 @@ button:focus-visible{
  .voice-control,.voice-close{transition:none}
 }
 
+
+/* ECHO VOICE EXPERIENCE — complete premium interface */
+.voice-modal{
+ z-index:220;padding:24px;background:rgba(22,22,22,.48);
+ -webkit-backdrop-filter:blur(22px) saturate(125%);backdrop-filter:blur(22px) saturate(125%);
+}
+.voice-modal.show{display:flex;animation:echoVoiceFade .28s ease both}
+@keyframes echoVoiceFade{from{opacity:0}to{opacity:1}}
+.voice-panel{
+ width:min(540px,100%);min-height:0;height:min(760px,calc(100dvh - 48px));
+ padding:27px 34px 22px;gap:0;justify-content:flex-start;overflow:hidden;
+ border:1px solid #e9e6e0;border-radius:30px;
+ background:linear-gradient(155deg,#fff 0%,#fbfaf8 58%,#f5f3ef 100%);
+ color:#252522;box-shadow:0 35px 110px #0003,0 5px 18px #0000000b;
+ position:relative;isolation:isolate;
+}
+.voice-panel:before{content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;
+ background:radial-gradient(ellipse at 50% 47%,#e9e4da88 0%,transparent 48%),
+ linear-gradient(120deg,transparent 25%,#ffffff70 50%,transparent 75%)}
+.voice-modal-head{flex:0 0 auto;direction:rtl;align-items:center;padding-bottom:22px;border-bottom:1px solid #eeece7}
+.voice-brand{display:flex;align-items:center;gap:12px}
+.voice-brand-mark{width:43px;height:43px;border-radius:14px;display:grid;place-items:center;
+ background:linear-gradient(145deg,#33332f,#171715);color:#fff;font-size:21px;font-weight:750;
+ box-shadow:0 5px 13px #0002;letter-spacing:-1px}
+.voice-brand-copy{display:flex;flex-direction:column;gap:3px}
+.voice-kicker{font-size:9px;letter-spacing:2px;font-weight:750;color:#99958b;direction:ltr;text-align:right}
+.voice-modal-title{font-size:16px;font-weight:700;letter-spacing:-.2px;color:#292824}
+.voice-close{width:37px;height:37px;display:grid;place-items:center;border:1px solid #e9e6df;border-radius:12px;
+ background:#fff;color:#77736b;font-size:23px;line-height:1;transition:.2s}
+.voice-close:hover{background:#f1efea;color:#222;transform:rotate(90deg)}
+.voice-session-label{align-self:center;display:flex;align-items:center;gap:8px;margin-top:22px;
+ padding:7px 12px;border:1px solid #e9e6df;border-radius:30px;background:#ffffffa8;
+ color:#77746b;font-size:11px;font-weight:600}
+.voice-live-dot{width:7px;height:7px;border-radius:50%;background:#aaa69c;box-shadow:0 0 0 3px #aaa69c20}
+.voice-orb-area{flex:1;min-height:0;gap:13px;justify-content:center;padding:8px 0 14px}
+.voice-visual-stage{width:218px;height:218px;position:relative;display:grid;place-items:center;margin-bottom:7px}
+.voice-orbit{position:absolute;border:1px solid #d9d4c9;border-radius:50%;pointer-events:none}
+.voice-orbit-one{inset:10px;opacity:.75}
+.voice-orbit-two{inset:-4px;border-style:dashed;opacity:.55}
+.voice-orb{width:156px;height:156px;border-radius:50%;overflow:hidden;
+ background:radial-gradient(circle at 34% 25%,#77766f 0%,#3e3d38 37%,#20201d 78%);
+ border:1px solid #ffffff70;box-shadow:inset 0 2px 12px #ffffff35,inset 0 -16px 30px #0005,0 18px 45px #29282035;
+ color:#fff;font-size:0;display:grid;place-items:center;position:relative}
+.voice-orb-letter{font-size:57px;line-height:1;font-weight:700;letter-spacing:-5px;color:#f8f7f3;position:relative;z-index:2}
+.voice-orb-shine{position:absolute;inset:0;background:radial-gradient(ellipse at 30% 18%,#ffffff50,transparent 42%);pointer-events:none}
+.voice-orb:before,.voice-orb:after{inset:-12px;border-color:#9b958855}
+.voice-orb.listening{animation:voicePulse 1.8s infinite ease-in-out}
+.voice-orb.listening:before{animation:voiceRing 1.8s infinite}
+.voice-orb.listening:after{animation:voiceRing 1.8s infinite .6s}
+.voice-orb.speaking{animation:voiceSpeak .75s infinite alternate ease-in-out}
+.voice-state{font-size:20px;font-weight:700;letter-spacing:-.35px;color:#292824}
+.voice-description{max-width:330px;font-size:13px;line-height:1.9;color:#89857c;text-align:center}
+.voice-wave{height:26px;display:flex;align-items:center;justify-content:center;gap:4px;margin-top:8px;opacity:.42}
+.voice-wave i{display:block;width:3px;height:6px;border-radius:5px;background:#77746b;transform-origin:center;transition:height .2s}
+.voice-wave i:nth-child(2n){height:11px}.voice-wave i:nth-child(3n){height:16px}
+.voice-orb.listening~.voice-wave i,.voice-orb.speaking~.voice-wave i{animation:echoWave .72s ease-in-out infinite alternate}
+.voice-wave i:nth-child(2n){animation-delay:.13s}.voice-wave i:nth-child(3n){animation-delay:.26s}
+@keyframes echoWave{from{transform:scaleY(.45);opacity:.5}to{transform:scaleY(1.6);opacity:1}}
+.voice-footer{width:100%;flex:0 0 auto;border-top:1px solid #eeece7;padding-top:20px}
+.voice-controls{display:flex;flex-direction:column;gap:10px;width:100%}
+.voice-control{min-width:0;min-height:49px;padding:11px 16px;border-radius:14px;border:1px solid #e5e2db;
+ background:#fff;color:#55534c;display:flex;align-items:center;justify-content:center;gap:9px;
+ font-size:13px;font-weight:650;box-shadow:0 2px 5px #00000008;transition:transform .18s,background .18s,border-color .18s,box-shadow .18s}
+.voice-control:hover:not(:disabled){transform:translateY(-1px);background:#f8f7f4;border-color:#d4d0c7;box-shadow:0 6px 16px #0000000c}
+.voice-control:active:not(:disabled){transform:scale(.99)}
+.voice-control.primary{width:100%;min-height:54px;border-color:#292824;background:linear-gradient(135deg,#393832,#20201d);
+ color:#fff;font-size:14px;box-shadow:0 7px 18px #29282422}
+.voice-control.primary:hover:not(:disabled){background:#171715;border-color:#171715}
+.voice-control-icon{width:26px;height:26px;display:grid;place-items:center;border-radius:9px;background:#efeee9;color:#59564e;font-size:13px;line-height:1}
+.voice-control.primary .voice-control-icon{background:#ffffff20;color:#fff}
+.voice-secondary-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.voice-control.stop:disabled{opacity:.4;box-shadow:none}
+.voice-control.audio{background:#f7f6f2}
+.voice-modal-note{margin-top:15px;display:flex;justify-content:center;align-items:center;gap:7px;color:#aaa69c;font-size:10px;letter-spacing:.1px}
+.voice-note-lock{font-size:15px}
+.voice-control:focus-visible,.voice-close:focus-visible{outline:2px solid #817d72;outline-offset:3px}
+:root[data-theme="claude-dark"] .voice-modal{background:#0d0d0dcc}
+:root[data-theme="claude-dark"] .voice-panel{background:linear-gradient(155deg,#292824,#211f1b 65%,#1d1c19);border-color:#48443c;color:#eee9df;box-shadow:0 35px 110px #0009}
+:root[data-theme="claude-dark"] .voice-panel:before{background:radial-gradient(ellipse at 50% 47%,#746b5c30,transparent 52%)}
+:root[data-theme="claude-dark"] .voice-modal-head,:root[data-theme="claude-dark"] .voice-footer{border-color:#403d36}
+:root[data-theme="claude-dark"] .voice-brand-mark{background:linear-gradient(145deg,#eee9df,#c9c1b4);color:#292723}
+:root[data-theme="claude-dark"] .voice-modal-title,:root[data-theme="claude-dark"] .voice-state{color:#eee9df}
+:root[data-theme="claude-dark"] .voice-kicker,:root[data-theme="claude-dark"] .voice-description{color:#aaa397}
+:root[data-theme="claude-dark"] .voice-close,:root[data-theme="claude-dark"] .voice-session-label{background:#302e29;border-color:#4a453c;color:#cfc8bb}
+:root[data-theme="claude-dark"] .voice-orbit{border-color:#71695b}
+:root[data-theme="claude-dark"] .voice-orb{background:radial-gradient(circle at 34% 25%,#aaa69c,#56534c 39%,#292824 78%);box-shadow:inset 0 2px 12px #ffffff35,inset 0 -16px 30px #0008,0 18px 45px #0006}
+:root[data-theme="claude-dark"] .voice-wave i{background:#c9c1b4}
+:root[data-theme="claude-dark"] .voice-control{background:#302e29;border-color:#4a453c;color:#e7e1d6}
+:root[data-theme="claude-dark"] .voice-control:hover:not(:disabled){background:#3a3730;border-color:#5c5549}
+:root[data-theme="claude-dark"] .voice-control.primary{background:linear-gradient(135deg,#eee9df,#cfc7b9);border-color:#eee9df;color:#292723}
+:root[data-theme="claude-dark"] .voice-control.primary .voice-control-icon{background:#29272318;color:#292723}
+:root[data-theme="claude-dark"] .voice-control-icon{background:#454137;color:#e7e1d6}
+:root[data-theme="claude-dark"] .voice-control.audio{background:#292722}
+:root[data-theme="claude-dark"] .voice-modal-note{color:#817b70}
+@media(max-width:560px){
+ .voice-modal{padding:12px}
+ .voice-panel{height:min(720px,calc(100dvh - 24px));padding:20px 18px 16px;border-radius:24px}
+ .voice-modal-head{padding-bottom:16px}
+ .voice-session-label{margin-top:16px}
+ .voice-visual-stage{width:190px;height:190px}
+ .voice-orb{width:136px;height:136px}
+ .voice-orb-letter{font-size:50px}
+ .voice-orb-area{gap:10px}
+ .voice-state{font-size:18px}
+ .voice-footer{padding-top:15px}
+ .voice-secondary-controls{gap:8px}
+ .voice-control{padding:10px 8px;font-size:12px}
+}
+@media(max-height:650px){
+ .voice-panel{height:calc(100dvh - 24px);padding-top:15px;padding-bottom:12px}
+ .voice-session-label{margin-top:10px}
+ .voice-visual-stage{width:155px;height:155px}
+ .voice-orb{width:115px;height:115px}
+ .voice-orb-letter{font-size:43px}
+ .voice-orb-area{gap:7px}
+ .voice-wave{margin-top:2px;height:18px}
+ .voice-footer{padding-top:12px}
+}
+@media(prefers-reduced-motion:reduce){.voice-modal.show,.voice-control,.voice-close,.voice-wave i{animation:none!important;transition:none!important}}
+
 </style>
 </head>
 
@@ -1052,31 +1172,35 @@ button:focus-visible{
 </div>
 
 <div class="voice-modal" id="voiceModal">
- <div class="voice-panel">
-  <div class="voice-modal-head">
-   <div class="voice-modal-title">ECHO · المحادثة الصوتية</div>
-   <button class="voice-close" id="closeVoiceBtn">×</button>
-  </div>
-  <div class="voice-orb-area">
-   <div class="voice-orb" id="voiceOrb">E</div>
-   <div class="voice-state" id="voiceState">المحادثة الصوتية متوقفة</div>
-   <div class="voice-description" id="voiceDescription">ابدأ التحدث مع ECHO بصوتك.</div>
-  </div>
-  <div style="width:100%">
-   <div class="voice-controls" aria-label="أدوات التحكم في المحادثة الصوتية">
-    <button class="voice-control primary" id="startVoiceBtn" type="button">
-     <span class="voice-control-icon" aria-hidden="true">🎙</span><span>ابدأ التحدث</span>
-    </button>
-    <button class="voice-control stop" id="stopVoiceBtn" type="button" disabled>
-     <span class="voice-control-icon" aria-hidden="true">Ⅱ</span><span>إيقاف الاستماع</span>
-    </button>
-    <button class="voice-control audio" id="stopAudioBtn" type="button">
-     <span class="voice-control-icon" aria-hidden="true">◖</span><span>إيقاف الصوت</span>
-    </button>
+ <section class="voice-panel" role="dialog" aria-modal="true" aria-label="المحادثة الصوتية مع ECHO">
+  <header class="voice-modal-head">
+   <div class="voice-brand">
+    <div class="voice-brand-mark" aria-hidden="true">E</div>
+    <div class="voice-brand-copy"><span class="voice-kicker">ECHO EXPERIENCE</span><div class="voice-modal-title">المحادثة الصوتية</div></div>
    </div>
-   <div class="voice-modal-note">يمكنك إنهاء المحادثة الصوتية في أي وقت.</div>
+   <button class="voice-close" id="closeVoiceBtn" type="button" aria-label="إغلاق المحادثة الصوتية">×</button>
+  </header>
+  <div class="voice-session-label"><span class="voice-live-dot"></span><span>جلسة صوتية مباشرة</span></div>
+  <div class="voice-orb-area">
+   <div class="voice-visual-stage">
+    <div class="voice-orbit voice-orbit-one"></div><div class="voice-orbit voice-orbit-two"></div>
+    <div class="voice-orb" id="voiceOrb"><span class="voice-orb-letter">E</span><span class="voice-orb-shine"></span></div>
+   </div>
+   <div class="voice-state" id="voiceState">المحادثة الصوتية متوقفة</div>
+   <div class="voice-description" id="voiceDescription">ابدأ التحدث، وسيرد عليك ECHO صوتيًا.</div>
+   <div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
- </div>
+  <footer class="voice-footer">
+   <div class="voice-controls" aria-label="أدوات التحكم في المحادثة الصوتية">
+    <button class="voice-control primary" id="startVoiceBtn" type="button"><span class="voice-control-icon" aria-hidden="true">●</span><span>ابدأ التحدث</span></button>
+    <div class="voice-secondary-controls">
+     <button class="voice-control stop" id="stopVoiceBtn" type="button" disabled><span class="voice-control-icon" aria-hidden="true">Ⅱ</span><span>إيقاف الاستماع</span></button>
+     <button class="voice-control audio" id="stopAudioBtn" type="button"><span class="voice-control-icon" aria-hidden="true">◖</span><span>إيقاف الصوت</span></button>
+    </div>
+   </div>
+   <div class="voice-modal-note"><span class="voice-note-lock">◇</span> يمكنك إغلاق الجلسة في أي وقت</div>
+  </footer>
+ </section>
 </div>
 
 <div class="account-modal" id="accountModal">
