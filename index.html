@@ -407,6 +407,116 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
  *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+/* CURRENT CLAUDE-INSPIRED PRODUCT LAYOUT */
+:root{--claude-clay:#d97757;--claude-paper:#f5f4ed;--claude-ink:#292825}
+.sidebar{width:278px;min-width:278px;padding:17px 13px 12px;gap:0}
+.side-head{margin:0 4px 24px;min-height:35px}
+.brand{font-size:18px;letter-spacing:-.25px}
+.brand-mark{width:29px;height:29px;border-radius:9px;background:#d97757;color:#211d19}
+.side-actions{gap:4px}
+.side-action{min-height:39px;padding:9px 11px;border-radius:9px;color:#d9d3c8;font-size:13px}
+.side-action .ico{font-size:17px;color:#d6a087}
+.side-action.primary-nav{background:#34312c;color:#f4eee4}
+.side-action.primary-nav:hover{background:#403b34}
+.sidebar-section-title{padding:23px 10px 7px;color:#8e887e;font-size:11px;font-weight:650;letter-spacing:.3px}
+.sidebar-hint{padding:7px 10px;color:#777168;font-size:11px;line-height:1.7}
+.recent-heading{padding-top:16px}
+.chat-list{min-height:65px}
+.chat-row{padding:8px 10px;border-radius:8px;color:#d4cec2;font-size:12px;margin-bottom:3px}
+.chat-row.active{background:#37332d;color:#fff4e8}
+.chat-more{font-size:11px}
+.sidebar-library{border-top:1px solid #37342e;margin-top:13px;padding:12px 4px 9px}
+.sidebar-library-title{font-size:11px;color:#8e887e;padding:0 7px 8px}
+.sidebar-library-item{display:flex;align-items:center;gap:10px;padding:8px 9px;border-radius:8px;color:#bdb5a8;font-size:12px}
+.sidebar-library-item span{font-size:15px;color:#d5a087}
+.sidebar-library-item:hover{background:#302d28}
+.side-bottom{padding-top:8px}
+.sidebar-search{width:100%;margin-bottom:5px;color:#bdb5a8}
+.search-shortcut{margin-right:auto;color:#777168;font-size:10px;border:1px solid #49443c;border-radius:5px;padding:2px 5px}
+.search-wrap{padding:5px 4px 9px}
+.search-box{border-radius:9px}
+.profile{padding:9px 7px}
+.topbar{height:62px;min-height:62px;padding:0 24px}
+.top-title{font-size:14px;color:var(--text)}
+.chat-scroll{padding:24px 28px 190px}
+.chat-content{max-width:790px}
+.welcome{min-height:52vh;padding:18px 15px 12px;gap:0}
+.welcome-mark{width:38px;height:38px;border-radius:12px;background:transparent!important;color:#d97757!important;
+ font-size:33px;margin-bottom:18px;box-shadow:none!important}
+.welcome h1{font-size:30px;line-height:1.45;font-weight:500;letter-spacing:-.7px;margin:0 0 26px}
+.welcome h1 span{font-size:27px;color:#aaa397;font-weight:400}
+.suggestions{max-width:650px;gap:9px}
+.suggestion{background:transparent;border-color:#4a463e;border-radius:12px;padding:12px 14px;font-size:12px}
+.suggestion strong{font-size:13px;font-weight:600}
+.composer-area{padding:15px 24px 13px;background:linear-gradient(transparent,var(--bg) 22%)}
+.composer-inner{max-width:790px}
+.composer{border-radius:18px;padding:10px 12px;gap:8px;box-shadow:0 4px 22px #00000016}
+.composer textarea{font-size:15px;min-height:44px;padding:10px 5px}
+.tool-btn{border-radius:9px;width:35px;height:35px;min-width:35px}
+.send-btn{border-radius:9px;width:35px;height:35px;min-width:35px;background:#d97757;color:#211d19;font-size:19px}
+.composer-footer{font-size:10px;padding-top:10px}
+.user-bubble{border-radius:14px;padding:11px 16px;background:#35322d}
+.assistant-message{gap:0}
+.assistant-avatar{display:none}
+.assistant-body{font-family:Georgia,"Noto Naskh Arabic","Segoe UI",serif;font-size:16px;line-height:1.9;max-width:760px}
+.assistant-body h1,.assistant-body h2,.assistant-body h3{font-family:Georgia,"Noto Naskh Arabic","Segoe UI",serif}
+.message-tools{margin-right:0}
+.code-wrap{border-radius:9px}
+.theme-toggle{border-radius:9px}
+:root[data-theme="claude-light"] .sidebar{background:#f1f0e9;border-left:1px solid #e3e0d6}
+:root[data-theme="claude-light"] .side-action{color:#4d4a43}
+:root[data-theme="claude-light"] .side-action.primary-nav{background:#e6e3da;color:#302e29}
+:root[data-theme="claude-light"] .side-action.primary-nav:hover{background:#ddd9cf}
+:root[data-theme="claude-light"] .sidebar-section-title,:root[data-theme="claude-light"] .sidebar-library-title{color:#898579}
+:root[data-theme="claude-light"] .sidebar-hint{color:#999286}
+:root[data-theme="claude-light"] .chat-row{color:#514d45}
+:root[data-theme="claude-light"] .chat-row.active{background:#e5e1d8;color:#292722}
+:root[data-theme="claude-light"] .sidebar-library{border-color:#ded9cf}
+:root[data-theme="claude-light"] .sidebar-library-item{color:#5d584f}
+:root[data-theme="claude-light"] .sidebar-library-item:hover{background:#e8e5dc}
+:root[data-theme="claude-light"] .search-shortcut{border-color:#d7d1c5;color:#928b7e}
+:root[data-theme="claude-light"] .welcome h1 span{color:#817b70}
+:root[data-theme="claude-light"] .suggestion{background:#fbfaf6;border-color:#ded8cd}
+:root[data-theme="claude-light"] .composer{border-radius:17px;box-shadow:0 5px 25px #4c403012}
+:root[data-theme="claude-light"] .user-bubble{background:#eeece4}
+:root[data-theme="claude-light"] .assistant-body{color:#302e29}
+:root[data-theme="claude-light"] .assistant-body code{background:#efede6}
+:root[data-theme="claude-light"] .assistant-body th{background:#efede6}
+:root[data-theme="claude-light"] .send-btn{background:#d97757;color:#fff8ee}
+:root[data-theme="claude-dark"] .sidebar{background:#1f1e1b}
+:root[data-theme="claude-dark"] .side-action.primary-nav{background:#34312c}
+:root[data-theme="claude-dark"] .chat-row.active{background:#37332d}
+:root[data-theme="claude-dark"] .assistant-body{color:#eee9df}
+:root[data-theme="claude-dark"] .send-btn{background:#d97757;color:#211d19}
+
+/* Claude's new home screen: greeting and prompt form one focal area */
+.main:has(.welcome) .chat-scroll{display:flex;align-items:center;justify-content:center;padding:0 28px 270px}
+.main:has(.welcome) .chat-content{width:100%;max-width:790px}
+.main:has(.welcome) .welcome{min-height:0;padding:0 12px;transform:translateY(85px)}
+.main:has(.welcome) .composer-area{top:calc(50% + 90px);bottom:auto;left:0;right:0;padding:0 24px 12px;background:transparent}
+.main:has(.welcome) .composer-footer{padding-top:11px}
+.main:has(.welcome) .turnstile-box{margin-top:7px}
+.main:has(.welcome) .suggestions{margin-top:15px}
+@media(max-width:760px){
+ .sidebar{width:290px;min-width:290px;padding:15px 12px}
+ .topbar{height:56px;min-height:56px;padding:0 12px}
+ .chat-scroll{padding:15px 12px 180px}
+ .welcome h1{font-size:24px}
+ .welcome h1 span{font-size:21px}
+ .main:has(.welcome) .chat-scroll{padding:0 12px 300px}
+ .main:has(.welcome) .welcome{transform:translateY(35px)}
+ .main:has(.welcome) .composer-area{top:calc(50% + 95px);padding:0 10px 10px}
+ .composer-area{padding:12px 9px 9px}
+ .assistant-body{font-size:15px}
+ .sidebar-library{margin-top:9px}
+}
+@media(max-height:760px){
+ .main:has(.welcome) .welcome{transform:translateY(35px)}
+ .main:has(.welcome) .composer-area{top:calc(50% + 70px)}
+ .main:has(.welcome) .suggestions{display:none}
+}
+
 </style>
 </head>
 
@@ -418,16 +528,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   <button class="side-icon" id="collapseBtn">◧</button>
  </div>
  <div class="side-actions">
-  <button class="side-action" id="newChat"><span class="ico">＋</span>محادثة جديدة</button>
-  <button class="side-action" id="focusSearch"><span class="ico">⌕</span>بحث في المحادثات</button>
+  <button class="side-action primary-nav" id="newChat"><span class="ico">＋</span>محادثة جديدة</button>
   <button class="side-action" id="memoryCenterBtn"><span class="ico">◈</span>مركز الذاكرة</button>
  </div>
- <div class="search-wrap" id="searchWrap" style="display:none">
-  <div class="search-box"><span>⌕</span><input id="searchInput" placeholder="ابحث في المحادثات..."></div>
- </div>
- <div class="section-label">المحادثات</div>
+ <div class="section-label sidebar-section-title">المثبتة</div>
+ <div class="sidebar-hint">ثبّت محادثاتك المهمة لتظهر هنا</div>
+ <div class="section-label sidebar-section-title recent-heading">الأخيرة</div>
  <div class="chat-list" id="chatList"></div>
+ <div class="sidebar-library">
+  <div class="sidebar-library-title">مكتبتك</div>
+  <div class="sidebar-library-item"><span>▧</span> المحادثات والملفات</div>
+  <div class="sidebar-library-item"><span>✧</span> مساحة ECHO</div>
+ </div>
  <div class="side-bottom">
+  <div class="search-wrap" id="searchWrap" style="display:none">
+   <div class="search-box"><span>⌕</span><input id="searchInput" placeholder="ابحث في المحادثات..."></div>
+  </div>
+  <button class="side-action sidebar-search" id="focusSearch"><span class="ico">⌕</span>بحث في المحادثات <span class="search-shortcut">Ctrl K</span></button>
   <div class="profile" id="profileButton">
    <div class="profile-avatar">E</div>
    <div class="profile-info"><strong>ECHO</strong><small id="accountStatus">جارٍ التحقق من الحساب...</small></div>
@@ -791,7 +908,7 @@ function enhanceCode(root){
 }
 function welcomeHTML(){
  return `<div class="welcome">
- <div class="welcome-mark">E</div><h1>كيف يمكنني مساعدتك اليوم؟</h1>
+ <div class="welcome-mark">✳</div><h1>أهلًا بك في ECHO<br><span>كيف أقدر أساعدك اليوم؟</span></h1>
  <div class="suggestions">
  <button class="suggestion" data-prompt="اشرح لي موضوعًا جديدًا بطريقة بسيطة"><strong>💡 تعلّم</strong>اشرح لي موضوعًا جديدًا</button>
  <button class="suggestion" data-prompt="ساعدني في كتابة كود برمجي"><strong>⌨ البرمجة</strong>اكتب معي كودًا برمجيًا</button>
