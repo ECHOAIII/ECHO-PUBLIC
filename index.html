@@ -2094,10 +2094,28 @@ $("chatPopup").onclick=e=>{
  if(action==="delete"&&confirm("حذف هذه المحادثة؟"))deleteChat(popupChatId);
  if(action==="export")exportChat(popupChatId);
 };
-$("profileButton").onclick=()=>{
- const p=$("profilePopup"),r=$("profileButton").getBoundingClientRect();
- p.style.bottom=(innerHeight-r.top+5)+"px";p.style.right="15px";p.classList.toggle("show");
+$("profileButton").onclick=(e)=>{
+ e.stopPropagation();
+ const p=$("profilePopup"),anchor=$("profileButton").getBoundingClientRect();
+ const wasOpen=p.classList.contains("show");
+ closePopups();
+ if(wasOpen)return;
+ p.style.left="auto";
+ p.style.right=Math.max(8,innerWidth-anchor.right)+"px";
+ p.style.bottom=Math.max(8,innerHeight-anchor.top+6)+"px";
+ p.style.top="auto";
+ p.classList.add("show");
+ const menu=p.getBoundingClientRect();
+ if(menu.left<8)p.style.right=Math.max(8,innerWidth-menu.width-8)+"px";
+ if(menu.top<8){
+  p.style.bottom="auto";
+  p.style.top=Math.min(innerHeight- menu.height-8,anchor.bottom+6)+"px";
+ }
 };
+document.addEventListener("click",e=>{
+ if(!e.target.closest("#profilePopup")&&!e.target.closest("#profileButton")&&!e.target.closest("#chatPopup")&&!e.target.closest(".chat-more"))closePopups();
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closePopups()});
 $("profilePopup").onclick=e=>{
  const a=e.target.dataset.action;closePopups();
  if(a==="about")alert("ECHO - مساعد ذكاء اصطناعي عربي.");
