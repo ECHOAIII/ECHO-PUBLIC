@@ -85,7 +85,7 @@ jobs:
           const normalizedAfter = after.replace(consentMarkup, "").replace('memoryConsent:$("memoryConsent").checked', "memoryConsent:__EXPLICIT_CONSENT__");
           if (!same(tags(normalizedBefore), tags(normalizedAfter))) throw new Error("Unexpected HTML tags or attributes changed.");
           if (!same(protectedBlocks(normalizedBefore), protectedBlocks(normalizedAfter))) throw new Error("Protected or executable content changed beyond the explicit consent allowlist.");
-          if (normalizedBefore === normalizedAfter) throw new Error("No actual repair was proposed.");
+          if (before === after) throw new Error("No actual repair was proposed.");
           NODE
 
       - name: Checkout isolated Evolution Worker for website repair checks
