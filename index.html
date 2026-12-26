@@ -2073,6 +2073,9 @@ let turnstileToken="",widgetId=null,turnstileRendering=false;
 let sending=false,controller=null;
 let voiceMode=false,recognition=null,listening=false;
 let finalTranscript="",shouldSendVoice=false,popupChatId=null;
+let voiceFallbackMode="";
+let voiceRecorder=null,voiceRecorderStream=null,voiceRecorderChunks=[];
+let voiceLastLanguage="und",voiceLastDialect="und",voiceProviders=null;
 
 let echoAccount={
  authenticated:false,
@@ -2705,7 +2708,7 @@ async function requestReply(prepared){
   $("typing")?.remove();
   addAssistant(reply);
 
-  if(voiceMode)speakText(reply,()=>{if(voiceMode)startListening()});
+  if(voiceMode){if(voiceFallbackMode==="server")speakTextWithProvider(reply,()=>{if(voiceMode)startVoiceFallback()});else speakText(reply,()=>{if(voiceMode)startListening()})}
 
  }catch(e){
   $("typing")?.remove();
@@ -2746,6 +2749,64 @@ async function liveApi(path,data,secure=false){
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر الاتصال بخدمة الصوت");return d;
  }finally{if(secure)resetTurnstile()}
 }
+async function loadVoiceProviders(){
+ if(voiceProviders)return voiceProviders;
+ const r=await fetch(API_URL+"/voice/providers",{headers:{Authorization:"Bearer "+sessionToken});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر تحميل محركات الصوت");
+ voiceProviders=d.providers||[];return voiceProviders;
+}
+async function startVoiceFallback(){
+ if(!voiceMode||liveSession||voiceRecorder)return;
+ if(!echoAccount.authenticated){showAccountModal();return}
+ try{
+  const providers=await loadVoiceProviders();
+  const hasServerStt=providers.some(p=>["sixtydb","deepgram","elevenlabs"].includes(p.id)&&p.configured);
+  if(!hasServerStt){voiceFallbackMode="browser";if(!SR){setVoiceState("لا يوجد محرك صوت متاح","أضف مفتاح أحد محركات الصوت إلى Cloudflare.");return}if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(navigator.language||"ar");startListening();return}
+  voiceFallbackMode="server";
+  voiceRecorderStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x));
+  voiceRecorder=new MediaRecorder(voiceRecorderStream,mime?{mimeType:mime}:{});voiceRecorderChunks=[];
+  voiceRecorder.ondataavailable=e=>{if(e.data&&e.data.size)voiceRecorderChunks.push(e.data)};
+  voiceRecorder.onerror=e=>{console.warn("Voice recorder:",e);setVoiceState("تعذر تسجيل الصوت","تحقق من إذن الميكروفون وحاول مرة أخرى.")};
+  voiceRecorder.onstart=()=>{setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي، ثم أوقف الاستماع لإرسال كلامك.","listening");$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false};
+  voiceRecorder.onstop=()=>{const blob=new Blob(voiceRecorderChunks,{type:voiceRecorder.mimeType||"audio/webm"});voiceRecorder=null;processVoiceFallbackBlob(blob)};
+  voiceRecorder.start();
+ }catch(e){console.warn("Voice fallback start:",e);setVoiceState("تعذر تشغيل المحرك الاحتياطي",e.message||"تحقق من الميكروفون.");if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}if(SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=navigator.language||"ar";startListening()}}
+}
+async function processVoiceFallbackBlob(blob){
+ if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}
+ $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
+ if(!blob||blob.size<1200){setVoiceState("لم يتم التقاط كلام واضح","حاول التحدث بالقرب من الميكروفون.");return}
+ if(blob.size>4.5*1024*1024){setVoiceState("التسجيل طويل جدًا","اختصر كلامك إلى أقل من 30 ثانية.");return}
+ try{
+  setVoiceState("أحلل اللغة واللهجة","نختار محرك التعرف الأنسب تلقائيًا...");
+  const bytes=new Uint8Array(await blob.arrayBuffer());let binary="";
+  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  const result=await liveApi("/voice/transcribe",{audioBase64:btoa(binary),mimeType:blob.type||"audio/webm",languageHint:voiceLastDialect},true);
+  const spoken=String(result.text||"").trim();if(!spoken){setVoiceState("لم أفهم الكلام","حاول مرة أخرى بصوت أوضح.");return}
+  voiceLastLanguage=result.language||"und";voiceLastDialect=result.dialect||voiceLastLanguage;
+  $("voiceTranscript").textContent="أنت: "+spoken;
+  setVoiceState("تم التعرف على الصوت",result.dialectName?("اللهجة: "+result.dialectName+" · المحرك: "+result.provider):("اللغة: "+voiceLastLanguage+" · المحرك: "+result.provider));
+  $("prompt").value=spoken;resizePrompt();await sendMessage();
+ }catch(e){console.warn("Voice transcription:",e);setVoiceState("تعذر فهم التسجيل",e.message||"جرّب مرة أخرى.")}
+}
+async function speakTextWithProvider(text,onEnd){
+ const cleanText=String(text||"").replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_>]/g," ").slice(0,5000);
+ try{
+  const challenge=await waitForTurnstile();if(!challenge)throw Error("Turnstile unavailable");
+  const response=await fetch(API_URL+"/voice/synthesize",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({text:cleanText,language:voiceLastDialect!=="und"?voiceLastDialect:voiceLastLanguage,turnstileToken:challenge})});
+  resetTurnstile();if(!response.ok)throw Error("TTS provider unavailable");
+  const blob=await response.blob(),url=URL.createObjectURL(blob),audio=new Audio(url);
+  audio.onended=()=>{URL.revokeObjectURL(url);if(onEnd)onEnd()};
+  audio.onerror=()=>{URL.revokeObjectURL(url);speakText(cleanText,onEnd)};
+  await audio.play();setVoiceState("ECHO يتحدث الآن","يرد باللغة واللهجة المكتشفتين.","speaking");
+ }catch(e){resetTurnstile();console.warn("Voice synthesis fallback:",e);speakText(cleanText,onEnd)}
+}
+async function stopVoiceFallback(){
+ if(voiceFallbackMode==="browser"){stopListening();return}
+ if(!voiceRecorder){$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;return}
+ const recorder=voiceRecorder;setVoiceState("جارٍ تجهيز التسجيل","يتم إرسال كلامك للتعرف عليه...");try{recorder.stop()}catch(e){console.warn(e)}
+}
 async function connectGeminiVoice(){
  if(liveSession||!voiceMode)return;
  liveClosing=false;
@@ -2763,7 +2824,7 @@ async function connectGeminiVoice(){
  const transport=new sdk.InteractionWebRTCTransport({mediaStream:liveStream,audioElement:$("liveVoiceAudio")});
  liveSession=await liveClient.interactions.connect(liveInteraction,{transport,api_version:"v1beta"},{timeout_ms:30000});
  liveClosing=false;
- setVoiceState("ECHO متصل الآن","تحدث بشكل طبيعي، ويمكنك مقاطعة الرد.","listening");
+ voiceFallbackMode="";setVoiceState("ECHO متصل الآن","تحدث بشكل طبيعي، ويمكنك مقاطعة الرد.","listening");
  $("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;
  receiveGeminiVoice(liveSession);
  liveReconnects=0;
@@ -2807,10 +2868,10 @@ async function receiveGeminiVoice(session){
 function scheduleGeminiReconnect(){
  if(liveClosing||!voiceMode)return;
  if(liveReconnects>=3){
-  setVoiceState("المحرك الاحتياطي","تعذر استعادة Gemini Live. تم تفعيل التعرف الصوتي في المتصفح.");
+  setVoiceState("المحرك الاحتياطي","تعذر استعادة Gemini Live. يجري اختيار محرك صوت بديل تلقائيًا.");
   if(liveStream){liveStream.getTracks().forEach(t=>t.stop());liveStream=null}
-  if(SR){if(!recognition)setupVoice();startListening()}
   $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
+  void startVoiceFallback();
   return;
  }
  liveReconnects++;
@@ -2864,7 +2925,7 @@ function openVoiceMode(){
  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
 }
 async function closeVoiceMode(){
- voiceMode=false;shouldSendVoice=false;await stopGeminiVoice();
+ voiceMode=false;shouldSendVoice=false;await stopGeminiVoice();if(voiceRecorder){try{voiceRecorder.stop()}catch(e){}voiceRecorder=null}if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}voiceFallbackMode="";
  if(recognition&&listening){try{recognition.stop()}catch(e){}}
  if(window.speechSynthesis)window.speechSynthesis.cancel();
  $("voiceModal").classList.remove("show");$("voiceModeBtn").classList.remove("active");
@@ -2873,7 +2934,7 @@ async function closeVoiceMode(){
 }
 function setupVoice(){
  if(!SR)return;
- recognition=new SR();recognition.lang="ar-EG";recognition.continuous=false;recognition.interimResults=true;
+ recognition=new SR();recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(navigator.language||"ar");recognition.continuous=false;recognition.interimResults=true;
  recognition.onstart=()=>{
   listening=true;$("micBtn").classList.add("active");
   if(voiceMode){
@@ -2923,7 +2984,7 @@ function speakText(text,onEnd){
  if(!window.speechSynthesis){if(onEnd)onEnd();return}
  window.speechSynthesis.cancel();
  const cleanText=String(text).replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_`>]/g," ");
- const u=new SpeechSynthesisUtterance(cleanText);u.lang="ar-EG";u.rate=1;u.pitch=1;
+ const u=new SpeechSynthesisUtterance(cleanText);u.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:(navigator.language||"ar"));u.rate=1;u.pitch=1;
  u.onstart=()=>{if(voiceMode)setVoiceState("ECHO يتحدث الآن","استمع إلى الرد.","speaking")};
  u.onend=()=>{if(onEnd)onEnd()};u.onerror=()=>{if(onEnd)onEnd()};
  window.speechSynthesis.speak(u);
@@ -2933,8 +2994,8 @@ $("voiceModeBtn").onclick=openVoiceMode;
 $("memoryConsent").addEventListener("change",()=>{$("voiceMemoryConsent").checked=$("memoryConsent").checked});
 $("voiceMemoryConsent").addEventListener("change",()=>{$("memoryConsent").checked=$("voiceMemoryConsent").checked});
 $("closeVoiceBtn").onclick=closeVoiceMode;
-$("startVoiceBtn").onclick=async()=>{if(!voiceMode)return;if(liveSession){try{liveSession.transport.setAudioEnabled(true);setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي.","listening")}catch(e){}return}if(window.speechSynthesis)window.speechSynthesis.cancel();try{await connectGeminiVoice()}catch(e){console.warn(e);await stopGeminiVoice();setVoiceState("المحرك الاحتياطي","تعذر Gemini Live: "+e.message);if(SR){if(!recognition)setupVoice();startListening()}else alert(e.message)}};
-$("stopVoiceBtn").onclick=()=>{if(liveSession){try{liveSession.transport.setAudioEnabled(false);setVoiceState("تم إيقاف الاستماع","اضغط ابدأ التحدث للمتابعة.")}catch(e){}$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true}else stopListening()};
+$("startVoiceBtn").onclick=async()=>{if(!voiceMode)return;if(liveSession){try{liveSession.transport.setAudioEnabled(true);setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي.","listening")}catch(e){}return}if(voiceFallbackMode==="server"){await startVoiceFallback();return}if(voiceFallbackMode==="browser"){startListening();return}if(window.speechSynthesis)window.speechSynthesis.cancel();try{await connectGeminiVoice()}catch(e){console.warn(e);await stopGeminiVoice();setVoiceState("المحرك الاحتياطي","تعذر Gemini Live. يجري اختيار البديل المناسب...");await startVoiceFallback()}};
+$("stopVoiceBtn").onclick=()=>{if(liveSession){try{liveSession.transport.setAudioEnabled(false);setVoiceState("تم إيقاف الاستماع","اضغط ابدأ التحدث للمتابعة.")}catch(e){}$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true}else if(voiceFallbackMode==="server")void stopVoiceFallback();else stopListening()};
 $("stopAudioBtn").onclick=()=>{
  if(window.speechSynthesis)window.speechSynthesis.cancel();
  if(voiceMode)setVoiceState("تم إيقاف الصوت","يمكنك بدء التحدث مرة أخرى.");
