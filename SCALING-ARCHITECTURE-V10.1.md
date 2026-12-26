@@ -24,7 +24,7 @@ Worker source: `worker-v10.2.js`
 - There is no configured global rate limiter, distributed queue, shard router, or load-test evidence yet.
 - The voice provider quotas and concurrency limits remain external dependencies.
 
-## Target architecture for 50-50-million-user growth
+## Target architecture for 50-million-user growth
 
 The explicit target is 50,000,000 users simultaneously connected and actively submitting turns. The capacity model and synchronized-burst test plan are documented in [MILLION-CONCURRENT-ARCHITECTURE.md](./MILLION-CONCURRENT-ARCHITECTURE.md). This target is not achieved by v10.2.
 
