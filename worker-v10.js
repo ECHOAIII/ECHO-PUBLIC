@@ -2181,11 +2181,11 @@ async function revokeDevice(
 
 function getVoiceProviderStatus(env) {
   return [
-    { id: "gemini_live", name: "Gemini Live", mode: "speech-to-speech", configured: Boolean(env.GEMINI_API_KEY) },
-    { id: "sixtydb", name: "60dB Voice", mode: "speech-to-text + text-to-speech", configured: Boolean(env.SIXTYDB_API_KEY) },
-    { id: "deepgram", name: "Deepgram Nova-3", mode: "speech-to-text", configured: Boolean(env.DEEPGRAM_API_KEY) },
-    { id: "elevenlabs", name: "ElevenLabs", mode: "speech-to-text + text-to-speech", configured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID) },
-    { id: "azure_speech", name: "Azure Speech", mode: "text-to-speech", configured: Boolean(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && env.AZURE_SPEECH_VOICE) }
+    { id: "gemini_live", name: "Gemini Live", mode: "native speech-to-speech", sttConfigured: Boolean(env.GEMINI_API_KEY), ttsConfigured: Boolean(env.GEMINI_API_KEY), configured: Boolean(env.GEMINI_API_KEY) },
+    { id: "sixtydb", name: "60dB Voice", mode: "speech-to-text + text-to-speech", sttConfigured: Boolean(env.SIXTYDB_API_KEY), ttsConfigured: Boolean(env.SIXTYDB_API_KEY && env.SIXTYDB_VOICE_ID), configured: Boolean(env.SIXTYDB_API_KEY) },
+    { id: "deepgram", name: "Deepgram Nova-3", mode: "speech-to-text with Arabic dialect recognition", sttConfigured: Boolean(env.DEEPGRAM_API_KEY), ttsConfigured: false, configured: Boolean(env.DEEPGRAM_API_KEY) },
+    { id: "elevenlabs", name: "ElevenLabs", mode: "speech-to-text + text-to-speech", sttConfigured: Boolean(env.ELEVENLABS_API_KEY), ttsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID), configured: Boolean(env.ELEVENLABS_API_KEY) },
+    { id: "azure_speech", name: "Azure Speech", mode: "text-to-speech", sttConfigured: false, ttsConfigured: Boolean(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && env.AZURE_SPEECH_VOICE), configured: Boolean(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && env.AZURE_SPEECH_VOICE) }
   ];
 }
 
@@ -2347,8 +2347,21 @@ async function synthesizeVoice(env, body) {
     ? body.language : "en-US";
   const arabic = locale.toLowerCase().startsWith("ar");
 
-  // Prefer the provider with the best configured voice for the detected language.
-  if (env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID) {
+  // Prefer Azure for Arabic locales; ElevenLabs multilingual v2 documents Arabic Saudi/UAE.
+  const arabicLocale = locale.toLowerCase().startsWith("ar");
+  if (arabicLocale && env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && env.AZURE_SPEECH_VOICE) {
+    const ssml = '<speak version="1.0" xml:lang="' + escapeVoiceXml(locale) + '"><voice name="' +
+      escapeVoiceXml(env.AZURE_SPEECH_VOICE) + '">' + escapeVoiceXml(text) + "</voice></speak>";
+    const response = await fetch("https://" + env.AZURE_SPEECH_REGION + ".tts.speech.microsoft.com/cognitiveservices/v1", {
+      method: "POST",
+      headers: { "Ocp-Apim-Subscription-Key": env.AZURE_SPEECH_KEY, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3" },
+      body: ssml,
+      signal: AbortSignal.timeout(30000)
+    });
+    if (response.ok) return { response, provider: "azure_speech" };
+    console.error("Azure Arabic TTS failed:", response.status);
+  }
+  if (env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID && (!arabicLocale || /^ar-(SA|AE)$/i.test(locale))) {
     const response = await fetch(
       "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(env.ELEVENLABS_VOICE_ID) + "?output_format=mp3_44100_128",
       {
@@ -2365,11 +2378,18 @@ async function synthesizeVoice(env, body) {
   if (env.SIXTYDB_API_KEY && env.SIXTYDB_VOICE_ID) {
     const response = await fetch("https://api.60db.ai/tts-synthesize", {
       method: "POST",
-      headers: { Authorization: "Bearer " + env.SIXTYDB_API_KEY, "Content-Type": "application/json", Accept: "audio/mpeg" },
-      body: JSON.stringify({ text, voice_id: env.SIXTYDB_VOICE_ID, speed: 1.0, output_format: "mp3" }),
+      headers: { Authorization: "Bearer " + env.SIXTYDB_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text, voice_id: env.SIXTYDB_VOICE_ID, speed: 1.0, stability: 50, similarity: 75,
+        audio_config: { audio_encoding: "LINEAR16", sample_rate_hertz: 24000 }
+      }),
       signal: AbortSignal.timeout(30000)
     });
-    if (response.ok) return { response, provider: "sixtydb" };
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.success && data.audio_base64) {
+      const audio = Uint8Array.from(atob(data.audio_base64), ch => ch.charCodeAt(0));
+      return { response: new Response(audio, { headers: { "Content-Type": "audio/wav" } }), provider: "sixtydb" };
+    }
     console.error("60dB TTS failed:", response.status);
   }
 
