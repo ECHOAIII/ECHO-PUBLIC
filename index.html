@@ -849,6 +849,51 @@ button:focus-visible{
  .voice-launch-icon i,.voice-launch-halo{animation:none!important}
 }
 
+
+/* ECHO VOICE CONTROLS — refined neutral control bar */
+.voice-panel{width:min(480px,100%);min-height:500px;padding:26px 28px 22px;gap:18px}
+.voice-modal-head{padding-bottom:8px}
+.voice-modal-title{font-size:15px;letter-spacing:.1px}
+.voice-close{display:grid;place-items:center;width:36px;height:36px;border:1px solid #e5e5e5;background:#f7f7f7;color:#555;font-size:21px;transition:background .2s,transform .2s}
+.voice-close:hover{background:#ededed;transform:rotate(90deg)}
+.voice-orb-area{gap:22px}
+.voice-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;direction:rtl}
+.voice-control{min-width:0;min-height:48px;padding:10px 13px;border:1px solid #e3e3e3;border-radius:14px;background:#f7f7f7;color:#424242;display:flex;align-items:center;justify-content:center;gap:9px;font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 1px 2px #00000008;transition:background .2s,border-color .2s,transform .2s,box-shadow .2s}
+.voice-control:hover:not(:disabled){background:#eee;border-color:#d2d2d2;transform:translateY(-1px);box-shadow:0 5px 14px #0000000c}
+.voice-control:active:not(:disabled){transform:translateY(0) scale(.98)}
+.voice-control.primary{grid-column:1/-1;min-height:54px;background:#292929;border-color:#292929;color:#fff;font-size:14px;box-shadow:0 5px 16px #00000016}
+.voice-control.primary:hover:not(:disabled){background:#111;border-color:#111}
+.voice-control.stop{color:#555;background:#f7f7f7;border-color:#e3e3e3}
+.voice-control.stop:disabled{opacity:.42;box-shadow:none}
+.voice-control.audio{color:#555}
+.voice-control-icon{width:25px;height:25px;flex:0 0 25px;display:grid;place-items:center;border-radius:50%;background:#e9e9e9;color:#444;font-size:14px;line-height:1}
+.voice-control.primary .voice-control-icon{background:#ffffff20;color:#fff}
+.voice-control.stop .voice-control-icon{background:#e9e9e9}
+.voice-control:focus-visible,.voice-close:focus-visible{outline:2px solid #777;outline-offset:3px}
+.voice-modal-note{margin-top:14px;color:#888;line-height:1.7}
+.voice-state{font-size:18px}
+.voice-description{max-width:320px}
+:root[data-theme="claude-dark"] .voice-close{background:#393630;border-color:#514b42;color:#eee5d8}
+:root[data-theme="claude-dark"] .voice-close:hover{background:#484238}
+:root[data-theme="claude-dark"] .voice-control{background:#34312c;border-color:#514b42;color:#eee5d8}
+:root[data-theme="claude-dark"] .voice-control:hover:not(:disabled){background:#403b33;border-color:#665d50}
+:root[data-theme="claude-dark"] .voice-control.primary{background:#eee9df;border-color:#eee9df;color:#292723}
+:root[data-theme="claude-dark"] .voice-control.primary:hover:not(:disabled){background:#fff;border-color:#fff}
+:root[data-theme="claude-dark"] .voice-control.primary .voice-control-icon{background:#29272320;color:#292723}
+:root[data-theme="claude-dark"] .voice-control-icon{background:#4a453c;color:#eee5d8}
+:root[data-theme="claude-dark"] .voice-control.stop{background:#34312c;border-color:#514b42;color:#eee5d8}
+@media(max-width:500px){
+ .voice-panel{min-height:460px;padding:19px 17px 17px;gap:12px}
+ .voice-orb-area{gap:18px}
+ .voice-controls{gap:8px}
+ .voice-control{min-height:46px;padding:9px 8px;font-size:12px;gap:7px}
+ .voice-control.primary{min-height:50px;font-size:13px}
+ .voice-control-icon{width:23px;height:23px;flex-basis:23px}
+}
+@media(prefers-reduced-motion:reduce){
+ .voice-control,.voice-close{transition:none}
+}
+
 </style>
 </head>
 
@@ -1018,10 +1063,16 @@ button:focus-visible{
    <div class="voice-description" id="voiceDescription">ابدأ التحدث مع ECHO بصوتك.</div>
   </div>
   <div style="width:100%">
-   <div class="voice-controls">
-    <button class="voice-control primary" id="startVoiceBtn">🎙 ابدأ التحدث</button>
-    <button class="voice-control stop" id="stopVoiceBtn" disabled>■ إيقاف الاستماع</button>
-    <button class="voice-control" id="stopAudioBtn">🔇 إيقاف الصوت</button>
+   <div class="voice-controls" aria-label="أدوات التحكم في المحادثة الصوتية">
+    <button class="voice-control primary" id="startVoiceBtn" type="button">
+     <span class="voice-control-icon" aria-hidden="true">🎙</span><span>ابدأ التحدث</span>
+    </button>
+    <button class="voice-control stop" id="stopVoiceBtn" type="button" disabled>
+     <span class="voice-control-icon" aria-hidden="true">Ⅱ</span><span>إيقاف الاستماع</span>
+    </button>
+    <button class="voice-control audio" id="stopAudioBtn" type="button">
+     <span class="voice-control-icon" aria-hidden="true">◖</span><span>إيقاف الصوت</span>
+    </button>
    </div>
    <div class="voice-modal-note">يمكنك إنهاء المحادثة الصوتية في أي وقت.</div>
   </div>
