@@ -587,6 +587,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 :root[data-theme="claude-light"] .turnstile-help{color:#888;text-align:center;font-size:10px;margin:0 0 5px}
 .main:has(.welcome) .turnstile-box{margin-top:0}
 
+
+/* Keep Turnstile out of sight unless Cloudflare needs human interaction */
+.turnstile-box{height:0!important;min-height:0!important;margin:0!important;overflow:visible!important}
+.turnstile-help{display:none!important}
+.turnstile-help.show{display:block!important;position:relative;z-index:7;background:var(--bg);padding:5px 8px;border-radius:8px}
+
 </style>
 </head>
 
@@ -1129,13 +1135,19 @@ async function prepareFiles(input){
 }
 
 /* TURNSTILE */
-function setTurnstileHelp(message){if($("turnstileHelp"))$("turnstileHelp").textContent=message}
+function setTurnstileHelp(message){
+ const el=$("turnstileHelp");
+ if(!el)return;
+ el.textContent=message;
+ const show=/(تعذر|انتهت|لم يتم|أكمل|حاول مرة أخرى|تحقق من الاتصال)/.test(message);
+ el.classList.toggle("show",show);
+}
 function initTurnstile(){
  if(widgetId!==null||turnstileRendering||!window.turnstile)return false;
  turnstileRendering=true;
  try{
   widgetId=window.turnstile.render("#turnstileBox",{
-   sitekey:TURNSTILE_SITE_KEY,theme:"light",size:"normal",
+   sitekey:TURNSTILE_SITE_KEY,theme:"light",size:"normal",appearance:"interaction-only",
    callback:token=>{turnstileToken=token;setTurnstileHelp("تم التحقق الأمني بنجاح.")},
    "expired-callback":()=>{turnstileToken="";setTurnstileHelp("انتهت صلاحية التحقق. أعد المحاولة.")},
    "error-callback":()=>{turnstileToken="";setTurnstileHelp("تعذر تحميل التحقق الأمني. تحقق من الاتصال.")},
