@@ -1832,7 +1832,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 }
 
 .voice-transcript{width:min(100%,390px);min-height:36px;max-height:92px;overflow:auto;padding:9px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);font-size:12px;line-height:1.8;text-align:right;direction:rtl;white-space:pre-wrap}.voice-transcript:empty{display:none}
-.voice-memory-consent{display:flex;align-items:center;gap:9px;max-width:100%;font-size:11px;line-height:1.6;color:var(--muted);direction:rtl}.voice-memory-consent input{accent-color:var(--accent);width:15px;height:15px;flex:0 0 auto}
+.memory-consent-inline{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;white-space:nowrap}.memory-consent-inline input{accent-color:var(--accent)}.voice-memory-hint{font-size:10px;line-height:1.6;color:var(--muted);text-align:center;max-width:340px}.voice-memory-consent{display:flex;align-items:center;gap:9px;max-width:100%;font-size:11px;line-height:1.6;color:var(--muted);direction:rtl}.voice-memory-consent input{accent-color:var(--accent);width:15px;height:15px;flex:0 0 auto}
 </style>
 </head>
 
@@ -1892,9 +1892,6 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  <section class="composer-area">
   <div class="composer-inner">
    <div class="file-preview" id="filePreview"></div>
-   <label id="memoryConsentLabel" hidden style="display:none!important">
-    <input id="memoryConsent" type="checkbox" aria-label="الموافقة على استخدام الذكريات المحفوظة في هذه المحادثة">
-   </label>
    <div class="turnstile-box" id="turnstileBox"></div>
    <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
    <div class="voice-status" id="voiceStatus">🎙️ أستمع إليك الآن...</div>
@@ -1906,7 +1903,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
-   <div class="composer-footer">قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</div>
+   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label></div>
   </div>
  </section>
 </main>
@@ -2001,7 +1998,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
    <button class="voice-close" id="closeVoiceBtn" type="button" aria-label="إغلاق المحادثة الصوتية">×</button>
   </header>
   <div class="voice-session-label"><span class="voice-live-dot"></span><span>جلسة صوتية مباشرة</span></div>
-  <label class="voice-memory-consent"><input id="voiceMemoryConsent" type="checkbox"><span>أوافق على حفظ نص المحادثة واستخراج ذكريات منها</span></label>
+  <label class="voice-memory-consent"><input id="voiceMemoryConsent" type="checkbox"><span>أوافق على استخراج ذكريات من المحادثة</span></label><div class="voice-memory-hint">يُحفظ نص الحوار في سجل المحادثة كالمعتاد؛ هذا الخيار يتحكم في استخراج الذكريات فقط.</div>
   <div class="voice-orb-area">
    <div class="voice-visual-stage">
     <div class="voice-orbit voice-orbit-one"></div><div class="voice-orbit voice-orbit-two"></div>
@@ -2855,6 +2852,7 @@ function setVoiceState(state,description,orbClass=""){
  $("voiceOrb").className="voice-orb"+(orbClass?" "+orbClass:"");
 }
 function openVoiceMode(){
+ $("voiceMemoryConsent").checked=$("memoryConsent").checked;
  voiceMode=true;$("voiceModal").classList.add("show");$("voiceModeBtn").classList.add("active");
  setVoiceState("المحادثة الصوتية جاهزة","اضغط على ابدأ التحدث للاتصال بـ Gemini Live.");
  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
@@ -2926,6 +2924,8 @@ function speakText(text,onEnd){
 }
 $("micBtn").onclick=()=>{if(listening)stopListening();else startListening()};
 $("voiceModeBtn").onclick=openVoiceMode;
+$("memoryConsent").addEventListener("change",()=>{$("voiceMemoryConsent").checked=$("memoryConsent").checked});
+$("voiceMemoryConsent").addEventListener("change",()=>{$("memoryConsent").checked=$("voiceMemoryConsent").checked});
 $("closeVoiceBtn").onclick=closeVoiceMode;
 $("startVoiceBtn").onclick=async()=>{if(!voiceMode)return;if(liveSession){try{liveSession.transport.setAudioEnabled(true);setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي.","listening")}catch(e){}return}if(window.speechSynthesis)window.speechSynthesis.cancel();try{await connectGeminiVoice()}catch(e){console.warn(e);await stopGeminiVoice();setVoiceState("المحرك الاحتياطي","تعذر Gemini Live: "+e.message);if(SR){if(!recognition)setupVoice();startListening()}else alert(e.message)}};
 $("stopVoiceBtn").onclick=()=>{if(liveSession){try{liveSession.transport.setAudioEnabled(false);setVoiceState("تم إيقاف الاستماع","اضغط ابدأ التحدث للمتابعة.")}catch(e){}$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true}else stopListening()};
