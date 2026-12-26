@@ -588,8 +588,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .main:has(.welcome) .turnstile-box{margin-top:0}
 
 
-/* Keep Turnstile out of sight unless Cloudflare needs human interaction */
-.turnstile-box{height:0!important;min-height:0!important;margin:0!important;overflow:visible!important}
+/* Hide the Turnstile iframe completely until verification is requested */
+.turnstile-box{height:0!important;min-height:0!important;width:100%;margin:0!important;overflow:hidden!important;visibility:hidden!important}
+.turnstile-box.show{height:65px!important;min-height:65px!important;margin:8px auto 4px!important;overflow:visible!important;visibility:visible!important}
 .turnstile-help{display:none!important}
 .turnstile-help.show{display:block!important;position:relative;z-index:7;background:var(--bg);padding:5px 8px;border-radius:8px}
 
