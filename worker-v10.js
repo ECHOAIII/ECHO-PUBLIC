@@ -3236,6 +3236,20 @@ export default {
             searchWarning;
         }
 
+        // Voice language/dialect hints are accepted only as short locale codes.
+        if (body.voiceMode === true) {
+          const voiceLanguage = typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage)
+            ? body.voiceLanguage.toLowerCase() : "";
+          const voiceDialect = typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect)
+            ? body.voiceDialect : "";
+          if (voiceLanguage || voiceDialect) {
+            context += "\n\nتعليمات المحادثة الصوتية: أجب بلغة المستخدم المكتشفة (" +
+              (voiceLanguage || "غير محددة") + ") وباللهجة (" +
+              (voiceDialect || voiceLanguage || "المناسبة لسياق كلامه") +
+              "). حافظ على اللهجة الطبيعية دون مبالغة أو تقليد مصطنع، ولا تفرض لهجة مصرية أو فصحى إذا كان المستخدم يتحدث بلهجة أخرى. إذا كانت الثقة في اللهجة منخفضة فاستخدم لغة المستخدم الطبيعية دون تخمين لهجة محددة.";
+          }
+        }
+
         // Generate the answer using trusted history.
         const reply = await generateReply(
           env,
