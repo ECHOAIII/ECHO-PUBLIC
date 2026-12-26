@@ -75,9 +75,17 @@ jobs:
           const tags = value => value.match(/<[^>]*>/g) || [];
           const protectedBlocks = value => value.match(/<(script|style|textarea|title|template|noscript|iframe|object)\b[^>]*>[\s\S]*?<\/\1\s*>/gi) || [];
           const same = (a, b) => a.length === b.length && a.every((item, i) => item === b[i]);
-          if (!same(tags(before), tags(after))) throw new Error("HTML tags or attributes changed.");
-          if (!same(protectedBlocks(before), protectedBlocks(after))) throw new Error("Protected or executable content changed.");
-          if (before === after) throw new Error("No actual repair was proposed.");
+          const consentMarkup = /   <label style="display:flex;align-items:center;gap:8px;color:#aaa;font-size:12px;padding:0 8px 9px;cursor:pointer">\n    <input id="memoryConsent" type="checkbox" aria-label="الموافقة على استخدام الذكريات المحفوظة في هذه المحادثة" style="accent-color:var\(--green\)"> السماح باستخدام ذكرياتي المحفوظة في هذه المحادثة \(اختياري\)\n   <\/label>\n/;
+          if (consentMarkup.test(before) || !consentMarkup.test(after)) throw new Error("Unexpected memory-consent markup.");
+          if (before.split("memoryConsent:true").length !== 2 ||
+              after.split('memoryConsent:$("memoryConsent").checked').length !== 2) {
+            throw new Error("Unexpected memory-consent request wiring.");
+          }
+          const normalizedBefore = before.replace("memoryConsent:true", "memoryConsent:__EXPLICIT_CONSENT__");
+          const normalizedAfter = after.replace(consentMarkup, "").replace('memoryConsent:$("memoryConsent").checked', "memoryConsent:__EXPLICIT_CONSENT__");
+          if (!same(tags(normalizedBefore), tags(normalizedAfter))) throw new Error("Unexpected HTML tags or attributes changed.");
+          if (!same(protectedBlocks(normalizedBefore), protectedBlocks(normalizedAfter))) throw new Error("Protected or executable content changed beyond the explicit consent allowlist.");
+          if (normalizedBefore === normalizedAfter) throw new Error("No actual repair was proposed.");
           NODE
 
       - name: Checkout isolated Evolution Worker for website repair checks
