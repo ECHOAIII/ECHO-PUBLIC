@@ -305,6 +305,108 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 :root[data-theme="claude-dark"] .memory-action{background:#393630;border-color:#514b42}
 :root[data-theme="claude-dark"] .theme-toggle{color:#e9a184;border-color:#665044}
 
+
+/* CLAUDE-STYLE EXPERIENCE: MOTION, DEPTH & THEMES */
+:root{color-scheme:dark}
+:root[data-theme="claude-dark"]{
+ color-scheme:dark;
+ --bg:#262522;--sidebar:#1e1d1b;--surface:#302e2a;--surface2:#393630;
+ --border:#4a463e;--text:#eee9df;--muted:#aaa397;--green:#d97757;--green2:#c76648;
+}
+:root[data-theme="claude-light"]{
+ color-scheme:light;
+ --bg:#f7f5f0;--sidebar:#efede7;--surface:#fffefa;--surface2:#f1eee7;
+ --border:#e4dfd5;--text:#292722;--muted:#777267;--green:#c66b4e;--green2:#ad563d;
+}
+:root[data-theme="claude-light"] body{background:var(--bg);color:var(--text)}
+:root[data-theme="claude-light"] .sidebar{background:var(--sidebar);border-left:1px solid #e5e0d7}
+:root[data-theme="claude-light"] .brand-mark,:root[data-theme="claude-light"] .welcome-mark,
+:root[data-theme="claude-light"] .assistant-avatar,:root[data-theme="claude-light"] .memory-logo{background:#c66b4e;color:#fffaf3}
+:root[data-theme="claude-light"] .side-icon,:root[data-theme="claude-light"] .icon-btn{color:#716c62}
+:root[data-theme="claude-light"] .side-icon:hover,:root[data-theme="claude-light"] .icon-btn:hover{background:#e5e1d8;color:#292722}
+:root[data-theme="claude-light"] .side-action,:root[data-theme="claude-light"] .chat-row{color:#48443d}
+:root[data-theme="claude-light"] .side-action:hover,:root[data-theme="claude-light"] .chat-row:hover,
+:root[data-theme="claude-light"] .chat-row.active,:root[data-theme="claude-light"] .profile:hover{background:#e5e1d8}
+:root[data-theme="claude-light"] .section-label,:root[data-theme="claude-light"] .profile-info small{color:#898377}
+:root[data-theme="claude-light"] .side-bottom{border-color:#ded9cf}
+:root[data-theme="claude-light"] .profile-avatar{background:#d9d2c6;color:#514b42}
+:root[data-theme="claude-light"] .search-box{background:#f9f7f2;border-color:#ded9cf}
+:root[data-theme="claude-light"] .search-box input{color:#292722}
+:root[data-theme="claude-light"] .share-btn{border-color:#d9d3c8;color:#514c43}
+:root[data-theme="claude-light"] .share-btn:hover{background:#eae6de}
+:root[data-theme="claude-light"] .suggestion{border-color:#ded8cd;color:#514c43;background:#fbfaf6}
+:root[data-theme="claude-light"] .suggestion:hover{background:#f0ece4;border-color:#cfc6b8}
+:root[data-theme="claude-light"] .suggestion strong{color:#292722}
+:root[data-theme="claude-light"] .user-bubble{background:#eeeae2;color:#302d27}
+:root[data-theme="claude-light"] .assistant-body blockquote{border-color:#c66b4e;color:#71695e}
+:root[data-theme="claude-light"] .assistant-body th{background:#eeeae2}
+:root[data-theme="claude-light"] .assistant-body th,:root[data-theme="claude-light"] .assistant-body td{border-color:#ded8cd}
+:root[data-theme="claude-light"] .assistant-body a{color:#a94f34}
+:root[data-theme="claude-light"] .assistant-body code{background:#eeeae2;color:#87442f}
+:root[data-theme="claude-light"] .code-wrap{background:#282722;border-color:#4c473e}
+:root[data-theme="claude-light"] .code-head{background:#343129;color:#ddd4c5}
+:root[data-theme="claude-light"] .file-label,:root[data-theme="claude-light"] .file-chip{background:#f0ece4;border-color:#dcd5c9;color:#48443d}
+:root[data-theme="claude-light"] .composer{background:#fffefa;border-color:#ded8cd;box-shadow:0 8px 28px #453a2810}
+:root[data-theme="claude-light"] .composer textarea{color:#292722}
+:root[data-theme="claude-light"] .composer textarea::placeholder{color:#999184}
+:root[data-theme="claude-light"] .tool-btn{color:#716b60}
+:root[data-theme="claude-light"] .tool-btn:hover{background:#eeeae2;color:#292722}
+:root[data-theme="claude-light"] .send-btn{background:#c66b4e;color:white}
+:root[data-theme="claude-light"] .composer-footer,:root[data-theme="claude-light"] .turnstile-help{color:#918a7e}
+:root[data-theme="claude-light"] .popup{background:#fffefa;border-color:#ded8cd;box-shadow:0 16px 45px #30291c20}
+:root[data-theme="claude-light"] .popup button{color:#48443d}
+:root[data-theme="claude-light"] .popup button:hover{background:#eeeae2}
+:root[data-theme="claude-light"] .voice-panel,:root[data-theme="claude-light"] .account-panel,
+:root[data-theme="claude-light"] .memory-panel{background:#fffefa;border-color:#ded8cd;color:#292722}
+:root[data-theme="claude-light"] .voice-close,:root[data-theme="claude-light"] .memory-close{background:#eeeae2;color:#48443d}
+:root[data-theme="claude-light"] .voice-state{color:#292722}
+:root[data-theme="claude-light"] .voice-control{background:#f0ece4;border-color:#ded8cd;color:#48443d}
+:root[data-theme="claude-light"] .voice-control.primary,:root[data-theme="claude-light"] .account-panel button{background:#c66b4e;border-color:#c66b4e;color:white}
+:root[data-theme="claude-light"] .account-panel p,:root[data-theme="claude-light"] .memory-subtitle{color:#777267}
+:root[data-theme="claude-light"] .account-panel input{background:#f7f5f0;border-color:#ded8cd;color:#292722}
+:root[data-theme="claude-light"] .account-panel button.secondary{background:#eeeae2;color:#48443d}
+:root[data-theme="claude-light"] .memory-status{background:#f4eee5;border-color:#e6d7c5;color:#72543f}
+:root[data-theme="claude-light"] .memory-tabs{border-color:#e4dfd5}
+:root[data-theme="claude-light"] .memory-tab{background:#f5f2ec;border-color:#ded8cd;color:#716b60}
+:root[data-theme="claude-light"] .memory-tab.active{background:#f5e7df;border-color:#d6a18b;color:#8d4b35}
+:root[data-theme="claude-light"] .memory-card{background:#f8f6f1;border-color:#e4dfd5}
+:root[data-theme="claude-light"] .memory-card p,:root[data-theme="claude-light"] .memory-note{color:#777267}
+:root[data-theme="claude-light"] .memory-metric{color:#292722}
+:root[data-theme="claude-light"] .memory-empty{border-color:#d9d3c8;color:#777267}
+:root[data-theme="claude-light"] .memory-empty strong{color:#292722}
+:root[data-theme="claude-light"] .memory-action{background:#eeeae2;border-color:#ded8cd}
+:root[data-theme="claude-light"] .theme-toggle{color:#a6533a;border-color:#d9b7a8}
+:root[data-theme="claude-light"] .voice-modal{background:#f7f5f0dd}
+:root[data-theme="claude-light"] .composer-area{background:linear-gradient(transparent,var(--bg) 28%)}
+
+/* Gentle ambient light and polished interaction */
+.main{isolation:isolate}
+.main:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+ background:radial-gradient(ellipse at 52% 4%,#d977570d,transparent 48%);
+ opacity:.9}
+.topbar,.chat-scroll,.composer-area{transition:background-color .35s ease,color .35s ease,border-color .35s ease}
+.sidebar{box-shadow: inset -1px 0 #ffffff05}
+.brand-mark,.welcome-mark,.assistant-avatar{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s ease}
+.brand-mark:hover,.welcome-mark:hover{transform:translateY(-2px) rotate(-5deg);box-shadow:0 7px 24px #d9775740}
+.suggestion,.side-action,.chat-row,.icon-btn,.side-icon,.share-btn,.tool-btn,.send-btn,
+.memory-tab,.memory-card,.voice-control,.theme-toggle{transition:background .22s ease,border-color .22s ease,color .22s ease,transform .22s ease,box-shadow .22s ease}
+.suggestion:hover{transform:translateY(-2px);box-shadow:0 8px 24px #00000012}
+.composer{transition:border-color .25s ease,box-shadow .3s ease,background .3s ease,transform .3s ease}
+.composer:focus-within{box-shadow:0 0 0 3px #d9775717,0 12px 35px #00000020;transform:translateY(-1px)}
+.send-btn:hover{transform:scale(1.07);box-shadow:0 5px 18px #d9775740}
+.message{animation:echoMessageIn .38s cubic-bezier(.2,.75,.25,1) both}
+@keyframes echoMessageIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+.assistant-avatar{box-shadow:0 3px 12px #d9775725}
+.typing i{background:var(--green)}
+.welcome-mark{box-shadow:0 8px 28px #d9775720}
+:root[data-theme="claude-dark"] .composer{box-shadow:0 9px 35px #0000002b}
+:root[data-theme="claude-dark"] .main:before{background:radial-gradient(ellipse at 50% 0%,#d9775712,transparent 55%)}
+:root[data-theme="claude-light"] .main:before{background:radial-gradient(ellipse at 50% 0%,#c66b4e0c,transparent 58%)}
+:root[data-theme="claude-dark"] .theme-toggle,:root[data-theme="claude-light"] .theme-toggle{backdrop-filter:blur(12px)}
+@media(prefers-reduced-motion:reduce){
+ *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
 </style>
 </head>
 
@@ -1282,21 +1384,29 @@ $("shareBtn").onclick=async()=>{
 };
 
 
-/* THEME PREFERENCE */
+/* THEME PREFERENCE: CLAUDE LIGHT / CLAUDE DARK / ECHO */
+const echoThemes=["claude-dark","claude-light","default"];
 function applyEchoTheme(theme){
- const selected=theme==="claude-dark"?"claude-dark":"default";
+ const selected=echoThemes.includes(theme)?theme:"claude-dark";
  document.documentElement.dataset.theme=selected;
  localStorage.setItem("echo_theme_v2",selected);
  const btn=$("themeToggleBtn");
  if(btn){
-  btn.textContent=selected==="claude-dark"?"◐ Claude Dark":"◑ ECHO الأصلي";
-  btn.title=selected==="claude-dark"?"العودة إلى مظهر ECHO الأصلي":"تفعيل المظهر الداكن المستوحى من Claude";
-  btn.setAttribute("aria-pressed",selected==="claude-dark"?"true":"false");
+  const labels={"claude-dark":"◐ Claude Dark","claude-light":"☼ Claude Light","default":"◑ ECHO الأصلي"};
+  const next={"claude-dark":"التبديل إلى Claude Light","claude-light":"العودة إلى ECHO الأصلي","default":"تفعيل Claude Dark"};
+  btn.textContent=labels[selected];
+  btn.title=next[selected];
+  btn.setAttribute("aria-label","المظهر الحالي: "+labels[selected]+". "+next[selected]);
+  btn.setAttribute("aria-pressed",selected!=="default"?"true":"false");
  }
 }
 const savedEchoTheme=localStorage.getItem("echo_theme_v2")||"claude-dark";
 applyEchoTheme(savedEchoTheme);
-$("themeToggleBtn").onclick=()=>applyEchoTheme(document.documentElement.dataset.theme==="claude-dark"?"default":"claude-dark");
+$("themeToggleBtn").onclick=()=>{
+ const current=document.documentElement.dataset.theme||"claude-dark";
+ const index=echoThemes.indexOf(current);
+ applyEchoTheme(echoThemes[(index+1)%echoThemes.length]);
+};
 
 /* GLOBAL */
 document.addEventListener("click",e=>{
