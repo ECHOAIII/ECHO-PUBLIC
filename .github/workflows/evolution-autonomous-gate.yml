@@ -60,7 +60,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          test "${HEAD_BRANCH#echo-evolution/repair-}" != "${HEAD_BRANCH}"
+          case "$HEAD_BRANCH" in
+            update/*|echo-repair-*) ;;
+            *) echo "Unsupported website repair branch name."; exit 1 ;;
+          esac
           test "$(wc -l < /tmp/changed-files.txt | tr -d ' ')" = "1"
           test "$(cat /tmp/changed-files.txt)" = "index.html"
           git fetch --no-tags origin "$BASE_SHA"
