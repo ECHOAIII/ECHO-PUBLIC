@@ -234,6 +234,77 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .memory-action{border:1px solid #454545;background:#333;color:#888;border-radius:8px;padding:8px 11px;font-size:11px;cursor:not-allowed}
 @media(max-width:650px){.memory-panel{padding:16px;border-radius:16px}.memory-grid{grid-template-columns:1fr}.memory-modal{padding:8px}.memory-title h2{font-size:16px}}
 
+
+/* CLAUDE-INSPIRED DARK THEME */
+:root[data-theme="claude-dark"]{
+ --bg:#262522;--sidebar:#1e1d1b;--surface:#302e2a;--surface2:#393630;--border:#4a463e;
+ --text:#eee9df;--muted:#aaa397;--green:#d97757;--green2:#c76648;
+}
+:root[data-theme="claude-dark"] body{background:var(--bg);color:var(--text)}
+:root[data-theme="claude-dark"] .brand-mark,
+:root[data-theme="claude-dark"] .welcome-mark,
+:root[data-theme="claude-dark"] .assistant-avatar,
+:root[data-theme="claude-dark"] .memory-logo{background:#d97757;color:#211d19}
+:root[data-theme="claude-dark"] .side-icon,
+:root[data-theme="claude-dark"] .icon-btn{color:#c8c0b3}
+:root[data-theme="claude-dark"] .side-icon:hover,
+:root[data-theme="claude-dark"] .icon-btn:hover{background:#393630;color:#fff4e8}
+:root[data-theme="claude-dark"] .side-action{color:#e2dbcf}
+:root[data-theme="claude-dark"] .side-action:hover,
+:root[data-theme="claude-dark"] .chat-row:hover,
+:root[data-theme="claude-dark"] .chat-row.active,
+:root[data-theme="claude-dark"] .profile:hover{background:#34312c}
+:root[data-theme="claude-dark"] .search-box{background:#292723;border-color:#454139}
+:root[data-theme="claude-dark"] .search-box input{color:#f0e9dd}
+:root[data-theme="claude-dark"] .share-btn{border-color:#514b42;color:#e6dfd3}
+:root[data-theme="claude-dark"] .share-btn:hover{background:#39352f}
+:root[data-theme="claude-dark"] .suggestion{border-color:#514b42;color:#e4ddd1}
+:root[data-theme="claude-dark"] .suggestion:hover{background:#34312c}
+:root[data-theme="claude-dark"] .suggestion strong{color:#f3eadc}
+:root[data-theme="claude-dark"] .user-bubble{background:#393630;color:#f0e9dd}
+:root[data-theme="claude-dark"] .assistant-body blockquote{border-color:#d97757;color:#c5bcae}
+:root[data-theme="claude-dark"] .assistant-body th{background:#393630}
+:root[data-theme="claude-dark"] .assistant-body th,
+:root[data-theme="claude-dark"] .assistant-body td{border-color:#514b42}
+:root[data-theme="claude-dark"] .assistant-body a{color:#e6a184}
+:root[data-theme="claude-dark"] .assistant-body code{background:#1c1b19;color:#f1c5ad}
+:root[data-theme="claude-dark"] .code-wrap{background:#1b1a18;border-color:#514b42}
+:root[data-theme="claude-dark"] .code-head{background:#292723;color:#c0b7a9}
+:root[data-theme="claude-dark"] .code-head button{border-color:#5a5348;color:#e5ddcf}
+:root[data-theme="claude-dark"] .code-wrap pre{color:#f0e9dd}
+:root[data-theme="claude-dark"] .message-tools button:hover{background:#393630;color:#fff}
+:root[data-theme="claude-dark"] .file-label,
+:root[data-theme="claude-dark"] .file-chip{background:#302e29;border-color:#514b42;color:#e8dfd2}
+:root[data-theme="claude-dark"] .composer{background:#302e29;border-color:#514b42}
+:root[data-theme="claude-dark"] .composer:focus-within{border-color:#d97757}
+:root[data-theme="claude-dark"] .composer textarea{color:#f3ecdf}
+:root[data-theme="claude-dark"] .tool-btn{color:#d0c7b9}
+:root[data-theme="claude-dark"] .tool-btn:hover{background:#454038;color:#fff}
+:root[data-theme="claude-dark"] .send-btn{background:#e8a184;color:#241e1a}
+:root[data-theme="claude-dark"] .popup{background:#302e29;border-color:#514b42}
+:root[data-theme="claude-dark"] .popup button{color:#e9e0d4}
+:root[data-theme="claude-dark"] .popup button:hover{background:#454038}
+:root[data-theme="claude-dark"] .voice-panel,
+:root[data-theme="claude-dark"] .account-panel,
+:root[data-theme="claude-dark"] .memory-panel{background:#292723;border-color:#514b42}
+:root[data-theme="claude-dark"] .voice-close,
+:root[data-theme="claude-dark"] .memory-close{background:#403c35;color:#eee5d8}
+:root[data-theme="claude-dark"] .voice-state{color:#f0e9dd}
+:root[data-theme="claude-dark"] .voice-control{background:#393630;border-color:#5a5348;color:#eee5d8}
+:root[data-theme="claude-dark"] .voice-control.primary{background:#d97757;border-color:#d97757;color:#211d19}
+:root[data-theme="claude-dark"] .account-panel input{background:#1e1d1b;border-color:#514b42;color:#f0e9dd}
+:root[data-theme="claude-dark"] .account-panel button{background:#d97757;color:#211d19}
+:root[data-theme="claude-dark"] .account-panel button.secondary{background:#403c35;color:#eee5d8}
+:root[data-theme="claude-dark"] .memory-status{background:#34312b;border-color:#66503d;color:#e7d3bd}
+:root[data-theme="claude-dark"] .memory-tabs{border-color:#49443c}
+:root[data-theme="claude-dark"] .memory-tab{background:#302e29;border-color:#514b42;color:#c9c0b3}
+:root[data-theme="claude-dark"] .memory-tab.active{background:#493329;border-color:#9b5c43;color:#ffd8c5}
+:root[data-theme="claude-dark"] .memory-card{background:#302e29;border-color:#514b42}
+:root[data-theme="claude-dark"] .memory-chip{background:#49372b;border-color:#76543b;color:#f0c7a2}
+:root[data-theme="claude-dark"] .memory-metric{color:#f0e9dd}
+:root[data-theme="claude-dark"] .memory-action{background:#393630;border-color:#514b42}
+:root[data-theme="claude-dark"] .theme-toggle{color:#e9a184;border-color:#665044}
+
 </style>
 </head>
 
@@ -273,6 +344,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
    <span class="top-title">ECHO <span>▾</span></span>
   </div>
   <div class="top-right">
+   <button class="share-btn theme-toggle" id="themeToggleBtn" type="button" title="تغيير المظهر" aria-label="تغيير المظهر">◐ المظهر</button>
    <button class="share-btn" id="shareBtn">↗ مشاركة</button>
    <button class="icon-btn" id="voiceModeBtn">◖</button>
   </div>
@@ -1208,6 +1280,23 @@ $("shareBtn").onclick=async()=>{
  const text=chat.messages.map(m=>(m.role==="user"?"أنت":"ECHO")+": "+(m.content||"")).join("\n\n");
  await copyText(text);
 };
+
+
+/* THEME PREFERENCE */
+function applyEchoTheme(theme){
+ const selected=theme==="claude-dark"?"claude-dark":"default";
+ document.documentElement.dataset.theme=selected;
+ localStorage.setItem("echo_theme",selected);
+ const btn=$("themeToggleBtn");
+ if(btn){
+  btn.textContent=selected==="claude-dark"?"◐ مظهر ECHO":"◑ مظهر Claude";
+  btn.title=selected==="claude-dark"?"العودة إلى مظهر ECHO الأصلي":"تفعيل المظهر الداكن المستوحى من Claude";
+  btn.setAttribute("aria-pressed",selected==="claude-dark"?"true":"false");
+ }
+}
+const savedEchoTheme=localStorage.getItem("echo_theme")||"default";
+applyEchoTheme(savedEchoTheme);
+$("themeToggleBtn").onclick=()=>applyEchoTheme(document.documentElement.dataset.theme==="claude-dark"?"default":"claude-dark");
 
 /* GLOBAL */
 document.addEventListener("click",e=>{
