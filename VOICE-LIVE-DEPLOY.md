@@ -33,7 +33,7 @@
 ## Required existing configuration
 
 - Keep the existing Worker bindings and secrets: `AI`, `DB`, `TURNSTILE_SECRET`, `ECHO_SESSION_SECRET`, and `GEMINI_API_KEY`.
-- The Gemini key must have access to the Live Interactions API on a paid tier.
+- The Gemini key must have access to the Live API model and the project's currently assigned quota. Free-tier availability and limits depend on model, account, and project eligibility; verify them in Google AI Studio before deployment. Free-tier content may be used to improve Google's products, so do not send sensitive conversations through that tier.
 - Do not add the Gemini API key to GitHub Pages or browser code.
 
 ## First test
@@ -48,3 +48,16 @@
 ## Current verification boundary
 
 The repository files passed JavaScript syntax checks and static route/configuration checks. A real Gemini Live connection and Cloudflare deployment have not yet been tested from this repository workflow; those require the Worker to be deployed in the user's Cloudflare account.
+
+
+## Planned multi-provider voice layer (not yet integrated)
+
+ECHO's existing Gemini Live connection remains the current native speech-to-speech path. The following providers are candidates for a selectable speech pipeline that keeps GLM as the conversation/reasoning model:
+
+1. Google Gemini Live — native real-time speech conversation; verify the available model and free-tier quota in AI Studio.
+2. Microsoft Azure Speech — Free F0 currently lists 5 hours/month of real-time speech recognition and 500,000 characters/month of neural text-to-speech.
+3. Deepgram — currently advertises a one-time $200 developer credit with no expiration; this is trial credit, not a monthly free allowance.
+4. ElevenLabs — Free API currently lists 10,000 monthly credits, with API restrictions on some voice-library voices.
+5. 60dB Voice — Free plan currently lists 3,000 monthly credits; intended for personal testing, not commercial use.
+
+These are not five interchangeable full-duplex chat models. Azure, Deepgram, ElevenLabs, and 60dB provide speech recognition and/or speech synthesis that must be connected to ECHO's GLM response pipeline. Integration requires separate secure provider credentials and implementation/testing for each API. No provider keys are included in GitHub, and no provider is considered active until its key is configured and its real audio round-trip test passes.
