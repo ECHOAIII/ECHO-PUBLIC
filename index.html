@@ -21,6 +21,9 @@
  --green:#10a37f;--green2:#0d8f70;
 }
 *{box-sizing:border-box}
+/* Hide scroll indicators while keeping every scroll area fully usable */
+*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{width:0!important;height:0!important;display:none!important}
 html,body{margin:0;width:100%;height:100%;overflow:hidden}
 body{background:var(--bg);color:var(--text);font-family:Arial,"Segoe UI",sans-serif}
 button,input,textarea{font:inherit}
