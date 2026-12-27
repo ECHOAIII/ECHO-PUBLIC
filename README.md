@@ -11,10 +11,12 @@ ECHO - Public AI Assistant
 
 GitHub Pages publishes the frontend. The Cloudflare Worker is deployed manually through the Cloudflare Dashboard; a GitHub commit does not deploy it. Always compare the deployed Worker version with the source before claiming a backend fix is live.
 
-## v10 highlights
+## Current voice and assistant behavior
 - Arabic-first assistant with mathematics, software engineering, and global geography specialist instructions.
-- Gemini Live native voice plus automatic fallback routing across 60dB, Deepgram, ElevenLabs, and Azure Speech.
-- Automatic speech language detection and best-effort Arabic dialect adaptation.
+- Current free voice path: browser microphone recording, Cloudflare Workers AI Whisper speech-to-text when available, and browser-installed speech synthesis for spoken replies.
+- If cloud transcription is unavailable, the frontend can fall back to the browser SpeechRecognition API when the browser supports it.
+- The Gemini Live session endpoints and additional provider integrations are experimental code paths; they are not the active default voice experience.
+- Voice turns in the active fallback path use the regular authenticated chat route, so successful text exchanges are saved through the existing conversation flow.
 - Existing account, memory consent, conversation, Turnstile, and D1 structure retained.
 - No automatic database schema changes.
 
