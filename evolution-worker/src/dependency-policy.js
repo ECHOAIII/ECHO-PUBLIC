@@ -3,7 +3,7 @@ const MAX_PACKAGE_NAME_LENGTH = 214;
 
 // Exact versions only: no tags, ranges, URLs, git dependencies, or local paths.
 const EXACT_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\\/)?[a-z0-9][a-z0-9._-]*$/;
+const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 
 function validPackageName(name) {
   return typeof name === "string" &&
