@@ -121,7 +121,7 @@ const pdfLib={
   }}
  })}}
 };
-globalThis.window={matchMedia:()=>({matches:true}),Tesseract:{async createWorker(){return pdfWorker}}};
+globalThis.window={matchMedia:()=>({matches:true}),pdfjsLib:pdfLib,Tesseract:{async createWorker(){return pdfWorker}}};
 globalThis.document={createElement(){return {width:0,height:0,getContext(){return {} }}}};
 globalThis.pdfjsLib=pdfLib;
 try{
