@@ -2036,7 +2036,7 @@ function selectModelRoute(userText) {
   }
   return {
     primary: MODEL,
-    fallback: null,
+    fallback: REASONING_MODEL,
     tier: "fast",
     reasoningEffort
   };
