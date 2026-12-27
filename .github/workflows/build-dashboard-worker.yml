@@ -1,0 +1,42 @@
+name: Build Cloudflare Dashboard Worker
+
+on:
+  push:
+    branches:
+      - cloudflare-dashboard-build
+    paths-ignore:
+      - "dist/worker-cloudflare-dashboard.mjs"
+      - "README.md"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout build branch
+        uses: actions/checkout@v4
+        with:
+          ref: cloudflare-dashboard-build
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build single-file Worker
+        run: node scripts/build-worker.mjs
+
+      - name: Commit deployable Worker source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/worker-cloudflare-dashboard.mjs
+          if git diff --cached --quiet; then
+            echo "No generated Worker changes."
+            exit 0
+          fi
+          git commit -m "Build Cloudflare dashboard Worker"
+          git push origin cloudflare-dashboard-build
