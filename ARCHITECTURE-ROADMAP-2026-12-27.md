@@ -446,3 +446,15 @@ Track active source lines separately from tests and documentation. Do not count 
 - Graph nodes inherit the already authenticated visitor-scoped candidate list; no cross-user graph query exists. Graph context is included only when the existing memory-consent flag allows memory retrieval.
 - Added tests for related-memory edges, possible contradiction hints, possible updates, semantic similarity, output bounds, and safe context formatting.
 - Worker source version incremented to 11.4. GitHub source and CI do not deploy the Cloudflare dashboard Worker automatically.
+
+
+## 12. Memory lifecycle, provenance, and review-first updates
+
+- Added `src/memory/lifecycle.js` to assess whether retrieved memories appear current, may need review, may have expired, or are linked to a possible conflict/update. This is a request-time assessment, not a factual verdict.
+- New extracted memories now receive a provenance record in the existing `memory_metadata` table: source type (user message), extraction method (model-extracted candidate), category, capture timestamp, and a review-required marker. Initial confidence is deliberately conservative (0.65); importance is category-weighted. Existing records are not rewritten.
+- Memory candidate loading now reads existing lifecycle fields (confidence, importance, status, validity dates, and last confirmation) and provenance metadata. Older records without provenance are labeled `legacy_unknown`; no source is invented for them.
+- Review prioritization favors possible conflicts, possible updates, expired validity, and old unconfirmed memories. The chat receives only cautious review hints and is told to ask the user before relying on a material uncertain update.
+- No automatic confirmation, supersession, archival, status transition, overwrite, merge, or deletion is performed. The system does not infer that a newer timestamp alone proves a fact is true.
+- Uses the already-existing `memory_metadata` columns and JSON field confirmed in the schema snapshot. No D1 migration, new table, column, index, or destructive query was added. Metadata insertion is best-effort; a saved memory remains available if metadata initialization fails.
+- Added regression tests for provenance, confidence defaults, old-memory review, conflict/update/expiry hints, review ordering, and no-context behavior.
+- Worker source version incremented to 11.5. GitHub CI and Pages deployment do not deploy the Cloudflare dashboard Worker automatically.
