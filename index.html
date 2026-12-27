@@ -241,6 +241,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .memory-note{font-size:11px;color:#858585;line-height:1.8;margin-top:14px}
 .memory-action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .memory-action{border:1px solid #454545;background:#333;color:#888;border-radius:8px;padding:8px 11px;font-size:11px;cursor:not-allowed}
+.memory-review-list{display:grid;gap:11px}
+.memory-review-card{background:var(--bg,#171717);border:1px solid var(--border,#3b3b3b);border-radius:13px;padding:14px;min-width:0}
+.memory-review-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
+.memory-review-card h4{font-size:13px;line-height:1.7;margin:0;overflow-wrap:anywhere}
+.memory-review-meta{font-size:10px;color:var(--muted,#999);margin-top:5px;line-height:1.7}
+.memory-review-body{font-size:12px;color:var(--text,#ddd);line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}
+.memory-review-reason{font-size:11px;color:var(--muted,#999);line-height:1.8;margin-top:9px}
+.memory-review-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.memory-review-btn{border:1px solid var(--border,#444);background:var(--surface2,#292929);color:var(--text,#eee);border-radius:8px;padding:8px 11px;font-size:11px;cursor:pointer}
+.memory-review-btn.primary{background:var(--echo-accent,#10a37f);border-color:transparent;color:#fff}
+.memory-review-btn.danger{color:#d98278}
+.memory-review-btn:disabled{opacity:.55;cursor:wait}
+.memory-review-count{font-size:11px;color:var(--muted,#999);margin-bottom:12px}
+.memory-review-status{font-size:12px;line-height:1.8;color:var(--muted,#999);padding:10px 12px;border:1px solid var(--border,#444);border-radius:10px;margin-bottom:12px}
+.memory-review-status.error{color:#d98278}
 @media(max-width:650px){.memory-panel{padding:16px;border-radius:16px}.memory-grid{grid-template-columns:1fr}.memory-modal{padding:8px}.memory-title h2{font-size:16px}}
 
 
@@ -2655,11 +2670,30 @@ button{
  <button data-action="delete" class="danger">⌫ حذف المحادثة</button>
 </div>
 <div class="popup" id="profilePopup">
+ <button data-action="memory">✧ إدارة الذاكرة</button>
  <button data-action="account">حالة الحساب واسترداده</button>
  <button data-action="about">حول ECHO</button>
  <button data-action="clear">حذف جميع المحادثات</button>
 </div>
 
+
+<div class="memory-modal" id="memoryCenterModal" role="dialog" aria-modal="true" aria-labelledby="memoryCenterHeading">
+ <section class="memory-panel">
+  <header class="memory-head">
+   <div class="memory-title"><div class="memory-logo">✧</div><div><h2 id="memoryCenterHeading">ذاكرة ECHO</h2><p>راجع ما يحتفظ به ECHO وتحكم في تحديثه.</p></div></div>
+   <button class="memory-close" id="closeMemoryCenter" type="button" aria-label="إغلاق">×</button>
+  </header>
+  <div class="memory-status"><span class="memory-status-dot"></span><span>لن يتم حذف الذكريات القديمة تلقائيًا. التأكيد أو الأرشفة أو الاستبدال لن يحدث إلا بعد اختيارك.</span></div>
+  <div class="memory-tabs" role="tablist" aria-label="عرض الذكريات">
+   <button class="memory-tab active" id="memoryReviewTab" type="button" data-memory-view="review">تحتاج مراجعة</button>
+   <button class="memory-tab" id="memoryAllTab" type="button" data-memory-view="all">كل الذكريات</button>
+  </div>
+  <div class="memory-content">
+   <div class="memory-review-status" id="memoryCenterStatus" aria-live="polite">جار تحميل ذكريات حسابك...</div>
+   <div class="memory-review-list" id="memoryCenterList"></div>
+  </div>
+ </section>
+</div>
 
 <div class="device-modal" id="deviceModal" role="dialog" aria-modal="true" aria-labelledby="deviceHeading">
  <section class="device-panel">
@@ -3014,6 +3048,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")closePopups()});
 $("profilePopup").onclick=async e=>{
  const a=e.target.dataset.action;closePopups();
  if(a==="about")alert("ECHO - مساعد ذكاء اصطناعي عربي.");
+ if(a==="memory")openMemoryCenter();
  if(a==="account")openAccountSettings();
  if(a==="clear"&&await echoConfirm("حذف كل المحادثات من هذا الجهاز؟","مسح المحادثات")){
   chats=[];storageRemove("echo_chats");newChat();
@@ -4098,7 +4133,107 @@ $("voiceModal").addEventListener("click",e=>{if(e.target===$("voiceModal"))close
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&voiceMode)closeVoiceMode()});
 
 
-/* PRIVATE MEMORY: no public memory-center interface */
+/* PRIVATE MEMORY REVIEW CENTER */
+let memoryCenterMode="review";
+let memoryCenterData={items:[],reviewItems:[]};
+function setMemoryCenterStatus(message,isError=false){
+ const el=$("memoryCenterStatus");if(!el)return;
+ el.textContent=message;el.classList.toggle("error",Boolean(isError));
+}
+function memoryCategoryLabel(category){
+ return ({general:"عام",preference:"تفضيل",goal:"هدف",project:"مشروع",work:"عمل",education:"تعليم"})[category]||"عام";
+}
+function memoryStatusLabel(item){
+ const state=item.lifecycle?.reviewState||"current";
+ if(item.status==="archived")return "مؤرشفة";
+ if(item.status==="outdated")return "قديمة";
+ if(item.status==="conflicted")return "متعارضة";
+ if(state==="needs_confirmation")return "تحتاج تأكيدًا";
+ if(state==="review_recommended")return "يُستحسن مراجعتها";
+ return "نشطة";
+}
+function renderMemoryCenter(){
+ const list=$("memoryCenterList");if(!list)return;
+ const items=memoryCenterMode==="review"?memoryCenterData.reviewItems:memoryCenterData.items;
+ $("memoryReviewTab").classList.toggle("active",memoryCenterMode==="review");
+ $("memoryAllTab").classList.toggle("active",memoryCenterMode==="all");
+ list.replaceChildren();
+ if(!items.length){
+  const empty=document.createElement("div");empty.className="memory-empty";
+  const strong=document.createElement("strong");strong.textContent=memoryCenterMode==="review"?"لا توجد ذكريات تحتاج إلى مراجعة الآن.":"لا توجد ذكريات محفوظة في هذا الحساب.";
+  const note=document.createElement("span");note.textContent=memoryCenterMode==="review"?"سيظهر هنا ما يحتاج إلى تأكيد أو مراجعة.":"ستظهر هنا الذكريات التي يسمح حسابك بحفظها.";
+  empty.append(strong,note);list.append(empty);return;
+ }
+ const count=document.createElement("div");count.className="memory-review-count";
+ count.textContent=memoryCenterMode==="review"?"اقتراحات المراجعة المعروضة: "+items.length:"الذكريات المعروضة: "+items.length+" (الحد الأقصى 100)";list.append(count);
+ for(const item of items){
+  const card=document.createElement("article");card.className="memory-review-card";
+  const head=document.createElement("div");head.className="memory-review-card-head";
+  const title=document.createElement("div");
+  const h=document.createElement("h4");h.textContent=memoryCategoryLabel(item.category)+" · ذكرى #"+item.id;
+  const meta=document.createElement("div");meta.className="memory-review-meta";
+  meta.textContent="الحالة: "+memoryStatusLabel(item)+" · أُضيفت: "+(item.created_at||"تاريخ غير معروف")+(item.lifecycle?.confidence!==undefined?" · الثقة التقديرية: "+Math.round(item.lifecycle.confidence*100)+"%":"");
+  title.append(h,meta);
+  const chip=document.createElement("span");chip.className="memory-chip";chip.textContent=memoryStatusLabel(item);
+  head.append(title,chip);
+  const body=document.createElement("div");body.className="memory-review-body";body.textContent=item.content||"";
+  card.append(head,body);
+  if(item.lifecycle?.reason){
+   const reason=document.createElement("div");reason.className="memory-review-reason";reason.textContent=item.lifecycle.reason;card.append(reason);
+  }
+  if(item.sourceType&&item.sourceType!=="legacy_unknown"){
+   const source=document.createElement("div");source.className="memory-review-meta";source.textContent="المصدر: "+(item.sourceType==="user_confirmation"?"تأكيد مباشر منك":"رسالة في المحادثة")+" · "+(item.captureMethod==="explicit_user_update"?"تحديث وافقت عليه":item.captureMethod==="model_extracted_candidate"?"اقتراح مستخرج آليًا":"تسجيل");card.append(source);
+  }
+  if(item.status!=="archived"&&item.status!=="outdated"){
+   const actions=document.createElement("div");actions.className="memory-review-actions";
+   const confirm=document.createElement("button");confirm.type="button";confirm.className="memory-review-btn primary";confirm.textContent="تأكيد أنها صحيحة";confirm.onclick=()=>reviewMemoryAction("confirm",item);
+   const update=document.createElement("button");update.type="button";update.className="memory-review-btn";update.textContent="تحديث المعلومة";update.onclick=()=>replaceMemoryFromCenter(item);
+   const archive=document.createElement("button");archive.type="button";archive.className="memory-review-btn danger";archive.textContent="أرشفة";archive.onclick=()=>reviewMemoryAction("archive",item);
+   actions.append(confirm,update,archive);card.append(actions);
+  }
+  list.append(card);
+ }
+}
+async function loadMemoryCenter(){
+ setMemoryCenterStatus("جار تحميل الذكريات ومراجعة حالتها...");
+ $("memoryCenterList").replaceChildren();
+ try{
+  const data=await cloudPost("/memory/review",{action:"list"});
+  memoryCenterData={items:Array.isArray(data.items)?data.items:[],reviewItems:Array.isArray(data.reviewItems)?data.reviewItems:[]};
+  setMemoryCenterStatus("تم تحميل "+memoryCenterData.items.length+" ذكرى. اقتراحات المراجعة: "+memoryCenterData.reviewCount+".");
+  renderMemoryCenter();
+ }catch(error){setMemoryCenterStatus(error.message||"تعذر تحميل الذكريات.",true)}
+}
+function openMemoryCenter(){
+ if(!echoAccount.authenticated||!sessionToken){showAccountModal();return}
+ memoryCenterMode="review";$("memoryCenterModal").classList.add("show");renderMemoryCenter();void loadMemoryCenter();
+}
+function closeMemoryCenter(){$("memoryCenterModal").classList.remove("show")}
+async function reviewMemoryAction(action,item){
+ const question=action==="archive"?"أرشفة هذه الذكرى؟ ستبقى محفوظة ويمكن استعادتها لاحقًا.":"تأكيد أن هذه المعلومة ما زالت صحيحة؟";
+ if(!await echoConfirm(question,action==="archive"?"أرشفة الذكرى":"تأكيد الذكرى"))return;
+ try{
+  await cloudPost("/memory/review",{action,memoryId:item.id});
+  setMemoryCenterStatus(action==="archive"?"تمت أرشفة الذكرى دون حذفها.":"تم تأكيد الذكرى وتحديث تاريخ مراجعتها.");
+  await loadMemoryCenter();
+ }catch(error){setMemoryCenterStatus(error.message||"تعذر تنفيذ القرار.",true)}
+}
+async function replaceMemoryFromCenter(item){
+ const value=await echoPrompt("اكتب الصياغة الجديدة. ستُحفظ كذكرى جديدة وتُعلّم القديمة كقديمة دون حذفها:",item.content);
+ if(!value||!value.trim())return;
+ try{
+  await cloudPost("/memory/review",{action:"replace",memoryId:item.id,content:value.trim(),category:item.category});
+  setMemoryCenterStatus("تم حفظ المعلومة الجديدة وأصبحت القديمة مؤرشفة كنسخة سابقة.");
+  await loadMemoryCenter();
+ }catch(error){setMemoryCenterStatus(error.message||"تعذر تحديث الذكرى.",true)}
+}
+$("memoryReviewTab").onclick=()=>{memoryCenterMode="review";renderMemoryCenter()};
+$("memoryAllTab").onclick=()=>{memoryCenterMode="all";renderMemoryCenter()};
+$("closeMemoryCenter").onclick=closeMemoryCenter;
+$("memoryCenterModal").addEventListener("click",e=>{if(e.target===$("memoryCenterModal"))closeMemoryCenter()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMemoryCenter()});
+
+
 /* Local Windows Device Agent pairing */
 const DEVICE_AGENT_URL="http://127.0.0.1:8765";
 const DEVICE_TOKEN_KEY="echo_device_agent_token";
