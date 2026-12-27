@@ -1845,7 +1845,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  </div>
  <div class="side-actions">
   <button class="side-action primary-nav" id="newChat"><span class="ico">＋</span>محادثة جديدة</button>
-  <button class="side-action" id="memoryCenterBtn"><span class="ico">◈</span>مركز الذاكرة</button>
+  <button class="side-action" id="mouseControlBtn" type="button" title="إعداد التحكم في جهازك"><span class="ico">⌖</span>تفعيل الماوس</button>
  </div>
  <div class="section-label sidebar-section-title">المثبتة</div>
  <div class="sidebar-hint">ثبّت محادثاتك المهمة لتظهر هنا</div>
@@ -1920,73 +1920,6 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  <button data-action="clear">حذف جميع المحادثات</button>
 </div>
 
-
-<div class="memory-modal" id="memoryModal" role="dialog" aria-modal="true" aria-labelledby="memoryHeading">
- <section class="memory-panel">
-  <header class="memory-head">
-   <div class="memory-title">
-    <div class="memory-logo">E</div>
-    <div><h2 id="memoryHeading">مركز ذاكرة ECHO</h2><p>إدارة الذكريات ومراجعتها وخصوصيتها</p></div>
-   </div>
-   <button class="memory-close" id="closeMemoryBtn" aria-label="إغلاق">×</button>
-  </header>
-  <div class="memory-status">
-   <span class="memory-status-dot"></span>
-   <span><strong>الواجهة جاهزة — الربط التشغيلي قيد الاستكمال.</strong><br>الجداول أُضيفت إلى D1، لكن هذه الأقسام لن تقرأ أو تغيّر بياناتك قبل إضافة مسارات API والتحقق منها في Worker. لا توجد عمليات تلقائية على قاعدة البيانات.</span>
-  </div>
-  <nav class="memory-tabs" aria-label="أقسام الذاكرة">
-   <button class="memory-tab active" data-memory-tab="overview">نظرة عامة</button>
-   <button class="memory-tab" data-memory-tab="review">مراجعة الذكريات</button>
-   <button class="memory-tab" data-memory-tab="privacy">الخصوصية</button>
-   <button class="memory-tab" data-memory-tab="consolidation">دمج الذكريات</button>
-   <button class="memory-tab" data-memory-tab="lifecycle">دورة الحياة</button>
-   <button class="memory-tab" data-memory-tab="consent">الموافقات</button>
-  </nav>
-  <div class="memory-content">
-   <section class="memory-view active" data-memory-view="overview">
-    <h3>ملخص الذاكرة</h3><p class="memory-subtitle">نظرة موحدة على مكونات منظومة الذاكرة.</p>
-    <div class="memory-grid">
-     <article class="memory-card"><div class="memory-card-head"><h4>الذكريات النشطة</h4><span class="memory-chip">بانتظار API</span></div><div class="memory-metric">—</div><p>عدد الذكريات المحفوظة وحالتها وأهميتها.</p></article>
-     <article class="memory-card"><div class="memory-card-head"><h4>طلبات المراجعة</h4><span class="memory-chip">بانتظار API</span></div><div class="memory-metric">—</div><p>ذكريات مقترحة تنتظر موافقتك أو رفضك.</p></article>
-     <article class="memory-card"><div class="memory-card-head"><h4>طلبات الخصوصية</h4><span class="memory-chip">بانتظار API</span></div><div class="memory-metric">—</div><p>طلبات التصدير والتصحيح والنسيان وحالتها.</p></article>
-     <article class="memory-card"><div class="memory-card-head"><h4>عمليات الدمج</h4><span class="memory-chip">بانتظار API</span></div><div class="memory-metric">—</div><p>سجل دمج الذكريات مع الاحتفاظ بالمحتوى السابق.</p></article>
-    </div>
-   </section>
-   <section class="memory-view" data-memory-view="review">
-    <h3>مراجعة الذكريات</h3><p class="memory-subtitle">لن تُضاف الذكريات المقترحة إلى ذاكرتك الدائمة دون قرار واضح وفق سياسة الموافقة.</p>
-    <div class="memory-empty"><strong>لا توجد بيانات متصلة حتى الآن</strong>سيظهر هنا محتوى الذكرى المقترحة، مصدرها، درجة الثقة، وأدلتها، مع خياري الموافقة والرفض بعد ربط API.</div>
-   </section>
-   <section class="memory-view" data-memory-view="privacy">
-    <h3>الخصوصية والتحكم في بياناتك</h3><p class="memory-subtitle">إدارة طلباتك المتعلقة بذاكرة ECHO. لن يُنفّذ أي طلب من هذه الواجهة قبل ربطه بالخادم.</p>
-    <div class="memory-grid">
-     <article class="memory-card"><div class="memory-card-head"><h4>تصدير الذاكرة</h4><span class="memory-chip">غير متصل</span></div><p>طلب نسخة قابلة للقراءة من الذكريات والبيانات المرتبطة بها.</p><div class="memory-action-row"><button class="memory-action" disabled>طلب التصدير</button></div></article>
-     <article class="memory-card"><div class="memory-card-head"><h4>تصحيح ذكرى</h4><span class="memory-chip">غير متصل</span></div><p>طلب مراجعة أو تصحيح معلومة غير دقيقة مع حفظ سجل التعديل.</p><div class="memory-action-row"><button class="memory-action" disabled>طلب التصحيح</button></div></article>
-     <article class="memory-card"><div class="memory-card-head"><h4>نسيان ذكرى</h4><span class="memory-chip">غير متصل</span></div><p>طلب نسيان ذكرى محددة مع معالجة مراجعها وفق سياسة الاحتفاظ.</p><div class="memory-action-row"><button class="memory-action" disabled>اختيار ذكرى</button></div></article>
-     <article class="memory-card"><div class="memory-card-head"><h4>مراجعة أو نسيان الكل</h4><span class="memory-chip">غير متصل</span></div><p>عرض طلبات الخصوصية السابقة وحالتها، وطلب مراجعة شاملة.</p><div class="memory-action-row"><button class="memory-action" disabled>عرض الطلبات</button></div></article>
-    </div>
-   </section>
-   <section class="memory-view" data-memory-view="consolidation">
-    <h3>دمج الذكريات</h3><p class="memory-subtitle">مراجعة الذكريات المتشابهة وتوثيق الدمج مع الاحتفاظ بالنصوص والأدلة السابقة وإمكانية التراجع.</p>
-    <div class="memory-empty"><strong>سجل الدمج غير متصل</strong>سيظهر هنا اقتراح الدمج، الذكرى الأساسية، الذكرى المستوعَبة، سبب الدمج، الثقة، والحالة. لن يُحذف أي سجل تلقائيًا.</div>
-   </section>
-   <section class="memory-view" data-memory-view="lifecycle">
-    <h3>دورة حياة الذاكرة</h3><p class="memory-subtitle">تتبّع انتقال الذكرى بين الحالات: نشطة، قديمة، متعارضة، أو مؤرشفة.</p>
-    <div class="memory-empty"><strong>سجل الأحداث غير متصل</strong>سيظهر هنا تاريخ الإنشاء والتأكيد والتحديث والتقادم والتعارض والأرشفة والاستعادة.</div>
-   </section>
-   <section class="memory-view" data-memory-view="consent">
-    <h3>الموافقات</h3><p class="memory-subtitle">سجل واضح لموافقتك أو سحبها حسب نوع المعالجة وإصدار السياسة.</p>
-    <div class="memory-grid">
-     <article class="memory-card"><h4>تخزين الذاكرة</h4><p>الموافقة على حفظ الذكريات.</p></article>
-     <article class="memory-card"><h4>استرجاع الذاكرة</h4><p>الموافقة على استخدام الذكريات في الردود.</p></article>
-     <article class="memory-card"><h4>الاستنتاج</h4><p>الموافقة على إنشاء استنتاجات من المحادثات.</p></article>
-     <article class="memory-card"><h4>الملفات والصوت والتخصيص</h4><p>موافقات مستقلة لمعالجة الملفات والصوت والتخصيص.</p></article>
-    </div>
-    <div class="memory-empty"><strong>سجل الموافقات لم يُربط بعد</strong>ستُعرض الحالة الحالية وسجل التغييرات والتواريخ وإصدار السياسة عند ربط Worker.</div>
-   </section>
-  </div>
-  <p class="memory-note">التحكم في البيانات يظل بيد المستخدم. إنشاء الجداول لا يعني أن ميزات الذاكرة أصبحت مفعّلة داخل المحادثة.</p>
- </section>
-</div>
 
 <div class="voice-modal" id="voiceModal">
  <section class="voice-panel" role="dialog" aria-modal="true" aria-label="المحادثة الصوتية مع ECHO">
@@ -3013,27 +2946,10 @@ $("voiceModal").addEventListener("click",e=>{if(e.target===$("voiceModal"))close
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&voiceMode)closeVoiceMode()});
 
 
-/* MEMORY CENTER UI */
-function openMemoryCenter(){
- if(!echoAccount.authenticated){showAccountModal();alert("فعّل حساب ECHO أولًا لفتح مركز الذاكرة.");return}
- $("memoryModal").classList.add("show");
- document.body.style.overflow="hidden";
-}
-function closeMemoryCenter(){
- $("memoryModal").classList.remove("show");
- document.body.style.overflow="";
-}
-$("memoryCenterBtn").onclick=openMemoryCenter;
-$("closeMemoryBtn").onclick=closeMemoryCenter;
-$("memoryModal").addEventListener("click",e=>{if(e.target===$("memoryModal"))closeMemoryCenter()});
-document.querySelectorAll("[data-memory-tab]").forEach(btn=>{
- btn.addEventListener("click",()=>{
-  const tab=btn.dataset.memoryTab;
-  document.querySelectorAll("[data-memory-tab]").forEach(x=>x.classList.toggle("active",x===btn));
-  document.querySelectorAll("[data-memory-view]").forEach(x=>x.classList.toggle("active",x.dataset.memoryView===tab));
- });
-});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("memoryModal").classList.contains("show"))closeMemoryCenter()});
+/* PRIVATE MEMORY: no public memory-center interface */
+$("mouseControlBtn").onclick=()=>{
+ alert("التحكم الحقيقي في ماوس Windows يحتاج تثبيت وسيط محلي آمن على جهازك وربطه بحساب ECHO. الزر ظاهر في الواجهة، لكن التنفيذ لم يُفعّل بعد؛ لن أدّعي أنه يتحكم في جهازك قبل تجهيز الوسيط واختباره.");
+};
 
 /* SHARE */
 $("shareBtn").onclick=async()=>{
