@@ -304,7 +304,7 @@ export function isCloudDocumentFile(fileName, contentType = "") {
   const ext = extOf(fileName);
   return ["pdf", "docx", "xlsx", "pptx"].includes(ext) ||
     contentType === "application/pdf" ||
-    /wordprocessingml\\.document|spreadsheetml\\.sheet|presentationml\\.presentation/i.test(String(contentType || ""));
+    /wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation/i.test(String(contentType || ""));
 }
 export async function extractCloudDocument(bytes, fileName, contentType = "") {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes || 0);
