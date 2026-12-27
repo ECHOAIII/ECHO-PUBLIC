@@ -58,7 +58,7 @@ export async function createB2PresignedUrl(env, method, objectKey, expiresSecond
     "X-Amz-SignedHeaders": "host"
   });
   const query = canonicalQuery(params);
-  const canonicalRequest = [method, path, query, "host:" + cfg.host + "\n", "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const canonicalRequest = [method, path, query, "host:" + cfg.host, "host", "UNSIGNED-PAYLOAD"].join("\n");
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonicalRequest)].join("\n");
   const key = await signingKey(cfg.secret, date, cfg.region);
   const signature = hex(await hmac(key, stringToSign));
