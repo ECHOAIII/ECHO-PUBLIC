@@ -3327,6 +3327,7 @@ const echoFileExtractorReady = import("./src/files/browser-extractor.js")
   throw new Error("تعذر تحميل محرك قراءة الملفات. أعد تحميل الصفحة وحاول مرة أخرى.");
  });
 async function createEchoOcrWorker(){return (await echoFileExtractorReady).createEchoOcrWorker();}
+async function ocrImageSourceDetailed(source,worker=null){return (await echoFileExtractorReady).ocrImageSourceDetailed(source,worker);}
 async function ocrImageSource(source,worker=null){return (await echoFileExtractorReady).ocrImageSource(source,worker);}
 async function extractFile(file){return (await echoFileExtractorReady).extractFile(file);}
 async function fallbackExtractText(file){return (await echoFileExtractorReady).fallbackExtractText(file);}
@@ -3343,13 +3344,16 @@ async function prepareFiles(input){
   }
   try{
    const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(await createSmallImagePreview(data));
-   let ocrText="";
+   let ocrResult={text:"",confidence:null,lowConfidence:false};
    try{
     if(!imageOcrWorker)imageOcrWorker=await createEchoOcrWorker();
-    ocrText=await ocrImageSource(data,imageOcrWorker);
+    ocrResult=await ocrImageSourceDetailed(data,imageOcrWorker);
    }catch(ocrError){console.warn("Local image OCR:",ocrError)}
-   if(ocrText.trim())attachments.push({name:f.name,status:"ocr_extracted",method:"tesseract_local_ar_en",text:"[نص OCR محلي مجاني مستخرج من الصورة — قد توجد أخطاء تعرف]\n"+ocrText});
-   else attachments.push({name:f.name,status:"ocr_unavailable",method:"tesseract_local",text:"لم يتمكن محرك OCR المحلي من استخراج نص واضح من الصورة. لم تُرسل الصورة إلى أي خدمة رؤية مدفوعة."});
+   if(ocrResult.text.trim()){
+    const confidenceNote=ocrResult.confidence===null?"":("\\nدرجة الثقة التقريبية لمحرك OCR: "+Math.round(ocrResult.confidence)+"%.");
+    const qualityNote=ocrResult.lowConfidence?"\\nتنبيه: الثقة منخفضة؛ راجع النص المستخرج ولا تعتمد عليه دون مقارنة بالصورة.":"";
+    attachments.push({name:f.name,status:ocrResult.lowConfidence?"ocr_low_confidence":"ocr_extracted",method:"tesseract_local_ar_en",ocrConfidence:ocrResult.confidence,text:"[نص OCR محلي مجاني مستخرج من الصورة — ليس فهمًا بصريًا كاملًا للصورة]\n"+ocrResult.text+confidenceNote+qualityNote});
+   }else attachments.push({name:f.name,status:"ocr_unavailable",method:"tesseract_local",text:"لم يتمكن محرك OCR المحلي من استخراج نص واضح من الصورة. لم تُرسل الصورة إلى أي خدمة رؤية مدفوعة."});
   }catch(error){
    attachments.push({name:f.name,status:"image_preparation_failed",method:"image",text:"تعذر تجهيز الصورة: "+String(error.message||error).slice(0,240)});
   }
