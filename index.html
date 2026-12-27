@@ -2995,7 +2995,7 @@ async function startVoiceFallback(){
  if(!echoAccount.authenticated){showAccountModal();return}
  try{
   const providers=await loadVoiceProviders();
-  const hasServerStt=providers.some(p=>["sixtydb","deepgram","elevenlabs"].includes(p.id)&&p.configured);
+  const hasServerStt=providers.some(p=>p.id==="cloudflare_whisper"&&p.configured);
   if(!hasServerStt){voiceFallbackMode="browser";if(!SR){setVoiceState("لا يوجد محرك صوت متاح","أضف مفتاح أحد محركات الصوت إلى Cloudflare.");return}if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG");startListening();return}
   voiceFallbackMode="server";
   voiceRecorderStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
@@ -3243,11 +3243,11 @@ $("voiceMemoryConsent").addEventListener("change",()=>{$("memoryConsent").checke
 $("closeVoiceBtn").onclick=closeVoiceMode;
 $("startVoiceBtn").onclick=async()=>{
  if(!voiceMode)return;
- if(liveSession){try{const liveAudio=$("liveVoiceAudio");if(liveAudio?.paused)await liveAudio.play().catch(()=>{});await liveSession.transport.setAudioEnabled(true);$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;setVoiceState("أستمع إليك الآن","الميكروفون يعمل. تحدث بشكل طبيعي.","listening")}catch(e){setVoiceState("تعذر تشغيل الميكروفون",e.message||"أعد المحاولة.")}return}
  if(voiceFallbackMode==="server"){await startVoiceFallback();return}
  if(voiceFallbackMode==="browser"){startListening();return}
  if(window.speechSynthesis)window.speechSynthesis.cancel();
- try{await connectGeminiVoice()}catch(e){console.warn("Gemini Live start:",e);await stopGeminiVoice();setVoiceState("المحرك الاحتياطي","تعذر بدء الاتصال المباشر. يجري تشغيل البديل...");await startVoiceFallback()}
+ // Free-only route: do not open Gemini Live or any metered third-party voice API.
+ await startVoiceFallback();
 };
 $("stopVoiceBtn").onclick=async()=>{
  if(liveSession){try{await liveSession.transport.setAudioEnabled(false);$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;setVoiceState("تم إيقاف الاستماع","الميكروفون متوقف. يمكنك تشغيله مرة أخرى.")}catch(e){setVoiceState("تعذر إيقاف الميكروفون",e.message||"أعد المحاولة.")}}
