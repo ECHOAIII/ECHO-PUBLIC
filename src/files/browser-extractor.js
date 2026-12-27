@@ -159,7 +159,6 @@ export function decodeRtf(v){
   .replace(/\\u(-?\d+)\??/g,(_,n)=>String.fromCharCode((+n+65536)%65536))
   .replace(/\\[a-zA-Z]+-?[0-9]* ?/g,"")
   .replace(/[{}]/g,"")
-  .replace(/\\\r?\n/g,"\n")
   .trim();
 }
 export async function fallbackExtractText(file){
