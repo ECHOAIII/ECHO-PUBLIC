@@ -111,6 +111,12 @@ jobs:
       - name: Check generated Cloudflare Worker bundle syntax
         run: node --check dist/worker-cloudflare-dashboard.mjs
 
+      - name: Check bounded task runtime syntax
+        run: node --check src/brain/task-runtime.js
+
+      - name: Test bounded task planning and safe execution state machine
+        run: node scripts/test-task-runtime.mjs
+
       - name: Check central cognition orchestrator syntax
         run: node --check src/brain/orchestrator.js
 
