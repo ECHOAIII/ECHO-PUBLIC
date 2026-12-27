@@ -48,6 +48,12 @@ jobs:
       - name: Test memory persistence and safety rules
         run: node scripts/test-memory-core.mjs
 
+      - name: Check extracted conversation core module syntax
+        run: node --check src/conversations/conversation-core.js
+
+      - name: Test visitor-scoped conversation persistence
+        run: node scripts/test-conversation-core.mjs
+
       - name: Check standalone Cloudflare dashboard Worker syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
 
