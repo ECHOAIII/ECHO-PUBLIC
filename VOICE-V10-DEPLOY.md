@@ -1,10 +1,10 @@
-# ECHO v10.2 — Voice Router Deployment
+# ECHO v10.4 — Voice Router Deployment
 
 ## Release files
 
-- Worker: `worker-v10.2.js`
+- Worker: `worker-v10.4.js`
 - Frontend: `index.html`
-- Worker version: `10.2`
+- Worker version: `10.5`
 
 ## What v10 adds
 
@@ -57,7 +57,7 @@ Do not put any API key in `index.html`, GitHub Pages, or public source files. Th
 
 ## Manual deployment
 
-1. Open [worker-v10.2.js](https://github.com/ECHOAIII/ECHO-PUBLIC/blob/main/worker-v10.2.js).
+1. Open [worker-v10.4.js](https://github.com/ECHOAIII/ECHO-PUBLIC/blob/main/worker-v10.4.js).
 2. Copy the entire file.
 3. In Cloudflare Dashboard, open Workers & Pages → the existing `echo-api` Worker → Edit code.
 4. Replace the editor contents with the complete v10 Worker.
@@ -83,8 +83,15 @@ GitHub is the source/reference repository. This workflow does not deploy the Wor
 - No real Cloudflare deployment has been performed. The live Gemini, STT, and TTS calls must be tested after you deploy and add the relevant secrets.
 
 
-## Scalability foundation — v10.2
+## Scalability foundation — v10.5
 
-Use `worker-v10.2.js` for the current performance-focused release. It reduces D1 write amplification by refreshing device activity only on `/auth/me`, updating memory consent only when it changes, running independent context retrieval tasks concurrently, and moving consented memory extraction to `ctx.waitUntil()`. The existing D1 schema is unchanged.
+Use `worker-v10.4.js` for the current performance-focused release. It reduces D1 write amplification by refreshing device activity only on `/auth/me`, updating memory consent only when it changes, running independent context retrieval tasks concurrently, and moving consented memory extraction to `ctx.waitUntil()`. The existing D1 schema is unchanged.
 
 This is not million-user readiness certification. Read [SCALING-ARCHITECTURE-V10.1.md](SCALING-ARCHITECTURE-V10.1.md) for the target architecture, required Cloudflare bindings/services, load-test stages, and the remaining scaling work. The Worker must still be deployed manually in Cloudflare.
+
+
+## Arabic voice language correction — v10.5
+
+- Browser speech-recognition fallback now defaults to `ar-EG` when no reliable detected language is available, rather than inheriting the computer/browser locale (which may be English or another language).
+- Gemini Live speech output is configured with `language: `ar-EG`` and its system instruction explicitly requires unmistakable Arabic when the user speaks Arabic, using natural Egyptian Arabic for Egyptian speech.
+- This repository update does not deploy the Cloudflare Worker. After publishing the Pages frontend, deploy the complete `worker-v10.4.js` file to the existing `echo-api` Worker and test a real Arabic voice round-trip.
