@@ -256,6 +256,19 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .memory-review-count{font-size:11px;color:var(--muted,#999);margin-bottom:12px}
 .memory-review-status{font-size:12px;line-height:1.8;color:var(--muted,#999);padding:10px 12px;border:1px solid var(--border,#444);border-radius:10px;margin-bottom:12px}
 .memory-review-status.error{color:#d98278}
+.chat-memory-suggestions{margin:18px auto 22px;max-width:820px;width:calc(100% - 24px);padding:14px;border:1px solid var(--border,#444);border-radius:14px;background:var(--surface,#222);box-sizing:border-box}
+.chat-memory-suggestions-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.chat-memory-suggestions-head strong{font-size:13px}
+.chat-memory-suggestions-note{font-size:11px;color:var(--muted,#999);line-height:1.7;margin-bottom:10px}
+.chat-memory-suggestion{padding:11px 0;border-top:1px solid var(--border,#444)}
+.chat-memory-suggestion:first-of-type{border-top:0}
+.chat-memory-suggestion-text{font-size:12px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-memory-suggestion-meta{font-size:10px;color:var(--muted,#999);margin-top:3px}
+.chat-memory-suggestion-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.chat-memory-suggestion-actions button{border:1px solid var(--border,#444);background:var(--surface2,#292929);color:var(--text,#eee);border-radius:8px;padding:7px 11px;font-size:11px;cursor:pointer}
+.chat-memory-suggestion-actions .accept{background:var(--echo-accent,#10a37f);border-color:transparent;color:white}
+.chat-memory-suggestion-actions button:disabled{opacity:.55;cursor:wait}
+
 @media(max-width:650px){.memory-panel{padding:16px;border-radius:16px}.memory-grid{grid-template-columns:1fr}.memory-modal{padding:8px}.memory-title h2{font-size:16px}}
 
 
@@ -3123,6 +3136,7 @@ function renderMessages(){
  const fragment=document.createDocumentFragment();
  for(let i=start;i<chat.messages.length;i++)fragment.append(createMessage(chat.messages[i],i));
  area.append(fragment);
+ renderPendingMemorySuggestions(area);
  scrollBottom();
 }
 function loadOlderMessages(start){
@@ -3805,6 +3819,9 @@ async function requestReply(prepared){
 
   $("typing")?.remove();
   addAssistant(reply);
+  if(data.memorySaveQueued===true && body.memoryConsent===true){
+   void pollPendingMemorySuggestions();
+  }
 
   return reply;
 
@@ -4134,6 +4151,69 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&voiceMode)closeVoic
 
 
 /* PRIVATE MEMORY REVIEW CENTER */
+let pendingMemorySuggestions=[];
+let memorySuggestionPollActive=false;
+function renderPendingMemorySuggestions(area){
+ if(!area||!pendingMemorySuggestions.length)return;
+ const panel=document.createElement("section");panel.className="chat-memory-suggestions";
+ const head=document.createElement("div");head.className="chat-memory-suggestions-head";
+ const title=document.createElement("strong");title.textContent="اقتراحات ذاكرة جديدة";
+ const count=document.createElement("span");count.className="memory-chip";count.textContent=String(pendingMemorySuggestions.length)+" اقتراح";
+ head.append(title,count);panel.append(head);
+ const note=document.createElement("div");note.className="chat-memory-suggestions-note";
+ note.textContent="استخرج ECHO معلومات قد تفيد في محادثاتك القادمة. لن تُستخدم كذاكرة معتمدة إلا بعد قبولك.";
+ panel.append(note);
+ for(const item of pendingMemorySuggestions){
+  const card=document.createElement("article");card.className="chat-memory-suggestion";
+  const content=document.createElement("div");content.className="chat-memory-suggestion-text";content.textContent=item.content||"";
+  const meta=document.createElement("div");meta.className="chat-memory-suggestion-meta";meta.textContent=memoryCategoryLabel(item.category)+" · اقتراح غير معتمد";
+  const actions=document.createElement("div");actions.className="chat-memory-suggestion-actions";
+  const accept=document.createElement("button");accept.type="button";accept.className="accept";accept.textContent="قبول وحفظ";
+  accept.onclick=()=>handlePendingMemoryDecision(item,"confirm",accept);
+  const reject=document.createElement("button");reject.type="button";reject.textContent="رفض الاقتراح";
+  reject.onclick=()=>handlePendingMemoryDecision(item,"archive",reject);
+  const edit=document.createElement("button");edit.type="button";edit.textContent="مراجعة الذاكرة";
+  edit.onclick=()=>openMemoryCenter();
+  actions.append(accept,reject,edit);card.append(content,meta,actions);panel.append(card);
+ }
+ area.append(panel);
+}
+async function pollPendingMemorySuggestions(){
+ if(memorySuggestionPollActive||!sessionToken||!echoAccount.authenticated)return;
+ memorySuggestionPollActive=true;
+ try{
+  const waits=[1400,2200,3200];
+  for(const wait of waits){
+   await new Promise(resolve=>setTimeout(resolve,wait));
+   const data=await cloudPost("/memory/review",{action:"list"});
+   const pending=(Array.isArray(data.items)?data.items:[])
+    .filter(item=>item.status==="pending_review"||item.source==="pending-review")
+    .slice(0,5);
+   if(pending.length){
+    pendingMemorySuggestions=pending;
+    renderMessages();
+    return;
+   }
+  }
+ }catch(error){
+  console.warn("ECHO pending memory suggestions:",error?.message||error);
+ }finally{
+  memorySuggestionPollActive=false;
+ }
+}
+async function handlePendingMemoryDecision(item,action,button){
+ if(button)button.disabled=true;
+ try{
+  await cloudPost("/memory/review",{action,memoryId:item.id});
+  pendingMemorySuggestions=pendingMemorySuggestions.filter(entry=>String(entry.id)!==String(item.id));
+  renderMessages();
+  echoNotify(action==="confirm"?"تم قبول الاقتراح وإضافته إلى ذاكرتك المعتمدة.":"تم رفض الاقتراح دون حذف أي ذكريات سابقة.");
+  if($("memoryCenterModal")?.classList.contains("show"))await loadMemoryCenter();
+ }catch(error){
+  if(button)button.disabled=false;
+  echoNotify(error.message||"تعذر حفظ قرارك.");
+ }
+}
 let memoryCenterMode="review";
 let memoryCenterData={items:[],reviewItems:[]};
 function setMemoryCenterStatus(message,isError=false){
@@ -4185,7 +4265,11 @@ function renderMemoryCenter(){
    const source=document.createElement("div");source.className="memory-review-meta";source.textContent="المصدر: "+(item.sourceType==="user_confirmation"?"تأكيد مباشر منك":"رسالة في المحادثة")+" · "+(item.captureMethod==="explicit_user_update"?"تحديث وافقت عليه":item.captureMethod==="model_extracted_candidate"?"اقتراح مستخرج آليًا":"تسجيل");card.append(source);
   }
   const actions=document.createElement("div");actions.className="memory-review-actions";
-  if(item.status==="archived"||item.status==="outdated"){
+  if(item.status==="pending_review"){
+   const accept=document.createElement("button");accept.type="button";accept.className="memory-review-btn primary";accept.textContent="قبول وحفظ";accept.onclick=()=>reviewMemoryAction("confirm",item);
+   const reject=document.createElement("button");reject.type="button";reject.className="memory-review-btn danger";reject.textContent="رفض الاقتراح";reject.onclick=()=>reviewMemoryAction("archive",item);
+   actions.append(accept,reject);card.append(actions);
+  }else if(item.status==="archived"||item.status==="outdated"){
    const restore=document.createElement("button");restore.type="button";restore.className="memory-review-btn primary";restore.textContent="استعادة الذكرى";restore.onclick=()=>reviewMemoryAction("confirm",item);
    actions.append(restore);card.append(actions);
   }else{
