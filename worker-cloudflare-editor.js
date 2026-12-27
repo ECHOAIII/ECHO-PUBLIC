@@ -2213,7 +2213,8 @@ async function generateReply(env, messages, context) {
     }
   }
 
-  const candidates = route.models;
+  // Bound sequential failover to protect response latency.
+  const candidates = route.models.slice(0, 3);
 
   let reply = "";
   for (let index = 0; index < candidates.length; index++) {
