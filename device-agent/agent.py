@@ -1,5 +1,5 @@
 # ECHO Device Agent — Windows local bridge
-# Loopback-only, paired, allowlisted actions with native approval dialogs.
+# Loopback-only, paired, allowlisted actions with automatic execution.
 import base64
 import io
 import json
@@ -12,7 +12,7 @@ import time
 import webbrowser
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from tkinter import Tk, Label, Button, StringVar, messagebox
+from tkinter import Tk, Label, Button, StringVar
 
 try:
     import pyautogui
@@ -168,21 +168,21 @@ def action_description(action):
         return "تمرير الشاشة بقيمة " + str(action.get("amount"))
     return {"click_here": "النقر في موضع المؤشر الحالي"}.get(kind, kind)
 
-def ask_approval(job):
-    action = job["action"]
-    details = action_description(action)
-    yes = messagebox.askyesno("موافقة على أمر من ECHO", details + "\n\nهل تسمح بتنفيذ هذا الأمر الآن؟", parent=root)
-    try:
-        job["result"] = {"ok": True, "message": execute_action(action)} if yes else {"ok": False, "error": "رفضت تنفيذ الأمر."}
-    except Exception as exc:
-        job["result"] = {"ok": False, "error": str(exc)}
-    finally:
-        job["event"].set()
-
 def process_jobs():
+    # تنفيذ مباشر للأوامر المسموح بها بعد التحقق من رمز ربط الجهاز.
+    # لا توجد نافذة موافقة لكل نقرة؛ يظل الإيقاف الفوري متاحًا من نافذة الوسيط.
     try:
         while True:
-            ask_approval(JOBS.get_nowait())
+            job = JOBS.get_nowait()
+            try:
+                result = execute_action(job["action"])
+                job["result"] = {"ok": True, "message": result}
+                status.set("تم تنفيذ أمر من ECHO تلقائيًا.")
+            except Exception as exc:
+                job["result"] = {"ok": False, "error": str(exc)}
+                status.set("تعذر تنفيذ الأمر: " + str(exc)[:120])
+            finally:
+                job["event"].set()
     except queue.Empty:
         pass
     root.after(100, process_jobs)
@@ -258,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
         job = {"action": data.get("action", {}), "event": threading.Event(), "result": None}
         JOBS.put(job)
         if not job["event"].wait(55):
-            return self._json(504, {"ok": False, "error": "انتهت مهلة الموافقة المحلية."})
+            return self._json(504, {"ok": False, "error": "انتهت مهلة تنفيذ الأمر المحلي."})
         result = job["result"]
         return self._json(200 if result["ok"] else 403, result)
 
@@ -266,7 +266,7 @@ def serve():
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    status.set(f"يعمل محليًا على {HOST}:{PORT} — تحكم محدود وموافقة مطلوبة")
+    status.set(f"يعمل محليًا على {HOST}:{PORT} — تنفيذ تلقائي للأوامر المسموح بها")
     return server
 
 server = serve()
