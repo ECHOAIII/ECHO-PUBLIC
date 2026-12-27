@@ -9,6 +9,7 @@ export async function loadMemories(env, visitorId) {
       SELECT id, content, category, created_at
       FROM memories
       WHERE visitor_id = ?
+        AND COALESCE(source, '') != 'pending-review'
         AND NOT EXISTS (
           SELECT 1 FROM memory_metadata AS mm
           WHERE mm.memory_id = memories.id
@@ -62,7 +63,7 @@ export async function loadMemoryCandidates(env, visitorId, limit = 100) {
   try {
     const result = await env.DB.prepare(`
       SELECT
-        m.id, m.content, m.category, m.created_at,
+        m.id, m.content, m.category, m.created_at, m.source,
         mm.embedding_model, mm.metadata_json, mm.status,
         mm.confidence, mm.importance, mm.valid_from, mm.valid_until,
         mm.last_confirmed_at, mm.access_count
@@ -71,6 +72,7 @@ export async function loadMemoryCandidates(env, visitorId, limit = 100) {
         ON mm.memory_id = m.id
         AND mm.visitor_id = m.visitor_id
       WHERE m.visitor_id = ?
+        AND COALESCE(m.source, '') != 'pending-review'
         AND (mm.status IS NULL OR mm.status = 'active')
       ORDER BY m.id DESC
       LIMIT ?
@@ -106,7 +108,7 @@ export async function listOwnedMemoriesForReview(env, visitorId, limit = 100) {
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 100));
   const result = await env.DB.prepare(`
     SELECT
-      m.id, m.content, m.category, m.created_at,
+      m.id, m.content, m.category, m.created_at, m.source,
       mm.memory_type, mm.confidence, mm.importance, mm.status,
       mm.valid_from, mm.valid_until, mm.last_confirmed_at,
       mm.metadata_json
@@ -128,12 +130,12 @@ export async function listOwnedMemoriesForReview(env, visitorId, limit = 100) {
       memory_type: row.memory_type || "fact",
       confidence: row.confidence,
       importance: row.importance,
-      status: row.status || "active",
+      status: row.status || (row.source === "pending-review" ? "pending_review" : "active"),
       valid_from: row.valid_from || null,
       valid_until: row.valid_until || null,
       last_confirmed_at: row.last_confirmed_at || null,
-      sourceType: metadata.sourceType || "legacy_unknown",
-      captureMethod: metadata.captureMethod || "unknown",
+      sourceType: metadata.sourceType || (row.source === "pending-review" ? "user_message" : "legacy_unknown"),
+      captureMethod: metadata.captureMethod || (row.source === "pending-review" ? "model_extracted_candidate" : "unknown"),
       sourceRecordedAt: metadata.recordedAt || row.created_at
     };
   });
@@ -141,7 +143,7 @@ export async function listOwnedMemoriesForReview(env, visitorId, limit = 100) {
 
 export async function confirmOwnedMemory(env, visitorId, memoryId) {
   const row = await env.DB.prepare(`
-    SELECT m.id, m.category, mm.metadata_json, mm.memory_type, mm.importance
+    SELECT m.id, m.category, m.source, mm.metadata_json, mm.memory_type, mm.importance
     FROM memories AS m
     LEFT JOIN memory_metadata AS mm
       ON mm.memory_id = m.id AND mm.visitor_id = m.visitor_id
@@ -173,6 +175,12 @@ export async function confirmOwnedMemory(env, visitorId, memoryId) {
       updated_at = CURRENT_TIMESTAMP
     WHERE memory_metadata.visitor_id = excluded.visitor_id
   `).bind(memoryId, visitorId, memoryType, importance, JSON.stringify(metadata)).run();
+  if (row.source === "pending-review") {
+    await env.DB.prepare(`
+      UPDATE memories SET source = 'chat'
+      WHERE id = ? AND visitor_id = ?
+    `).bind(memoryId, visitorId).run();
+  }
   return true;
 }
 
@@ -365,7 +373,7 @@ export async function saveMemory(
       visitorId,
       safeContent,
       safeCategory,
-      "chat"
+      "pending-review"
     ).run();
 
     const memoryId = inserted?.meta?.last_row_id ?? inserted?.last_row_id ?? null;
