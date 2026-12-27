@@ -6,10 +6,62 @@ account_id = "cbcc9afc324daa662dff58e766937cbe"
 [ai]
 binding = "AI"
 
+# ECHO production D1 databases. These bindings are used only by signed,
+# server-to-server Evolution database administration routes.
+[[d1_databases]]
+binding = "DB_MAIN"
+database_name = "echo-public-memory"
+database_id = "018f58ac-9f28-483e-918d-89c9684872f0"
+
+[[d1_databases]]
+binding = "DB_SHARD_01"
+database_name = "echo-shard-01"
+database_id = "c8859cf4-f077-4443-9093-e96f51ff467c"
+
+[[d1_databases]]
+binding = "DB_SHARD_02"
+database_name = "echo-shard-02"
+database_id = "7358a45d-e2b1-4ae7-a70c-703a4f87442e"
+
+[[d1_databases]]
+binding = "DB_SHARD_03"
+database_name = "echo-shard-03"
+database_id = "2c12f277-7565-4da9-88a5-eba729604fc5"
+
+[[d1_databases]]
+binding = "DB_SHARD_04"
+database_name = "echo-shard-04"
+database_id = "e4f2087f-687a-4b66-bff4-eea098659f93"
+
+[[d1_databases]]
+binding = "DB_SHARD_05"
+database_name = "echo-shard-05"
+database_id = "e2d13937-ca24-4465-8c04-a3f87cfab9af"
+
+[[d1_databases]]
+binding = "DB_SHARD_06"
+database_name = "echo-shard-06"
+database_id = "6c7ba744-8541-46a1-937d-93ba1161b115"
+
+[[d1_databases]]
+binding = "DB_SHARD_07"
+database_name = "echo-shard-07"
+database_id = "ac0ce8c7-3817-42ed-81d1-e6fc9cef6fc9"
+
+[[d1_databases]]
+binding = "DB_SHARD_08"
+database_name = "echo-shard-08"
+database_id = "6ec22a47-423a-47ca-af28-ee4433350d15"
+
+[[d1_databases]]
+binding = "DB_SHARD_09"
+database_name = "echo-shard-09"
+database_id = "26821794-4d73-4795-bc2f-2885f73d3d9e"
+
 # SECURITY BOUNDARY:
-# This Worker intentionally has NO D1, R2, KV, Durable Objects,
-# service binding to echo-api, or database credentials.
-# Configure EVOLUTION_INGEST_SECRET as a Cloudflare secret.
+# D1 access is limited to the ten explicit production databases below.
+# All database routes require a separate EVOLUTION_DB_ADMIN_SECRET.
+# No R2, KV, Durable Objects, queues, or echo-api service binding is configured.
 
 # Keep operational telemetry enabled while limiting trace volume.
 [observability]
