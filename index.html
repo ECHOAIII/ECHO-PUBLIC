@@ -3052,7 +3052,16 @@ $("mouseControlBtn").onclick=async()=>{
  }
  await checkDeviceAgent();
 };
-$("downloadDeviceAgent").onclick=()=>window.open("https://github.com/ECHOAIII/ECHO-PUBLIC/actions/workflows/build-device-agent.yml","_blank","noopener");
+$("downloadDeviceAgent").onclick=()=>{
+ const downloadUrl="https://github.com/ECHOAIII/ECHO-PUBLIC/releases/download/device-agent-latest/ECHO-Device-Agent.exe";
+ const link=document.createElement("a");
+ link.href=downloadUrl;
+ link.download="ECHO-Device-Agent.exe";
+ link.rel="noopener";
+ document.body.appendChild(link);
+ link.click();
+ link.remove();
+};
 $("closeDeviceModal").onclick=()=>{
  $("deviceModal").classList.remove("show");
  document.body.style.overflow="";
