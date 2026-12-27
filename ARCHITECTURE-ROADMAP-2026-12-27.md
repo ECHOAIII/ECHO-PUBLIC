@@ -324,3 +324,13 @@ Track active source lines separately from tests and documentation. Do not count 
 - The per-message Moondream analysis consent remains separate. Neither capability silently grants consent for the other.
 - Added regression assertions covering the server-side guard, accurate health capability, frontend opt-in, request flag, and consent reset.
 - No database schema, user data, secrets, or automatic production deployments were changed.
+
+
+## PowerPoint extraction milestone — 2026-12-27
+
+- Added bounded PPTX extraction to the existing ZIP/XML cloud document parser. Slides are returned in numeric order with slide boundaries preserved.
+- Extracts slide text, table cell text (through text runs), image/object alternative descriptions (descr/title), and speaker notes where present.
+- Uses the existing 5 MiB input cap, 200 ZIP-entry cap, per-entry and total expanded-size limits, compression-ratio checks, and 30,000-character output cap. No external conversion service is used.
+- Frontend cloud extraction now includes .pptx; existing local browser extraction remains as fallback if cloud saving is disabled or the cloud route fails.
+- Limitations: legacy .ppt, embedded media pixels, animations, chart-rendered visuals, and SmartArt geometry are not interpreted. Image alt text is extracted, not the image itself. Large files above 5 MiB remain outside cloud extraction.
+- No database changes, no data deletion, and no new paid provider.
