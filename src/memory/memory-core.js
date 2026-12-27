@@ -135,7 +135,7 @@ export async function listOwnedMemoriesForReview(env, visitorId, limit = 100) {
 
 export async function confirmOwnedMemory(env, visitorId, memoryId) {
   const row = await env.DB.prepare(`
-    SELECT m.id, mm.metadata_json
+    SELECT m.id, m.category, mm.metadata_json, mm.memory_type, mm.importance
     FROM memories AS m
     LEFT JOIN memory_metadata AS mm
       ON mm.memory_id = m.id AND mm.visitor_id = m.visitor_id
@@ -148,11 +148,17 @@ export async function confirmOwnedMemory(env, visitorId, memoryId) {
   metadata.reviewRequired = false;
   metadata.lastReviewedAt = new Date().toISOString();
   metadata.lastReviewDecision = "confirmed";
+  const category = row.category || "general";
+  const memoryType = row.memory_type || (category === "preference" ? "preference"
+    : category === "goal" ? "goal"
+    : ["project", "work", "education"].includes(category) ? "experience" : "fact");
+  const importance = Number.isFinite(Number(row.importance)) ? Number(row.importance)
+    : category === "goal" || category === "project" ? 0.75 : category === "preference" ? 0.65 : 0.5;
   await env.DB.prepare(`
     INSERT INTO memory_metadata
       (memory_id, visitor_id, memory_type, confidence, importance, status,
        valid_from, last_confirmed_at, metadata_json)
-    VALUES (?, ?, 'fact', 0.95, 0.5, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
+    VALUES (?, ?, ?, 0.95, ?, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
     ON CONFLICT(memory_id) DO UPDATE SET
       status = 'active',
       confidence = MAX(memory_metadata.confidence, 0.95),
@@ -160,21 +166,28 @@ export async function confirmOwnedMemory(env, visitorId, memoryId) {
       metadata_json = excluded.metadata_json,
       updated_at = CURRENT_TIMESTAMP
     WHERE memory_metadata.visitor_id = excluded.visitor_id
-  `).bind(memoryId, visitorId, JSON.stringify(metadata)).run();
+  `).bind(memoryId, visitorId, memoryType, importance, JSON.stringify(metadata)).run();
   return true;
 }
 
 export async function archiveOwnedMemory(env, visitorId, memoryId) {
   const result = await env.DB.prepare(`
-    UPDATE memory_metadata
-    SET status = 'archived', updated_at = CURRENT_TIMESTAMP
-    WHERE memory_id = ? AND visitor_id = ?
-      AND EXISTS (
-        SELECT 1 FROM memories
-        WHERE memories.id = memory_metadata.memory_id
-          AND memories.visitor_id = ?
-      )
-  `).bind(memoryId, visitorId, visitorId).run();
+    INSERT INTO memory_metadata
+      (memory_id, visitor_id, memory_type, confidence, importance, status, valid_from, metadata_json)
+    SELECT m.id, m.visitor_id,
+      CASE
+        WHEN m.category = 'preference' THEN 'preference'
+        WHEN m.category = 'goal' THEN 'goal'
+        WHEN m.category IN ('project','work','education') THEN 'experience'
+        ELSE 'fact'
+      END,
+      0.65, 0.5, 'archived', CURRENT_TIMESTAMP, '{}'
+    FROM memories AS m
+    WHERE m.id = ? AND m.visitor_id = ?
+    ON CONFLICT(memory_id) DO UPDATE SET
+      status = 'archived', updated_at = CURRENT_TIMESTAMP
+    WHERE memory_metadata.visitor_id = excluded.visitor_id
+  `).bind(memoryId, visitorId).run();
   return Number(result?.meta?.changes ?? result?.changes ?? 0) > 0;
 }
 
