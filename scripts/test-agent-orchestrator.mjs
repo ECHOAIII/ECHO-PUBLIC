@@ -61,4 +61,49 @@ assert.equal(reviewInput[2].content, "draft answer");
 assert.ok(reviewInput[3].content.includes("مراجع مستقل"));
 assert.ok(reviewInput[3].content.includes("لا تضف حقائق"));
 
+
+import { runBoundedAgentReview } from "../src/brain/agent-orchestrator.js";
+
+let reviewCalls = 0;
+const successfulReview = await runBoundedAgentReview({
+  model: "test-model",
+  conversation: [{ role: "user", content: "question" }],
+  draft: "initial draft",
+  runModel: async (model, options) => {
+    reviewCalls += 1;
+    assert.equal(model, "test-model");
+    assert.equal(options.max_tokens, 1200);
+    return { response: "revised answer" };
+  },
+  buildRequestOptions: (model, messages) => ({ messages, max_tokens: 4096 }),
+  extractReply: result => result.response
+});
+assert.equal(reviewCalls, 1);
+assert.equal(successfulReview.reply, "revised answer");
+assert.equal(successfulReview.reviewed, true);
+
+const quotaFallback = await runBoundedAgentReview({
+  model: "test-model",
+  conversation: [],
+  draft: "keep this draft",
+  runModel: async () => { throw new Error("daily quota exceeded"); },
+  buildRequestOptions: () => ({ max_tokens: 4096 }),
+  extractReply: result => result.response
+});
+assert.equal(quotaFallback.reply, "keep this draft");
+assert.equal(quotaFallback.reviewed, false);
+assert.equal(quotaFallback.reason, "review_unavailable");
+
+const emptyFallback = await runBoundedAgentReview({
+  model: "test-model",
+  conversation: [],
+  draft: "safe draft",
+  runModel: async () => ({ response: "" }),
+  buildRequestOptions: () => ({ max_completion_tokens: 4096 }),
+  extractReply: result => result.response
+});
+assert.equal(emptyFallback.reply, "safe draft");
+assert.equal(emptyFallback.reviewed, false);
+
+
 console.log("ECHO specialist agent orchestration tests passed.");
