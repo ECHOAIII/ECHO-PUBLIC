@@ -11,7 +11,7 @@ export async function readBoundedJsonBody(request, maxBytes = 12 * 1024) {
 
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
-    if (!/^\\d+$/.test(declaredLength)) {
+    if (!/^\d+$/.test(declaredLength)) {
       return { ok: false, status: 400, error: "invalid_content_length" };
     }
     if (Number(declaredLength) > maxBytes) {
