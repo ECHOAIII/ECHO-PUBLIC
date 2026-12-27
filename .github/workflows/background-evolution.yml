@@ -1,0 +1,37 @@
+name: ECHO Background Research and Self Evolution
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: echo-background-evolution
+  cancel-in-progress: false
+
+jobs:
+  research-and-evolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout protected automation
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run background research and constrained improvement
+        env:
+          GITHUB_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/background-evolution.mjs
