@@ -1449,7 +1449,7 @@ async function analyzeDeviceScreen(body, env) {
       try { const parsedUrl = new URL(url); action = ["http:","https:"].includes(parsedUrl.protocol) && !parsedUrl.username && !parsedUrl.password ? { type, url: parsedUrl.href } : null; } catch { action = null; }
     } else if (type === "open_path") {
       const path = String(action.path || "").trim();
-      action = path && path.length <= 500 && !/[<>:"|?*\u0000-\u001f]/.test(path) ? { type, path } : null;
+      action = path && path.length <= 500 && !/[<>"|?*\u0000-\u001f]/.test(path) ? { type, path } : null;
     }
   }
   return { service: "ECHO", version: VERSION, analyzed: true, observation, reason, action, coordinateSpace: "screenshot_pixels", imageWidth, imageHeight, screenWidth, screenHeight, nextStepOnly: true };
