@@ -1857,6 +1857,65 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 .device-voice-hint{font-size:11px;line-height:1.8;color:var(--muted,#aaa);margin-top:10px}
 .device-voice-hint strong{color:var(--text,#eee)}
 @media(max-width:480px){.device-panel{padding:16px}.device-voice-controls{grid-template-columns:1fr}}
+
+/* ECHO MONOCHROME DESIGN SYSTEM — clean black, white and grayscale only */
+:root[data-theme="mono-light"]{
+ color-scheme:light;
+ --bg:#fff;--sidebar:#f7f7f7;--surface:#fff;--surface2:#f1f1f1;
+ --border:#dedede;--text:#111;--muted:#666;--green:#111;--green2:#333;
+ --echo-ink:#080808;--echo-paper:#fff;--echo-soft:#f4f4f4;--echo-line:#e5e5e5;--hover:#ededed;
+}
+:root[data-theme="mono-dark"]{
+ color-scheme:dark;
+ --bg:#080808;--sidebar:#101010;--surface:#171717;--surface2:#222;
+ --border:#353535;--text:#f5f5f5;--muted:#aaa;--green:#fff;--green2:#ddd;
+ --echo-ink:#fff;--echo-paper:#080808;--echo-soft:#171717;--echo-line:#303030;--hover:#242424;
+}
+:root[data-theme^="mono"] body,:root[data-theme^="mono"] .main{background:var(--bg)!important;color:var(--text)!important}
+:root[data-theme^="mono"] .sidebar{background:var(--sidebar)!important;border-color:var(--border)!important}
+:root[data-theme^="mono"] .brand-mark,:root[data-theme^="mono"] .welcome-mark,:root[data-theme^="mono"] .assistant-avatar,:root[data-theme^="mono"] .memory-logo{background:var(--echo-ink)!important;color:var(--echo-paper)!important;border:1px solid var(--border)}
+:root[data-theme^="mono"] .side-action,:root[data-theme^="mono"] .chat-row,:root[data-theme^="mono"] .profile,:root[data-theme^="mono"] .top-title{color:var(--text)!important}
+:root[data-theme^="mono"] .side-action:hover,:root[data-theme^="mono"] .chat-row:hover,:root[data-theme^="mono"] .chat-row.active,:root[data-theme^="mono"] .profile:hover,:root[data-theme^="mono"] .suggestion:hover,:root[data-theme^="mono"] .tool-btn:hover{background:var(--hover)!important}
+:root[data-theme^="mono"] .search-box,:root[data-theme^="mono"] .composer,:root[data-theme^="mono"] .user-bubble,:root[data-theme^="mono"] .file-chip,:root[data-theme^="mono"] .suggestion{background:var(--surface)!important;color:var(--text)!important;border-color:var(--border)!important}
+:root[data-theme^="mono"] .composer{border-radius:22px;box-shadow:0 12px 40px #0000000d,0 2px 8px #00000008}
+:root[data-theme^="mono"] .composer textarea,:root[data-theme^="mono"] .search-box input{color:var(--text)!important}
+:root[data-theme^="mono"] .composer textarea::placeholder{color:var(--muted)!important}
+:root[data-theme^="mono"] .send-btn{background:var(--echo-ink)!important;color:var(--echo-paper)!important;border:1px solid var(--border)!important}
+:root[data-theme^="mono"] .tool-btn,:root[data-theme^="mono"] .icon-btn,:root[data-theme^="mono"] .side-icon{color:var(--text)!important}
+:root[data-theme^="mono"] .share-btn,:root[data-theme^="mono"] .theme-toggle{background:var(--surface)!important;color:var(--text)!important;border-color:var(--border)!important}
+:root[data-theme^="mono"] .assistant-body blockquote{border-color:var(--echo-ink)!important;color:var(--muted)!important}
+:root[data-theme^="mono"] .assistant-body a{color:var(--text)!important;text-decoration:underline;text-underline-offset:3px}
+:root[data-theme^="mono"] .assistant-body th,:root[data-theme^="mono"] .code-head{background:var(--surface2)!important;color:var(--text)!important}
+:root[data-theme^="mono"] .assistant-body td,:root[data-theme^="mono"] .assistant-body th{border-color:var(--border)!important}
+:root[data-theme^="mono"] .code-wrap,:root[data-theme^="mono"] .code-head,:root[data-theme^="mono"] .code-wrap pre{background:var(--surface)!important;color:var(--text)!important;border-color:var(--border)!important}
+:root[data-theme^="mono"] .cloud-files-panel,:root[data-theme^="mono"] .popup,:root[data-theme^="mono"] .memory-panel,:root[data-theme^="mono"] .device-panel,:root[data-theme^="mono"] .account-panel,:root[data-theme^="mono"] .voice-panel{background:var(--surface)!important;color:var(--text)!important;border-color:var(--border)!important}
+:root[data-theme^="mono"] .popup button,:root[data-theme^="mono"] .cloud-file-row button,:root[data-theme^="mono"] .cloud-files-close{color:var(--text)!important;background:var(--surface2)!important;border-color:var(--border)!important}
+:root[data-theme^="mono"] .composer-area{background:linear-gradient(transparent,var(--bg) 28%)!important}
+:root[data-theme^="mono"] .main:before{background:radial-gradient(ellipse at 50% 0%,#8881,transparent 58%)!important;opacity:.22}
+:root[data-theme^="mono"] .voice-orb{background:radial-gradient(circle at 32% 25%,#fff 0%,#bdbdbd 18%,#555 46%,#111 75%,#000 100%)!important;color:#fff!important;border:1px solid #aaa;box-shadow:0 0 0 1px #777,0 0 42px #8885, inset -12px -16px 28px #0009,inset 8px 8px 24px #fff7!important}
+:root[data-theme^="mono"] .voice-orb:before,:root[data-theme^="mono"] .voice-orb:after{border-color:#888!important}
+:root[data-theme^="mono"] .voice-orbit{border-color:#8888!important}
+:root[data-theme^="mono"] .voice-orb-glow{background:radial-gradient(circle,#fff8,transparent 68%)!important}
+:root[data-theme^="mono"] .voice-launch{background:var(--surface)!important;color:var(--text)!important;border-color:var(--border)!important;box-shadow:0 2px 10px #0001!important}
+:root[data-theme^="mono"] .voice-launch-icon i{background:var(--text)!important}
+:root[data-theme^="mono"] .voice-live-dot{background:var(--echo-ink)!important;box-shadow:0 0 0 3px var(--echo-soft)!important}
+:root[data-theme^="mono"] .voice-wave i{background:var(--echo-ink)!important}
+:root[data-theme^="mono"] .voice-control,:root[data-theme^="mono"] .device-actions button,:root[data-theme^="mono"] .account-actions button{background:var(--surface2)!important;color:var(--text)!important;border:1px solid var(--border)!important}
+:root[data-theme^="mono"] .voice-control.primary,:root[data-theme^="mono"] #confirmDeviceVoice,:root[data-theme^="mono"] #pairDeviceBtn{background:var(--echo-ink)!important;color:var(--echo-paper)!important;border-color:var(--border)!important}
+:root[data-theme^="mono"] .voice-state,:root[data-theme^="mono"] .voice-description,:root[data-theme^="mono"] .voice-modal-note,:root[data-theme^="mono"] .voice-memory-hint{color:var(--muted)!important}
+:root[data-theme^="mono"] .account-success,:root[data-theme^="mono"] .account-error{color:var(--text)!important}
+:root[data-theme^="mono"] .file-type-popup{background:var(--surface)!important;border-color:var(--border)!important}
+:root[data-theme^="mono"] .file-type-popup button:hover{background:var(--surface2)!important}
+:root[data-theme^="mono"] .turnstile-help,:root[data-theme^="mono"] .composer-footer,:root[data-theme^="mono"] .cloud-save-row{color:var(--muted)!important}
+:root[data-theme^="mono"] #echoChristmasSnow .echo-snowball{background:#888!important;box-shadow:0 0 8px #8888!important}
+@media(max-width:760px){
+ :root[data-theme^="mono"] .sidebar{box-shadow:-18px 0 60px #0002}
+ :root[data-theme^="mono"] .main:has(.welcome) .composer-area{background:linear-gradient(transparent,var(--bg) 20%)!important}
+}
+@media(prefers-reduced-motion:reduce){
+ :root[data-theme^="mono"] *,:root[data-theme^="mono"] *:before,:root[data-theme^="mono"] *:after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+
 </style>
 </head>
 
@@ -3536,28 +3595,26 @@ $("shareBtn").onclick=async()=>{
 };
 
 
-/* THEME PREFERENCE: CLAUDE LIGHT / CLAUDE DARK / ECHO */
-const echoThemes=["claude-light","claude-dark","default"];
+/* ECHO MONOCHROME THEME: strict black and white */
+const echoThemes=["mono-light","mono-dark"];
 function applyEchoTheme(theme){
- const selected=echoThemes.includes(theme)?theme:"claude-light";
+ const selected=echoThemes.includes(theme)?theme:"mono-light";
  document.documentElement.dataset.theme=selected;
  localStorage.setItem("echo_theme_v2",selected);
  const btn=$("themeToggleBtn");
  if(btn){
-  const labels={"claude-dark":"◐ Claude Dark","claude-light":"☼ الوضع الأبيض","default":"◑ ECHO الأصلي"};
-  const next={"claude-dark":"التبديل إلى الوضع الأبيض","claude-light":"التبديل إلى ECHO الأصلي","default":"تفعيل Claude Dark"};
-  btn.textContent=labels[selected];
-  btn.title=next[selected];
-  btn.setAttribute("aria-label","المظهر الحالي: "+labels[selected]+". "+next[selected]);
-  btn.setAttribute("aria-pressed",selected!=="default"?"true":"false");
+  const isDark=selected==="mono-dark";
+  btn.textContent=isDark?"◐ الوضع الأسود":"◯ الوضع الأبيض";
+  btn.title=isDark?"التبديل إلى الوضع الأبيض":"التبديل إلى الوضع الأسود";
+  btn.setAttribute("aria-label","المظهر الحالي: "+(isDark?"الأسود":"الأبيض"));
+  btn.setAttribute("aria-pressed",String(isDark));
  }
 }
-const savedEchoTheme=localStorage.getItem("echo_theme_v2")||"claude-light";
-applyEchoTheme(savedEchoTheme);
+const savedEchoTheme=localStorage.getItem("echo_theme_v2");
+applyEchoTheme(savedEchoTheme==="mono-dark"||savedEchoTheme==="claude-dark"?"mono-dark":"mono-light");
 $("themeToggleBtn").onclick=()=>{
- const current=document.documentElement.dataset.theme||"claude-light";
- const index=echoThemes.indexOf(current);
- applyEchoTheme(echoThemes[(index+1)%echoThemes.length]);
+ const current=document.documentElement.dataset.theme||"mono-light";
+ applyEchoTheme(current==="mono-dark"?"mono-light":"mono-dark");
 };
 
 
