@@ -182,8 +182,16 @@ export function buildSharedAgentContext(findings, maxChars = 6000) {
     if (text.length + block.length > limit) {
       const remaining = limit - text.length;
       if (remaining > 80) {
-        text += block.slice(0, remaining);
-        included.push(entry.role);
+        let note = entry.content.slice(0, remaining - 80);
+        let boundedBlock = JSON.stringify({ specialist: entry.role, untrusted_notes: note }) + "\\n";
+        while (boundedBlock.length > remaining && note.length > 0) {
+          note = note.slice(0, -1);
+          boundedBlock = JSON.stringify({ specialist: entry.role, untrusted_notes: note }) + "\\n";
+        }
+        if (boundedBlock.length <= remaining && note.length > 0) {
+          text += boundedBlock;
+          included.push(entry.role);
+        }
       }
       break;
     }
