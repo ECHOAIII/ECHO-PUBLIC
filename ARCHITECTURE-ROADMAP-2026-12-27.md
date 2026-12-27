@@ -411,3 +411,13 @@ Track active source lines separately from tests and documentation. Do not count 
 - This activates the calculator specialist role for arithmetic tasks instead of routing them as generic deep reasoning.
 - Added a regression test for a simple arithmetic prompt.
 - No external model provider, paid service, database schema, or persistent user data is introduced by this change.
+
+
+## 9. Independent critical-review specialist
+
+- When a high-complexity task's team includes a reviewer, the bounded parallel specialist selector now reserves one of its two available slots for that reviewer instead of spending both slots on domain specialists.
+- The other slot remains assigned to the first relevant domain specialist (for example programming or research). This gives the coordinator both subject-matter analysis and a deliberately critical pass over assumptions, gaps, contradictions, and unsupported claims before synthesis.
+- Reviewer guidance requires concrete objections or an explicit statement that no issue was found; it discourages merely repeating the primary analysis.
+- The existing maximum remains two parallel specialist calls plus the synthesis call. Voice and non-high-complexity tasks remain unchanged. The specialist calls still use the same selected Workers AI model, not separate provider deployments.
+- Added regression tests for programming/reviewer and research/reviewer team selection.
+- No database changes, no persistent memory writes, no paid provider, and no automatic Cloudflare deployment.
