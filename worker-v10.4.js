@@ -1101,7 +1101,7 @@ async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1")
   if (!cleanPrompt) throw new EchoError("اكتب وصف الصورة التي تريد إنشاءها.", 400);
   const parts = [{ text: "أنشئ صورة عالية الجودة وفق طلب المستخدم التالي. إذا أرفق المستخدم صوراً، استخدمها كمرجع للتحرير أو الدمج مع الحفاظ على العناصر التي طلب الاحتفاظ بها. لا تكتفِ بوصف الصورة؛ أخرج صورة فعلية.\nطلب المستخدم: " + cleanPrompt }];
   for (const data of images) {
-    const match = data.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
+    const match = data.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
     if (!match) throw new EchoError("صيغة إحدى الصور المرجعية غير مدعومة.", 400);
     parts.push({ inline_data: { mime_type: match[1].toLowerCase(), data: match[2] } });
   }
@@ -1134,7 +1134,7 @@ async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1")
   const responseParts = result?.candidates?.[0]?.content?.parts || [];
   const imagePart = responseParts.find(part => part?.inlineData?.data || part?.inline_data?.data);
   const imageData = imagePart?.inlineData || imagePart?.inline_data;
-  if (!imageData?.data || !/^image\\/(png|jpeg|webp)$/i.test(imageData.mimeType || imageData.mime_type || "")) {
+  if (!imageData?.data || !/^image\/(png|jpeg|webp)$/i.test(imageData.mimeType || imageData.mime_type || "")) {
     const note = responseParts.map(part => part?.text || "").join("\\n").trim();
     console.error("Gemini image response contained no image:", note.slice(0, 300));
     throw new EchoError("لم يُرجع نموذج Gemini صورة فعلية. حاول بوصف أوضح.", 502);
