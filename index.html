@@ -1838,7 +1838,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 /* ECHO local Windows device bridge */
 .device-modal{position:fixed;inset:0;z-index:180;display:none;align-items:center;justify-content:center;padding:18px;background:#000b;backdrop-filter:blur(8px)}
 .device-modal.show{display:flex}
-.device-panel{width:min(460px,100%);background:var(--surface,#252525);border:1px solid var(--border,#444);border-radius:18px;padding:22px;box-shadow:0 25px 90px #0009}
+.device-panel{width:min(460px,100%);max-height:90dvh;overflow-y:auto;background:var(--surface,#252525);border:1px solid var(--border,#444);border-radius:18px;padding:22px;box-shadow:0 25px 90px #0009}
 .device-panel header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .device-panel h2{margin:0 0 5px;font-size:19px}.device-panel header p,.device-explain,.device-note{color:var(--muted,#aaa);font-size:13px;line-height:1.7;margin:5px 0 14px}
 .device-panel header button{border:0;background:transparent;color:inherit;font-size:25px}
@@ -1848,6 +1848,13 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 .device-actions button:last-child{background:#484848}
 .device-status{padding:11px;margin-top:12px;border-radius:9px;background:#1115;font-size:13px;line-height:1.6}
 .device-note{font-size:11px;margin:12px 0 0}
+.device-voice-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.device-voice-controls button{min-height:44px;border:0;border-radius:10px;padding:10px 12px;font-weight:700;color:white;background:var(--green,#10a37f)}
+.device-voice-controls button.stop{background:#714040}
+.device-voice-controls button:disabled{opacity:.45;cursor:not-allowed}
+.device-voice-hint{font-size:11px;line-height:1.8;color:var(--muted,#aaa);margin-top:10px}
+.device-voice-hint strong{color:var(--text,#eee)}
+@media(max-width:480px){.device-panel{padding:16px}.device-voice-controls{grid-template-columns:1fr}}
 </style>
 </head>
 
@@ -1957,11 +1964,12 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 <div class="device-modal" id="deviceVoiceModal" role="dialog" aria-modal="true" aria-labelledby="deviceVoiceHeading">
  <section class="device-panel">
   <header><div><h2 id="deviceVoiceHeading">التحكم الصوتي بالجهاز</h2><p>تحدث بالعربية، وسأعرض الأمر قبل إرساله للوسيط.</p></div><button id="closeDeviceVoice" type="button" aria-label="إغلاق">×</button></header>
-  <button id="startDeviceVoice" type="button" style="width:100%;padding:13px;border:0;border-radius:12px;background:var(--green,#10a37f);color:white;font-weight:700">🎙 ابدأ التحدث</button>
-  <div class="device-status" id="deviceVoiceTranscript" role="status">لم يبدأ الاستماع بعد.</div>
-  <div class="device-status" id="deviceVoiceAction">الأوامر الصوتية المتاحة حاليًا: «انقر هنا»، «اكتب ثم النص»، «حرّك الماوس إلى 500 300»، «مرّر لأعلى» أو «مرّر لأسفل».</div>
+  <div class="device-voice-controls"><button id="startDeviceVoice" type="button">🎙 ابدأ الاستماع</button><button id="stopDeviceVoice" class="stop" type="button" disabled>■ إيقاف الاستماع</button></div>
+  <div class="device-status" id="deviceVoiceTranscript" role="status" aria-live="polite">لم يبدأ الاستماع بعد.</div>
+  <div class="device-status" id="deviceVoiceAction" aria-live="polite">الأوامر المتاحة: «انقر هنا»، «اكتب ثم النص»، «حرّك الماوس إلى 500 300»، «مرّر لأعلى» أو «مرّر لأسفل».</div>
   <button id="confirmDeviceVoice" type="button" disabled style="width:100%;padding:11px;border:0;border-radius:10px;background:#167a62;color:white;font-weight:700;margin-top:10px">موافقة وإرسال الأمر إلى Windows</button>
-  <p class="device-note">ستظهر نافذة موافقة مستقلة من Windows قبل التنفيذ. لا تنفّذ الأوامر الصوتية غير المدعومة تلقائيًا.</p>
+  <p class="device-voice-hint">إذا طلب Chrome إذن <strong>الشبكة المحلية / Loopback</strong> فاختر «السماح». هذا الإذن مطلوب لاتصال الموقع ببرنامج Windows على جهازك.</p>
+  <p class="device-note">لن يُنفّذ أي أمر بمجرد سماعه؛ يجب أن تضغط «موافقة وإرسال»، ثم توافق مرة ثانية من نافذة Windows.</p>
  </section>
 </div>
 <div class="voice-modal" id="voiceModal">
@@ -3225,11 +3233,22 @@ $("voiceModeBtn").onclick=openVoiceMode;
 $("memoryConsent").addEventListener("change",()=>{$("voiceMemoryConsent").checked=$("memoryConsent").checked});
 $("voiceMemoryConsent").addEventListener("change",()=>{$("memoryConsent").checked=$("voiceMemoryConsent").checked});
 $("closeVoiceBtn").onclick=closeVoiceMode;
-$("startVoiceBtn").onclick=async()=>{if(!voiceMode)return;if(liveSession){try{liveSession.transport.setAudioEnabled(true);setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي.","listening")}catch(e){}return}if(voiceFallbackMode==="server"){await startVoiceFallback();return}if(voiceFallbackMode==="browser"){startListening();return}if(window.speechSynthesis)window.speechSynthesis.cancel();try{await connectGeminiVoice()}catch(e){console.warn(e);await stopGeminiVoice();setVoiceState("المحرك الاحتياطي","تعذر Gemini Live. يجري اختيار البديل المناسب...");await startVoiceFallback()}};
-$("stopVoiceBtn").onclick=()=>{if(liveSession){try{liveSession.transport.setAudioEnabled(false);setVoiceState("تم إيقاف الاستماع","اضغط ابدأ التحدث للمتابعة.")}catch(e){}$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true}else if(voiceFallbackMode==="server")void stopVoiceFallback();else stopListening()};
+$("startVoiceBtn").onclick=async()=>{
+ if(!voiceMode)return;
+ if(liveSession){try{await liveSession.transport.setAudioEnabled(true);$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;setVoiceState("أستمع إليك الآن","الميكروفون يعمل. تحدث بشكل طبيعي.","listening")}catch(e){setVoiceState("تعذر تشغيل الميكروفون",e.message||"أعد المحاولة.")}return}
+ if(voiceFallbackMode==="server"){await startVoiceFallback();return}
+ if(voiceFallbackMode==="browser"){startListening();return}
+ if(window.speechSynthesis)window.speechSynthesis.cancel();
+ try{await connectGeminiVoice()}catch(e){console.warn("Gemini Live start:",e);await stopGeminiVoice();setVoiceState("المحرك الاحتياطي","تعذر بدء الاتصال المباشر. يجري تشغيل البديل...");await startVoiceFallback()}
+};
+$("stopVoiceBtn").onclick=async()=>{
+ if(liveSession){try{await liveSession.transport.setAudioEnabled(false);$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;setVoiceState("تم إيقاف الاستماع","الميكروفون متوقف. يمكنك تشغيله مرة أخرى.")}catch(e){setVoiceState("تعذر إيقاف الميكروفون",e.message||"أعد المحاولة.")}}
+ else if(voiceFallbackMode==="server")void stopVoiceFallback();else stopListening();
+};
 $("stopAudioBtn").onclick=()=>{
  if(window.speechSynthesis)window.speechSynthesis.cancel();
- if(voiceMode)setVoiceState("تم إيقاف الصوت","يمكنك بدء التحدث مرة أخرى.");
+ const liveAudio=$("liveVoiceAudio");if(liveAudio&&!liveAudio.paused)liveAudio.pause();
+ if(voiceMode)setVoiceState("تم إيقاف الصوت","تم إيقاف تشغيل الرد الحالي. يمكنك متابعة التحدث.");
 };
 $("voiceModal").addEventListener("click",e=>{if(e.target===$("voiceModal"))closeVoiceMode()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&voiceMode)closeVoiceMode()});
@@ -3304,69 +3323,85 @@ $("disconnectDeviceBtn").onclick=()=>{
  localStorage.removeItem(DEVICE_TOKEN_KEY);
  setDeviceStatus("تم حذف رمز الربط من هذا التبويب. أغلق برنامج الوسيط لإيقاف التحكم المحلي بالكامل.");
 };
-let pendingDeviceAction=null,deviceRecognition=null;
+let pendingDeviceAction=null,deviceRecognition=null,deviceRecognitionActive=false,deviceRecognitionEpoch=0;
 const deviceVoiceModal=$("deviceVoiceModal");
+function lockDeviceModalScroll(){document.body.style.overflow=($("deviceModal").classList.contains("show")||deviceVoiceModal.classList.contains("show"))?"hidden":""}
+function clearPendingDeviceAction(){pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="لم يتم تجهيز أي أمر بعد."}
+function stopDeviceRecognition(message){
+ const old=deviceRecognition;deviceRecognitionEpoch++;deviceRecognition=null;deviceRecognitionActive=false;
+ $("startDeviceVoice").disabled=false;$("stopDeviceVoice").disabled=true;
+ if(old){try{old.stop()}catch(e){}}
+ if(message)$("deviceVoiceTranscript").textContent=message;
+}
 $("deviceVoiceBtn").onclick=async()=>{
- deviceVoiceModal.classList.add("show");document.body.style.overflow="hidden";
- if(!localStorage.getItem(DEVICE_TOKEN_KEY)){
-  $("deviceVoiceTranscript").textContent="اربط جهازك أولًا من زر «تفعيل الماوس».";
-  $("startDeviceVoice").disabled=true;return;
- }
+ deviceVoiceModal.classList.add("show");lockDeviceModalScroll();clearPendingDeviceAction();
+ $("deviceVoiceTranscript").textContent="جارٍ التحقق من اتصال وسيط Windows...";
+ $("startDeviceVoice").disabled=true;$("stopDeviceVoice").disabled=true;
+ if(!localStorage.getItem(DEVICE_TOKEN_KEY)){$("deviceVoiceTranscript").textContent="اربط جهازك أولًا من زر «تفعيل الماوس».";return}
  try{
-  const h=await fetch(DEVICE_AGENT_URL+"/health",{method:"GET",mode:"cors",cache:"no-store"});
-  if(!h.ok)throw Error("offline");
-  const state=await h.json();
-  if(!state.paired)throw Error("not_paired");
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);let response;
+  try{response=await fetch(DEVICE_AGENT_URL+"/health",{mode:"cors",cache:"no-store",signal:c.signal})}finally{clearTimeout(t)}
+  if(!response.ok)throw Error("HTTP "+response.status);
+  const state=await response.json();if(!state.paired)throw Error("not_paired");
+  $("deviceVoiceTranscript").textContent="الجهاز متصل. اضغط «ابدأ الاستماع» وقل أمرًا واحدًا.";
   $("startDeviceVoice").disabled=false;
  }catch(e){
-  $("deviceVoiceTranscript").textContent="الوسيط المحلي غير موجود. ثبّت ECHO Device Agent ثم أعد المحاولة.";
-  $("startDeviceVoice").disabled=true;
+  const reason=e.name==="AbortError"?"انتهت مهلة الاتصال.":e.message==="not_paired"?"برنامج Windows يعمل لكن الربط غير مكتمل. أعد ربط الجهاز من «تفعيل الماوس».":"لم أستطع الوصول إلى وسيط Windows.";
+  $("deviceVoiceTranscript").textContent=reason+" إذا ظهر طلب Chrome للوصول إلى الشبكة المحلية أو Loopback فاختر «السماح»، وتأكد أن ECHO Device Agent يعمل.";
  }
 };
-$("closeDeviceVoice").onclick=()=>{
- deviceVoiceModal.classList.remove("show");document.body.style.overflow="";
- if(deviceRecognition)deviceRecognition.stop();
-};
+$("closeDeviceVoice").onclick=()=>{stopDeviceRecognition();clearPendingDeviceAction();deviceVoiceModal.classList.remove("show");lockDeviceModalScroll()};
 deviceVoiceModal.addEventListener("click",e=>{if(e.target===deviceVoiceModal)$("closeDeviceVoice").click()});
+function normalizeDeviceVoice(raw){
+ return String(raw||"").normalize("NFKC").replace(/[\\u064B-\\u065F\\u0670\\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ى/g,"ي")
+  .replace(/[٠-٩]/g,d=>String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[،.؟]/g," ").replace(/\\s+/g," ").trim();
+}
 function parseDeviceVoice(raw){
- const t=raw.trim().replace(/[،.]/g," ");
- let m;
+ const t=normalizeDeviceVoice(raw);let m;
  if(/^(انقر هنا|اضغط هنا|كليك هنا)$/.test(t))return {type:"click_here",button:"left"};
- if((m=t.match(/^(?:اكتب|اكتب لي|اكتبلي)\s+(.+)$/)))return {type:"type",text:m[1].slice(0,500)};
- if((m=t.match(/^(?:حرك الماوس إلى|حرّك الماوس إلى|اذهب إلى)\s+(\d{1,4})\s+(\d{1,4})$/)))return {type:"move",x:Number(m[1]),y:Number(m[2])};
- if(/^(مرر لأسفل|انزل لأسفل|انزل)$/.test(t))return {type:"scroll",amount:-3};
- if(/^(مرر لأعلى|اطلع لأعلى|اصعد)$/.test(t))return {type:"scroll",amount:3};
+ if((m=t.match(/^(?:اكتب|اكتب لي|اكتبلي)\\s+(.+)$/)))return {type:"type",text:m[1].slice(0,500)};
+ if((m=t.match(/^(?:حرك الماوس الي|اذهب الي|انقل الماوس الي)\\s+(\\d{1,4})\\s+(\\d{1,4})$/)))return {type:"move",x:Number(m[1]),y:Number(m[2])};
+ if(/^(مرر لاسفل|انزل لاسفل|انزل)$/.test(t))return {type:"scroll",amount:-3};
+ if(/^(مرر لاعلي|اطلع لاعلي|اصعد)$/.test(t))return {type:"scroll",amount:3};
  return null;
 }
 $("startDeviceVoice").onclick=()=>{
+ if(deviceRecognitionActive)return;
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){$("deviceVoiceTranscript").textContent="المتصفح لا يدعم التعرف على الصوت. جرّب Chrome أو Edge.";return}
- deviceRecognition=new SR();deviceRecognition.lang="ar-EG";deviceRecognition.interimResults=false;deviceRecognition.maxAlternatives=1;
- $("deviceVoiceTranscript").textContent="أستمع إليك...";
- deviceRecognition.onresult=e=>{
-  const spoken=e.results[0][0].transcript;
-  $("deviceVoiceTranscript").textContent="سمعت: "+spoken;
-  pendingDeviceAction=parseDeviceVoice(spoken);
-  $("deviceVoiceAction").textContent=pendingDeviceAction?"الأمر المفهوم: "+JSON.stringify(pendingDeviceAction):"لم أفهم الأمر أو أنه غير مدعوم في النسخة الحالية. لم يتم إرسال أي شيء.";
-  $("confirmDeviceVoice").disabled=!pendingDeviceAction;
+ if(!SR){$("deviceVoiceTranscript").textContent="التعرف على الصوت غير مدعوم في هذا المتصفح. استخدم Chrome أو Edge.";return}
+ let rec;try{rec=new SR()}catch(e){$("deviceVoiceTranscript").textContent="تعذر تهيئة الميكروفون: "+e.message;return}
+ clearPendingDeviceAction();const epoch=++deviceRecognitionEpoch;deviceRecognition=rec;deviceRecognitionActive=true;
+ rec.lang="ar-EG";rec.continuous=false;rec.interimResults=true;rec.maxAlternatives=3;
+ $("deviceVoiceTranscript").textContent="جارٍ تشغيل الميكروفون...";$("startDeviceVoice").disabled=true;$("stopDeviceVoice").disabled=false;
+ let finalText="";
+ rec.onstart=()=>{if(epoch===deviceRecognitionEpoch)$("deviceVoiceTranscript").textContent="أستمع إليك الآن... قل أمرًا واحدًا ثم توقف."};
+ rec.onresult=e=>{
+  if(epoch!==deviceRecognitionEpoch)return;let interim="";
+  for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i],v=r[0]?.transcript||"";if(r.isFinal)finalText=(finalText+" "+v).trim();else interim=(interim+" "+v).trim()}
+  $("deviceVoiceTranscript").textContent="أسمع: "+(finalText||interim||"...");
+  if(finalText){pendingDeviceAction=parseDeviceVoice(finalText);$("deviceVoiceTranscript").textContent="سمعت: "+finalText;$("deviceVoiceAction").textContent=pendingDeviceAction?"الأمر الذي فهمته: "+JSON.stringify(pendingDeviceAction):"لم أفهم الأمر أو أنه غير مدعوم. لم يُرسل أي أمر إلى الجهاز.";$("confirmDeviceVoice").disabled=!pendingDeviceAction}
  };
- deviceRecognition.onerror=e=>{$("deviceVoiceTranscript").textContent="تعذر التعرف على الصوت: "+e.error};
- deviceRecognition.start();
+ rec.onerror=e=>{
+  if(epoch!==deviceRecognitionEpoch)return;
+  const messages={"not-allowed":"إذن الميكروفون مرفوض. اسمح لـ ECHO باستخدام الميكروفون من إعدادات الموقع.","no-speech":"لم أسمع كلامًا. حاول مرة أخرى.","audio-capture":"لم يتم العثور على ميكروفون متاح.","network":"تعذر الاتصال بخدمة التعرف على الصوت.","aborted":"تم إيقاف الاستماع."};
+  $("deviceVoiceTranscript").textContent=messages[e.error]||("تعذر التعرف على الصوت: "+e.error);
+ };
+ rec.onend=()=>{if(epoch!==deviceRecognitionEpoch)return;deviceRecognition=null;deviceRecognitionActive=false;$("startDeviceVoice").disabled=false;$("stopDeviceVoice").disabled=true;if(!finalText)$("deviceVoiceTranscript").textContent="انتهى الاستماع دون التقاط كلام واضح. اضغط «ابدأ الاستماع» وحاول مرة أخرى."};
+ try{rec.start()}catch(e){deviceRecognition=null;deviceRecognitionActive=false;$("startDeviceVoice").disabled=false;$("stopDeviceVoice").disabled=true;$("deviceVoiceTranscript").textContent="تعذر بدء الميكروفون: "+e.message}
 };
+$("stopDeviceVoice").onclick=()=>stopDeviceRecognition("تم إيقاف الاستماع.");
 $("confirmDeviceVoice").onclick=async()=>{
- const token=localStorage.getItem(DEVICE_TOKEN_KEY);
- if(!token||!pendingDeviceAction)return;
- $("confirmDeviceVoice").disabled=true;
+ const token=localStorage.getItem(DEVICE_TOKEN_KEY),action=pendingDeviceAction;if(!token||!action)return;
+ pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="تم إرسال الأمر. انتظر نافذة موافقة Windows...";
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),55000);
  try{
-  const response=await fetch(DEVICE_AGENT_URL+"/command",{method:"POST",mode:"cors",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action:pendingDeviceAction})});
-  const data=await response.json();
-  $("deviceVoiceAction").textContent=data.ok?data.message:("لم ينفذ الأمر: "+(data.error||"خطأ غير معروف"));
- }catch(e){$("deviceVoiceAction").textContent="تعذر الاتصال بالوسيط المحلي: "+e.message}
- finally{pendingDeviceAction=null}
+  const response=await fetch(DEVICE_AGENT_URL+"/command",{method:"POST",mode:"cors",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action}),signal:c.signal});
+  const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||"رفض الوسيط الأمر أو تعذر تنفيذه.");
+  $("deviceVoiceAction").textContent="تم التنفيذ: "+(data.message||"اكتمل الأمر.");
+ }catch(e){$("deviceVoiceAction").textContent=e.name==="AbortError"?"انتهت مهلة انتظار موافقة Windows.":"لم ينفذ الأمر: "+e.message}
+ finally{clearTimeout(t);$("confirmDeviceVoice").disabled=true}
 };
-document.addEventListener("keydown",e=>{
- if(e.key==="Escape"&&$("deviceModal").classList.contains("show"))$("closeDeviceModal").click();
-});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&deviceVoiceModal.classList.contains("show"))$("closeDeviceVoice").click();if(e.key==="Escape"&&$("deviceModal").classList.contains("show"))$("closeDeviceModal").click()});
 
 /* SHARE */
 $("shareBtn").onclick=async()=>{
