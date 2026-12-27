@@ -1954,31 +1954,49 @@ async function transcribeWithElevenLabs(env, bytes, mimeType) {
   return { text: data.text, language: data.language_code || "", provider: "elevenlabs" };
 }
 
+function voiceBytesToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
 async function transcribeVoice(env, body) {
   const bytes = decodeVoiceAudio(body.audioBase64);
-  const hint = typeof body.languageHint === "string" ? body.languageHint.slice(0, 20) : "";
+  // ECHO is Arabic-first: never let an uninitialized browser hint default Whisper to English.
+  const requestedHint = typeof body.languageHint === "string" ? body.languageHint.slice(0, 20).toLowerCase() : "";
+  const language = requestedHint.startsWith("en") ? "en" : "ar";
   if (!env.AI) throw new EchoError("محرك Whisper السحابي غير متاح حاليًا.", 503);
 
   try {
-    const result = await env.AI.run("@cf/openai/whisper", {
-      audio: Array.from(bytes)
+    const result = await env.AI.run("@cf/openai/whisper-large-v3-turbo", {
+      audio: voiceBytesToBase64(bytes),
+      task: "transcribe",
+      language,
+      initial_prompt: language === "ar"
+        ? "Transcribe the speech in Arabic exactly as spoken, especially Egyptian Arabic dialect. Keep English technical terms and names in English when the speaker says them. Do not translate the speech into English. Preserve the original wording."
+        : "Transcribe the speech in English exactly as spoken. Do not translate.",
+      vad_filter: true
     });
     const text = typeof result?.text === "string" ? result.text.trim() : "";
     if (!text) throw new Error("Whisper returned an empty transcript.");
-    const detected = inferVoiceLanguage(text, result?.language || hint);
+    const providerLanguage = result?.transcription_info?.language || result?.language || language;
+    const detected = inferVoiceLanguage(text, providerLanguage);
     return {
       text: text.slice(0, 8000),
       language: detected.language,
       dialect: detected.dialect,
       dialectName: detected.dialectName,
       confidence: detected.confidence,
-      provider: "cloudflare_whisper",
+      provider: "cloudflare_whisper_large_v3_turbo",
       attempts: 1
     };
   } catch (error) {
-    console.error("Cloudflare Whisper failed:", String(error?.message || error).slice(0, 240));
+    console.error("Cloudflare Whisper Arabic STT failed:", String(error?.message || error).slice(0, 240));
     throw new EchoError(
-      "تعذر التعرف على الصوت عبر Whisper السحابي المجاني. قد تكون الحصة اليومية انتهت أو صيغة التسجيل غير مدعومة. جرّب تسجيلًا أقصر أو أعد المحاولة لاحقًا.",
+      "تعذر التعرف على الصوت. جرّب تسجيلًا أقصر وتأكد من وضوح الميكروفون، ثم أعد المحاولة.",
       503
     );
   }
