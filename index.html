@@ -2951,7 +2951,7 @@ async function startVoiceFallback(){
  try{
   const providers=await loadVoiceProviders();
   const hasServerStt=providers.some(p=>["sixtydb","deepgram","elevenlabs"].includes(p.id)&&p.configured);
-  if(!hasServerStt){voiceFallbackMode="browser";if(!SR){setVoiceState("لا يوجد محرك صوت متاح","أضف مفتاح أحد محركات الصوت إلى Cloudflare.");return}if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(navigator.language||"ar");startListening();return}
+  if(!hasServerStt){voiceFallbackMode="browser";if(!SR){setVoiceState("لا يوجد محرك صوت متاح","أضف مفتاح أحد محركات الصوت إلى Cloudflare.");return}if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG");startListening();return}
   voiceFallbackMode="server";
   voiceRecorderStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x));
@@ -2961,7 +2961,7 @@ async function startVoiceFallback(){
   voiceRecorder.onstart=()=>{setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي، ثم أوقف الاستماع لإرسال كلامك.","listening");$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false};
   voiceRecorder.onstop=()=>{const blob=new Blob(voiceRecorderChunks,{type:voiceRecorder.mimeType||"audio/webm"});voiceRecorder=null;if(!voiceMode){if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}return}processVoiceFallbackBlob(blob)};
   voiceRecorder.start();
- }catch(e){console.warn("Voice fallback start:",e);setVoiceState("تعذر تشغيل المحرك الاحتياطي",e.message||"تحقق من الميكروفون.");if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}if(SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=navigator.language||"ar";startListening()}}
+ }catch(e){console.warn("Voice fallback start:",e);setVoiceState("تعذر تشغيل المحرك الاحتياطي",e.message||"تحقق من الميكروفون.");if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}if(SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG");startListening()}}
 }
 async function processVoiceFallbackBlob(blob){
  if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}
@@ -2981,7 +2981,7 @@ async function processVoiceFallbackBlob(blob){
  }catch(e){
   console.warn("Voice transcription:",e);
   setVoiceState("تعذر فهم التسجيل",e.message||"نجرب التعرف الصوتي في المتصفح...");
-  if(voiceMode&&SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(navigator.language||"ar");setTimeout(()=>{if(voiceMode)startListening()},500)}
+  if(voiceMode&&SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG");setTimeout(()=>{if(voiceMode)startListening()},500)}
  }
 }
 async function speakTextWithProvider(text,onEnd){
@@ -3128,7 +3128,7 @@ async function closeVoiceMode(){
 }
 function setupVoice(){
  if(!SR)return;
- recognition=new SR();recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(navigator.language||"ar");recognition.continuous=false;recognition.interimResults=true;
+ recognition=new SR();recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG");recognition.continuous=false;recognition.interimResults=true;
  recognition.onstart=()=>{
   listening=true;$("micBtn").classList.add("active");
   if(voiceMode){
