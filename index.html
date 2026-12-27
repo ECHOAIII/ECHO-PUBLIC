@@ -3168,7 +3168,7 @@ async function closeVoiceMode(){
  voiceMode=false;shouldSendVoice=false;await stopGeminiVoice();if(voiceRecorder){try{voiceRecorder.stop()}catch(e){}voiceRecorder=null}if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}voiceFallbackMode="";
  if(recognition&&listening){try{recognition.stop()}catch(e){}}
  if(window.speechSynthesis)window.speechSynthesis.cancel();
- if(activeVoiceAudio){activeVoiceAudio.pause();activeVoiceAudio.src="";activeVoiceAudio=null}
+ if(activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio.pause();activeVoiceAudio.removeAttribute("src");activeVoiceAudio=null}
  if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
  $("voiceModal").classList.remove("show");$("voiceModeBtn").classList.remove("active");
  $("voiceOrb").className="voice-orb";$("voiceStatus").classList.remove("show");
@@ -3252,7 +3252,7 @@ $("stopVoiceBtn").onclick=async()=>{
 };
 $("stopAudioBtn").onclick=()=>{
  if(window.speechSynthesis)window.speechSynthesis.cancel();
- if(activeVoiceAudio){activeVoiceAudio.pause();activeVoiceAudio.src="";activeVoiceAudio=null}
+ if(activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio.pause();activeVoiceAudio.removeAttribute("src");activeVoiceAudio=null}
  if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
  const liveAudio=$("liveVoiceAudio");if(liveAudio&&!liveAudio.paused)liveAudio.pause();
  if(voiceMode)setVoiceState("تم إيقاف الصوت","تم إيقاف تشغيل الرد الحالي. يمكنك متابعة التحدث.");
