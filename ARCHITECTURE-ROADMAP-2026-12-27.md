@@ -270,3 +270,14 @@ Track active source lines separately from tests and documentation. Do not count 
 - The authenticated B2 extraction endpoint now routes text formats and supported document formats through the appropriate bounded parser. The UI requests cloud extraction for TXT/CSV/JSON/etc plus PDF/DOCX/XLSX when cloud file saving is enabled.
 - No database schema or stored user data changes. OCR for image files and scanned PDF pages is not yet enabled; it needs a separately selected vision/OCR backend and explicit cost/privacy handling.
 - Added synthetic ZIP/PDF fixtures and CI checks. A successful CI run is required before treating this as verified. GitHub changes still do not deploy the dashboard Worker automatically.
+
+
+## Local OCR and mobile compatibility milestone — 2026-12-27
+
+- Image text recognition uses Tesseract.js 5.1.1 in the user's browser with Arabic and English language data. The image bytes are not forwarded through the normal chat reply path; only extracted text is attached to the message context.
+- The OCR script loader now clears a failed cached promise so a user can retry without reloading the page. Language assets use the browser cache where supported.
+- OCR worker startup tries the Blob-backed worker path first and falls back to the regular worker URL when browser privacy settings or mobile Safari block Blob workers.
+- Image preparation uses object URLs rather than duplicating the original image into a base64 data URL. It releases object URLs and canvas backing memory after compression, applies a 15 MiB source-file cap and a 40-megapixel guard, and scales mobile/low-memory devices to 1,100 pixels.
+- OCR workers are terminated in a `finally` block after processing the selected images, including when a later extraction step fails.
+- The interface gives an explicit processing notice before local extraction starts. This does not guarantee that every mobile browser supports OCR; real-device acceptance is still required.
+- No database changes and no paid OCR/vision API added. Local OCR extracts visible text only; it does not understand the full visual meaning of a photo or guarantee handwriting recognition.
