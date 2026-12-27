@@ -31,4 +31,34 @@ const unknown = buildAgentInstruction({ roles: ["evil_role", "coordinator"] });
 assert.ok(!unknown.includes("evil_role"));
 assert.ok(unknown.includes("منسق المهمة"));
 
+
+import { shouldRunAgentReview, buildAgentReviewConversation } from "../src/brain/agent-orchestrator.js";
+
+assert.equal(shouldRunAgentReview({
+  cognitionPlan: { complexity: "high" },
+  agentPlan: { roles: ["coordinator", "reviewer"] }
+}), true);
+assert.equal(shouldRunAgentReview({
+  voiceMode: true,
+  cognitionPlan: { complexity: "high" },
+  agentPlan: { roles: ["reviewer"] }
+}), false);
+assert.equal(shouldRunAgentReview({
+  cognitionPlan: { complexity: "medium" },
+  agentPlan: { roles: ["reviewer"] }
+}), false);
+assert.equal(shouldRunAgentReview({
+  cognitionPlan: { complexity: "high" },
+  agentPlan: { roles: ["coordinator"] }
+}), false);
+
+const reviewInput = buildAgentReviewConversation(
+  [{ role: "system", content: "system" }, { role: "user", content: "question" }],
+  "draft answer"
+);
+assert.equal(reviewInput.length, 4);
+assert.equal(reviewInput[2].content, "draft answer");
+assert.ok(reviewInput[3].content.includes("مراجع مستقل"));
+assert.ok(reviewInput[3].content.includes("لا تضف حقائق"));
+
 console.log("ECHO specialist agent orchestration tests passed.");
