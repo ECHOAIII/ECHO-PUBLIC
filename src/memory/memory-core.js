@@ -27,6 +27,118 @@ export async function loadMemories(env, visitorId) {
   }
 }
 
+
+function memoryContentHash(content) {
+  let hash = 2166136261;
+  for (const char of String(content || "")) {
+    hash ^= char.codePointAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+function readStoredEmbedding(metadataJson, content) {
+  try {
+    const metadata = JSON.parse(metadataJson || "{}");
+    if (metadata.contentHash !== memoryContentHash(content)) return null;
+    const vector = metadata.embedding;
+    return Array.isArray(vector) && vector.length >= 64 && vector.length <= 2048 &&
+      vector.every(value => Number.isFinite(Number(value)))
+      ? vector.map(Number)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadMemoryCandidates(env, visitorId, limit = 100) {
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 100));
+  try {
+    const result = await env.DB.prepare(`
+      SELECT
+        m.id, m.content, m.category, m.created_at,
+        mm.embedding_model, mm.metadata_json, mm.status
+      FROM memories AS m
+      LEFT JOIN memory_metadata AS mm
+        ON mm.memory_id = m.id
+        AND mm.visitor_id = m.visitor_id
+      WHERE m.visitor_id = ?
+        AND (mm.status IS NULL OR mm.status = 'active')
+      ORDER BY m.id DESC
+      LIMIT ?
+    `).bind(visitorId, safeLimit).all();
+
+    return (result.results || [])
+      .filter(row => row.content)
+      .map(row => ({
+        id: row.id,
+        content: row.content,
+        category: row.category || "general",
+        created_at: row.created_at,
+        embedding: readStoredEmbedding(row.metadata_json, row.content),
+        embeddingModel: row.embedding_model || null
+      }));
+  } catch (error) {
+    console.warn("Semantic memory metadata unavailable; using owner-scoped keyword fallback:", error?.message || error);
+    const legacy = await loadMemories(env, visitorId);
+    return legacy.map(row => ({ ...row, embedding: null, embeddingModel: null }));
+  }
+}
+
+export async function saveMemoryEmbedding(env, visitorId, memoryId, vector, model = "@cf/baai/bge-m3", content = "") {
+  if (!Array.isArray(vector) || vector.length < 64 || vector.length > 2048 ||
+      !vector.every(value => Number.isFinite(Number(value)))) return false;
+
+  try {
+    const existing = await env.DB.prepare(`
+      SELECT metadata_json
+      FROM memory_metadata
+      WHERE memory_id = ? AND visitor_id = ?
+      LIMIT 1
+    `).bind(memoryId, visitorId).first();
+
+    let metadata = {};
+    try { metadata = JSON.parse(existing?.metadata_json || "{}"); } catch { metadata = {}; }
+    metadata.embedding = vector.map(Number);
+    metadata.contentHash = memoryContentHash(content);
+
+    const category = await env.DB.prepare(`
+      SELECT category FROM memories
+      WHERE id = ? AND visitor_id = ?
+      LIMIT 1
+    `).bind(memoryId, visitorId).first();
+    if (!category) return false;
+
+    const memoryType = category.category === "preference" ? "preference"
+      : category.category === "goal" ? "goal"
+      : category.category === "project" || category.category === "work" || category.category === "education" ? "experience"
+      : "fact";
+
+    await env.DB.prepare(`
+      INSERT INTO memory_metadata
+        (memory_id, visitor_id, memory_type, embedding_model, content_hash, metadata_json)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(memory_id) DO UPDATE SET
+        embedding_model = excluded.embedding_model,
+        content_hash = excluded.content_hash,
+        metadata_json = excluded.metadata_json,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE memory_metadata.visitor_id = excluded.visitor_id
+    `).bind(
+      memoryId,
+      visitorId,
+      memoryType,
+      String(model).slice(0, 100),
+      memoryContentHash(content),
+      JSON.stringify(metadata)
+    ).run();
+    return true;
+  } catch (error) {
+    console.warn("Memory embedding persistence unavailable:", error?.message || error);
+    return false;
+  }
+}
+
 export async function saveMemory(
   env,
   visitorId,
