@@ -1,7 +1,7 @@
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "10.4";
+const VERSION = "10.5";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -1024,14 +1024,14 @@ function validateAttachments(attachments) {
       );
     }
 
-    const name = file.name.trim().slice(0, 160);
-    const text = file.text.trim();
+    const name = file.name.trim().slice(0, 160) || "ملف بدون اسم";
+    const extractedText = file.text.trim();
 
-    if (!name || !text) {
-      throw new EchoError(
-        "أحد الملفات لا يحتوي على نص قابل للقراءة."
-      );
-    }
+    // Empty extraction must not abort the whole chat request.
+    // Keep the attachment name and tell the model honestly that
+    // the browser could not extract its contents (e.g. scanned PDF).
+    const text = extractedText ||
+      "تعذر استخراج نص قابل للقراءة من هذا الملف داخل المتصفح. قد يكون الملف ممسوحاً ضوئياً أو محمياً أو بصيغة لا يدعمها مستخرج النص. لا تفترض محتواه؛ اطلب من المستخدم نسخة قابلة للبحث أو صوراً واضحة للصفحات.";
 
     if (text.length > MAX_ATTACHMENT_LENGTH) {
       throw new EchoError(
