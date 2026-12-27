@@ -1135,7 +1135,7 @@ async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1")
   const imagePart = responseParts.find(part => part?.inlineData?.data || part?.inline_data?.data);
   const imageData = imagePart?.inlineData || imagePart?.inline_data;
   if (!imageData?.data || !/^image\/(png|jpeg|webp)$/i.test(imageData.mimeType || imageData.mime_type || "")) {
-    const note = responseParts.map(part => part?.text || "").join("\\n").trim();
+    const note = responseParts.map(part => part?.text || "").join("\n").trim();
     console.error("Gemini image response contained no image:", note.slice(0, 300));
     throw new EchoError("لم يُرجع نموذج Gemini صورة فعلية. حاول بوصف أوضح.", 502);
   }
@@ -1143,7 +1143,7 @@ async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1")
   return {
     mimeType: imageData.mimeType || imageData.mime_type,
     data: imageData.data,
-    text: responseParts.map(part => part?.text || "").join("\\n").trim().slice(0, 1200)
+    text: responseParts.map(part => part?.text || "").join("\n").trim().slice(0, 1200)
   };
 }
 
