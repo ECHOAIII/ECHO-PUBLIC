@@ -17,7 +17,7 @@ export function getCloudTextExtension(fileName) {
 export function isCloudTextFile(fileName, contentType = "") {
   const ext = getCloudTextExtension(fileName);
   if (TEXT_EXTENSIONS.has(ext)) return true;
-  return /^(text\\/(plain|csv|tab-separated-values|markdown|xml|html|css|javascript)|application\\/(json|xml))$/i.test(String(contentType || "").split(";")[0].trim());
+  return /^(text\/(plain|csv|tab-separated-values|markdown|xml|html|css|javascript)|application\/(json|xml))$/i.test(String(contentType || "").split(";")[0].trim());
 }
 export function extractCloudText(bytes, fileName, contentType = "") {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes || 0);
@@ -27,12 +27,13 @@ export function extractCloudText(bytes, fileName, contentType = "") {
   if (!bytes.byteLength || bytes.byteLength > MAX_CLOUD_TEXT_BYTES) {
     throw new Error("Cloud text file size is outside the allowed range.");
   }
-  const nulCount = bytes.reduce((n, value) => n + (value === 0 ? 1 : 0), 0);
+  let nulCount = 0;
+  for (const value of bytes) if (value === 0) nulCount++;
   if (nulCount / bytes.byteLength > 0.01) throw new Error("File does not appear to be valid text.");
   let text;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
   catch { text = new TextDecoder("windows-1252").decode(bytes); }
-  text = text.replace(/^\\uFEFF/, "").replace(/\\u0000/g, "").replace(/\\r\\n?/g, "\\n").trim();
+  text = text.replace(/^\uFEFF/, "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
   if (!text) return { supported: true, text: "", truncated: false, characters: 0 };
   const truncated = text.length > MAX_CLOUD_TEXT_CHARS;
   if (truncated) text = text.slice(0, MAX_CLOUD_TEXT_CHARS);
