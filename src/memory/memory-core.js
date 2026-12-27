@@ -9,6 +9,12 @@ export async function loadMemories(env, visitorId) {
       SELECT id, content, category, created_at
       FROM memories
       WHERE visitor_id = ?
+        AND NOT EXISTS (
+          SELECT 1 FROM memory_metadata AS mm
+          WHERE mm.memory_id = memories.id
+            AND mm.visitor_id = memories.visitor_id
+            AND mm.status IN ('pending_review', 'archived', 'outdated')
+        )
       ORDER BY id DESC
       LIMIT 30
     `).bind(visitorId).all();
@@ -382,7 +388,7 @@ export async function saveMemory(
           INSERT OR IGNORE INTO memory_metadata
             (memory_id, visitor_id, memory_type, confidence, importance, status,
              valid_from, metadata_json)
-          VALUES (?, ?, ?, ?, ?, 'active', CURRENT_TIMESTAMP, ?)
+          VALUES (?, ?, ?, ?, ?, 'pending_review', CURRENT_TIMESTAMP, ?)
         `).bind(
           memoryId,
           visitorId,
