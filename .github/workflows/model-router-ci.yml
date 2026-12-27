@@ -1,0 +1,53 @@
+name: ECHO Smart Model Router Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "worker-cloudflare-editor.js"
+      - ".github/workflows/model-router-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "worker-cloudflare-editor.js"
+      - ".github/workflows/model-router-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker module syntax
+        run: node --input-type=module --check < worker-cloudflare-editor.js
+      - name: Verify router safeguards
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const source = fs.readFileSync("worker-cloudflare-editor.js", "utf8");
+          const required = [
+            'const MODEL = "@cf/zai-org/glm-4.7-flash";',
+            'const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";',
+            'function selectModelRoute(userText)',
+            'function getModelRequestOptions(model, conversation, reasoningEffort)',
+            'automaticFallback: true',
+            'if (route.fallback && route.fallback !== route.primary)'
+          ];
+          for (const token of required) {
+            if (!source.includes(token)) throw new Error("Missing router requirement: " + token);
+          }
+          if (/env\.AI\.run\(MODEL,\s*\{/.test(source)) {
+            throw new Error("Legacy single-model direct call remains in the response path.");
+          }
+          if (!source.includes('const VERSION = "10.9";')) {
+            throw new Error("Worker version was not incremented.");
+          }
+          console.log("Model router safeguards verified.");
+          NODE
