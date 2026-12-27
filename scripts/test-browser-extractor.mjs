@@ -38,4 +38,41 @@ await assert.rejects(
   /صيغة الملف غير مدعومة/
 );
 
-console.log("ECHO browser file extraction core tests passed.");
+
+// Mobile-compatible OCR worker: retry without Blob workers when the browser blocks them.
+const originalWindow=globalThis.window;
+const workerCalls=[];
+let shouldFailBlobWorker=true;
+const fakeWorker={async recognize(){return {data:{text:"مرحبا ECHO"}}},async terminate(){this.terminated=true}};
+globalThis.window={
+ Tesseract:{
+  async createWorker(language,threads,options){
+   workerCalls.push({language,threads,options});
+   if(options.workerBlobURL===true&&shouldFailBlobWorker)throw Error("Blob workers blocked");
+   return fakeWorker;
+  }
+ }
+};
+try{
+ const {createEchoOcrWorker,ocrImageSource}=await import("../src/files/browser-extractor.js?mobile-ocr-test");
+ const worker=await createEchoOcrWorker();
+ assert.equal(worker,fakeWorker);
+ assert.equal(workerCalls.length,2);
+ assert.equal(workerCalls[0].language,"ara+eng");
+ assert.equal(workerCalls[0].threads,1);
+ assert.equal(workerCalls[0].options.workerBlobURL,true);
+ assert.equal(workerCalls[1].options.workerBlobURL,false);
+ assert.match(workerCalls[1].options.langPath,/tessdata/);
+ assert.equal(await ocrImageSource("image-data",worker),"مرحبا ECHO");
+ assert.equal(fakeWorker.terminated,undefined,"shared OCR worker must remain alive until caller finishes");
+ shouldFailBlobWorker=false;
+ workerCalls.length=0;
+ const direct=await createEchoOcrWorker();
+ assert.equal(direct,fakeWorker);
+ assert.equal(workerCalls.length,1,"supported Blob worker should not trigger fallback");
+}finally{
+ if(originalWindow===undefined)delete globalThis.window;
+ else globalThis.window=originalWindow;
+}
+
+console.log("ECHO browser file extraction core and mobile OCR tests passed.");
