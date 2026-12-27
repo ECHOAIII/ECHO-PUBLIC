@@ -68,10 +68,27 @@ async function createB2PresignedUrl(env, method, objectKey, expiresSeconds = 600
 
 // B2 helpers are inlined below so this file can be pasted into the Cloudflare dashboard editor.
 const MODEL = "@cf/zai-org/glm-4.7-flash";
+const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const MODEL_ROUTER_VERSION = "2.0.0";
+
+// Curated open-weight chat models not listed by Cloudflare as requiring paid billing.
+// Workers AI's free daily Neuron allowance is shared across all models.
+const MODEL_REGISTRY = [
+  { id: MODEL, role: "fast multilingual default", tags: ["fast", "general", "arabic", "reasoning", "code"], priority: 100 },
+  { id: REASONING_MODEL, role: "deep reasoning and vision", tags: ["reasoning", "research", "vision", "general", "arabic"], priority: 96 },
+  { id: "@cf/openai/gpt-oss-120b", role: "advanced reasoning and agentic tasks", tags: ["reasoning", "research", "code", "agent"], priority: 92 },
+  { id: "@cf/qwen/qwen3.8-27b", role: "multimodal reasoning and long context", tags: ["reasoning", "research", "vision", "arabic", "general"], priority: 90 },
+  { id: "@cf/qwen/qwen2.5-coder-32b-instruct", role: "programming and code review", tags: ["code", "reasoning", "agent"], priority: 89 },
+  { id: "@cf/meta/llama-4-scout-17b-16e-instruct", role: "image understanding and multimodal tasks", tags: ["vision", "reasoning", "general"], priority: 86 },
+  { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", role: "multilingual and vision-capable general tasks", tags: ["arabic", "general", "vision", "research"], priority: 84 },
+  { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
+  { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
+  { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 }
+];
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "10.8";
+const VERSION = "11.0";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -2018,13 +2035,150 @@ async function deleteConversation(env, visitorId, body) {
 function getReasoningEffort(userText) {
   const text = String(userText || "");
   const complexIntent =
-    /(?:حلل|تحليل عميق|استدلال|قارن|مقارنة شاملة|صمم|هندس|خطط|برهن|أثبت|اشتق|حل خطوة بخطوة|صحح الكود|اكتشف الخطأ|راجع الكود|بحث علمي|دراسة جدوى|تقرير شامل|خوارزمية|معادلة|احتمالات|إحصاء|قانونياً|طبيًا|تشخيص تفريقي|architecture|debug|deep analysis|compare|design|prove|derive|step by step|comprehensive|research paper)/i.test(text);
+    /(?:حلل|تحليل عميق|استدلال|قارن|مقارنة شاملة|صمم|هندس|خطط|برهن|أثبت|اشتق|حل خطوة بخطوة|صحح الكود|اكتشف الخطأ|راجع الكود|بحث علمي|دراسة جدوى|تقرير شامل|خوارزمية|معادلة|احتمالات|إحصاء|قانونياً|طبيًا|تشخيص تفريقي|اكتب برنامج|طوّر|تطوير|حل مشكلة|اشرح بالتفصيل|architecture|debug|deep analysis|compare|design|prove|derive|step by step|comprehensive|research paper|refactor|implement|optimize)/i.test(text);
   return complexIntent || text.length > 1200 ? "high" : "medium";
+}
+
+function getModelRoutingText(userContent) {
+  if (typeof userContent === "string") return userContent;
+  if (Array.isArray(userContent)) {
+    return userContent.map(part => typeof part === "string" ? part : String(part?.text || "")).join(" ");
+  }
+  return String(userContent || "");
+}
+
+function classifyModelTask(userContent) {
+  const text = getModelRoutingText(userContent);
+  const parts = Array.isArray(userContent) ? userContent : [];
+  const hasImagePayload = parts.some(part =>
+    part?.type === "image" ||
+    part?.type === "input_image" ||
+    part?.type === "image_url" ||
+    Boolean(part?.image_url || part?.image || String(part?.mimeType || part?.media_type || "").startsWith("image/"))
+  );
+  const tags = new Set(["general"]);
+  if (hasImagePayload || /(?:صورة|صور|الصورة|حلل الصورة|image|photo|screenshot|vision)/i.test(text)) tags.add("vision");
+  if (/(?:كود|برمجة|برنامج|برمج|بايثون|جافا|جافاسكريبت|تصحيح|debug|code|coding|refactor|implement|software|api)/i.test(text)) tags.add("code");
+  if (/(?:حلل|تحليل عميق|استدلال|برهن|أثبت|اشتق|رياضيات|معادلة|منطق|خطوة بخطوة|reasoning|proof|derive|deep analysis|complex)/i.test(text)) tags.add("reasoning");
+  if (/(?:بحث|مصادر|دراسة|بحث علمي|مراجع|ورقة علمية|research|citations|literature review)/i.test(text)) tags.add("research");
+  if (/(?:بسرعة|باختصار|سريع|quick|brief|short answer)/i.test(text)) tags.add("fast");
+  if (/[\u0600-\u06FF]/.test(text)) tags.add("arabic");
+  return tags;
+}
+
+function selectModelRoute(userContent) {
+  const userText = getModelRoutingText(userContent);
+  const reasoningEffort = getReasoningEffort(userText);
+  const taskTags = classifyModelTask(userContent);
+  if (reasoningEffort === "high") taskTags.add("reasoning");
+
+  // Explicit task priorities ensure specialist models are tried before the general model.
+  let preferredIds = [];
+  if (taskTags.has("vision")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/qwen/qwen3.8-27b",
+      "@cf/meta/llama-4-scout-17b-16e-instruct",
+      "@cf/mistralai/mistral-small-3.1-24b-instruct"
+    ];
+  } else if (taskTags.has("code")) {
+    preferredIds = [
+      "@cf/qwen/qwen2.5-coder-32b-instruct",
+      "@cf/openai/gpt-oss-120b",
+      MODEL,
+      "@cf/openai/gpt-oss-20b",
+      "@cf/ibm-granite/granite-4.0-h-micro"
+    ];
+  } else if (taskTags.has("research")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-120b",
+      "@cf/qwen/qwen3.8-27b",
+      MODEL
+    ];
+  } else if (taskTags.has("reasoning")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-120b",
+      "@cf/qwen/qwen3.8-27b",
+      MODEL
+    ];
+  } else if (taskTags.has("fast")) {
+    preferredIds = [
+      MODEL,
+      "@cf/openai/gpt-oss-20b",
+      "@cf/ibm-granite/granite-4.0-h-micro"
+    ];
+  } else if (taskTags.has("arabic")) {
+    preferredIds = [
+      MODEL,
+      REASONING_MODEL,
+      "@cf/qwen/qwen3.8-27b",
+      "@cf/mistralai/mistral-small-3.1-24b-instruct"
+    ];
+  } else {
+    preferredIds = [
+      MODEL,
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-20b",
+      "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    ];
+  }
+
+  const remainingIds = MODEL_REGISTRY
+    .slice()
+    .sort((a, b) => b.priority - a.priority)
+    .map(model => model.id);
+  const models = [...new Set([...preferredIds, ...remainingIds])];
+  return {
+    primary: models[0] || MODEL,
+    fallback: models[1] || REASONING_MODEL,
+    models,
+    task: [...taskTags].filter(tag => tag !== "general").join(",") || "general",
+    tier: reasoningEffort === "high" ? "deep_reasoning" : "adaptive",
+    reasoningEffort
+  };
+}
+
+function getModelRequestOptions(model, conversation, reasoningEffort) {
+  if (model === MODEL) {
+    return {
+      messages: conversation,
+      max_completion_tokens: reasoningEffort === "high" ? 4096 : 3072,
+      reasoning_effort: reasoningEffort,
+      chat_template_kwargs: {
+        enable_thinking: true,
+        clear_thinking: true
+      }
+    };
+  }
+  if (model === REASONING_MODEL || model === "@cf/openai/gpt-oss-120b") {
+    return {
+      messages: conversation,
+      max_completion_tokens: 4096
+    };
+  }
+  return {
+    messages: conversation,
+    max_tokens: 4096
+  };
+}
+
+function isGlobalQuotaError(error) {
+  const message = String(error?.message || error || "").toLowerCase();
+  return /daily.{0,30}(?:limit|quota|neuron)|(?:limit|quota).{0,30}(?:exceeded|daily|neuron)|free allocation|neurons?.{0,30}(?:exhausted|exceeded)/.test(message);
+}
+
+function extractModelReply(result) {
+  return result?.choices?.[0]?.message?.content ||
+    result?.response ||
+    result?.result ||
+    "";
 }
 
 async function generateReply(env, messages, context) {
   const lastUserMessage = [...messages].reverse().find(message => message.role === "user");
-  const reasoningEffort = getReasoningEffort(lastUserMessage?.content || "");
+  const route = selectModelRoute(lastUserMessage?.content || "");
   const conversation = [
     {
       role: "system",
@@ -2059,40 +2213,37 @@ async function generateReply(env, messages, context) {
     }
   }
 
-  let result;
+  const candidates = route.models;
 
-  try {
-    result = await env.AI.run(MODEL, {
-      messages: conversation,
-      max_completion_tokens: reasoningEffort === "high" ? 4096 : 3072,
-      reasoning_effort: reasoningEffort,
-      chat_template_kwargs: {
-        enable_thinking: true,
-        clear_thinking: true
+  let reply = "";
+  for (let index = 0; index < candidates.length; index++) {
+    const model = candidates[index];
+    try {
+      const result = await env.AI.run(
+        model,
+        getModelRequestOptions(model, conversation, route.reasoningEffort)
+      );
+      reply = extractModelReply(result);
+      if (typeof reply === "string" && reply.trim()) break;
+      throw new Error("Model returned an empty response.");
+    } catch (error) {
+      if (isGlobalQuotaError(error)) {
+        console.warn("ECHO Workers AI shared daily allowance appears exhausted; stopping model attempts.");
+        break;
       }
-    });
-
-  } catch (error) {
-    console.error(
-      "Cloudflare AI:",
-      error.message
-    );
-
-    throw new EchoError(
-      "تعذر الاتصال بنموذج ECHO حالياً.",
-      502
-    );
+      if (index < candidates.length - 1) {
+        console.warn("ECHO model unavailable; manager is switching to the next eligible model.");
+        continue;
+      }
+      console.error("Cloudflare AI request failed for configured model route.");
+      throw new EchoError(
+        "تعذر الاتصال بنموذج ECHO حالياً. حاول مرة أخرى لاحقاً.",
+        502
+      );
+    }
   }
 
-  const reply =
-    result?.choices?.[0]?.message?.content ||
-    result?.response ||
-    result?.result;
-
-  if (
-    typeof reply !== "string" ||
-    !reply.trim()
-  ) {
+  if (typeof reply !== "string" || !reply.trim()) {
     throw new EchoError(
       "لم يصل رد من ECHO.",
       502
@@ -2647,7 +2798,18 @@ export default {
         imageGeneration: Boolean(env.GEMINI_API_KEY),
         webSearch: Boolean(env.GEMINI_API_KEY),
         deepReasoning: true,
-        reasoningModel: MODEL,
+        reasoningModel: REASONING_MODEL,
+        modelRouter: {
+          version: MODEL_ROUTER_VERSION,
+          strategy: "task-aware-ranked-fallback",
+          defaultModel: MODEL,
+          complexTaskModel: REASONING_MODEL,
+          automaticFallback: true,
+          manager: true,
+          freeTierOnly: true,
+          modelCount: MODEL_REGISTRY.length,
+          models: MODEL_REGISTRY.map(({ id, role, tags }) => ({ id, role, tags }))
+        },
         memory: Boolean(env.DB),
         anonymousAccounts: Boolean(env.DB),
         deviceSessions: Boolean(env.DB),

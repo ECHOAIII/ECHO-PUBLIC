@@ -1,0 +1,81 @@
+name: ECHO Smart Model Router Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "worker-cloudflare-editor.js"
+      - ".github/workflows/model-router-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "worker-cloudflare-editor.js"
+      - ".github/workflows/model-router-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker module syntax
+        run: node --input-type=module --check < worker-cloudflare-editor.js
+      - name: Verify router safeguards
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const source = fs.readFileSync("worker-cloudflare-editor.js", "utf8");
+          const required = [
+            'const MODEL = "@cf/zai-org/glm-4.7-flash";',
+            'const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";',
+            'const MODEL_REGISTRY = [',
+            'function getModelRoutingText(userContent)',
+            'function classifyModelTask(userContent)',
+            'hasImagePayload',
+            'function isGlobalQuotaError(error)',
+            'manager: true',
+            'freeTierOnly: true',
+            'function selectModelRoute(userContent)',
+            'function getModelRequestOptions(model, conversation, reasoningEffort)',
+            'automaticFallback: true',
+            'const candidates = route.models;',
+            'isGlobalQuotaError(error)',
+            'neurons?.{0,30}(?:exhausted|exceeded)'
+          ];
+          for (const token of required) {
+            if (!source.includes(token)) throw new Error("Missing router requirement: " + token);
+          }
+          if (/env\.AI\.run\(MODEL,\s*\{/.test(source)) {
+            throw new Error("Legacy single-model direct call remains in the response path.");
+          }
+          const paidOnlyModels = [
+            "@cf/moonshotai/kimi-k2.6", "@cf/moonshotai/kimi-k2.7-code",
+            "@cf/zai-org/glm-5.2", "@cf/zai-org/glm-5.3",
+            "@cf/zai-org/glm-5.3-flash", "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+            "@cf/deepseek-ai/deepseek-v4.1-flash-1214", "@cf/thinkingmachines/inkling-2-small"
+          ];
+          for (const model of paidOnlyModels) {
+            if (source.includes('id: "' + model + '"')) throw new Error("Paid-only model entered the free registry: " + model);
+          }
+          const expectedModels = [
+            "@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b",
+            "@cf/qwen/qwen2.5-coder-32b-instruct", "@cf/meta/llama-4-scout-17b-16e-instruct",
+            "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+            "@cf/openai/gpt-oss-20b", "@cf/ibm-granite/granite-4.0-h-micro"
+          ];
+          for (const model of expectedModels) {
+            if (!source.includes('id: "' + model + '"')) throw new Error("Missing managed model: " + model);
+          }
+          if (!source.includes("hasImagePayload")) throw new Error("Image-aware model routing is missing.");
+          if (!source.includes('const VERSION = "11.0";')) {
+            throw new Error("Worker version was not incremented.");
+          }
+          console.log("Model router safeguards verified.");
+          NODE

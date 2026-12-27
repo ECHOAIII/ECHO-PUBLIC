@@ -33,6 +33,9 @@ jobs:
       - name: Check main API Worker JavaScript syntax
         run: node --check worker-v10.4.js && node --check b2-storage.js
 
+      - name: Check standalone Cloudflare dashboard Worker syntax
+        run: node --input-type=module --check < worker-cloudflare-editor.js
+
       - name: Check inline frontend JavaScript
         run: node scripts/check-frontend.mjs
 
