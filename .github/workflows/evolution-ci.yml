@@ -57,6 +57,12 @@ jobs:
       - name: Test bounded cloud text extraction
         run: node scripts/test-cloud-text-extractor.mjs
 
+      - name: Check cloud document extraction module syntax
+        run: node --check src/files/cloud-document-extractor.js
+
+      - name: Test bounded cloud PDF DOCX XLSX extraction
+        run: node scripts/test-cloud-document-extractor.mjs
+
       - name: Check extracted authentication core module syntax
         run: node --check src/auth/session-core.js
 
