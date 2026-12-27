@@ -22,7 +22,23 @@ concurrency:
 jobs:
   validate:
     name: Validate safe automated proposal
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # This gate is intentionally limited to the two proposal types it knows
+    # how to validate. Unrelated feature PRs must be skipped, not rejected.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (
+        (
+          github.event.pull_request.base.ref == 'main' &&
+          (
+            startsWith(github.event.pull_request.head.ref, 'update/') ||
+            startsWith(github.event.pull_request.head.ref, 'echo-repair-')
+          )
+        ) ||
+        (
+          github.event.pull_request.base.ref == 'echo-evolution' &&
+          startsWith(github.event.pull_request.head.ref, 'echo-evolution/dependencies-')
+        )
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Checkout proposed commit without persisted credentials
@@ -78,11 +94,11 @@ jobs:
           const consentMarkup = /   <label style="display:flex;align-items:center;gap:8px;color:#aaa;font-size:12px;padding:0 8px 9px;cursor:pointer">\n    <input id="memoryConsent" type="checkbox" aria-label="الموافقة على استخدام الذكريات المحفوظة في هذه المحادثة" style="accent-color:var\(--green\)"> السماح باستخدام ذكرياتي المحفوظة في هذه المحادثة \(اختياري\)\n   <\/label>\n/;
           if (consentMarkup.test(before) || !consentMarkup.test(after)) throw new Error("Unexpected memory-consent markup.");
           if (before.split("memoryConsent:true").length !== 2 ||
-              after.split('memoryConsent:$("memoryConsent").checked').length !== 2) {
+              after.split('memoryConsent:$(\"memoryConsent\").checked').length !== 2) {
             throw new Error("Unexpected memory-consent request wiring.");
           }
           const normalizedBefore = before.replace("memoryConsent:true", "memoryConsent:__EXPLICIT_CONSENT__");
-          const normalizedAfter = after.replace(consentMarkup, "").replace('memoryConsent:$("memoryConsent").checked', "memoryConsent:__EXPLICIT_CONSENT__");
+          const normalizedAfter = after.replace(consentMarkup, "").replace('memoryConsent:$(\"memoryConsent\").checked', "memoryConsent:__EXPLICIT_CONSENT__");
           if (!same(tags(normalizedBefore), tags(normalizedAfter))) throw new Error("Unexpected HTML tags or attributes changed.");
           if (!same(protectedBlocks(normalizedBefore), protectedBlocks(normalizedAfter))) throw new Error("Protected or executable content changed beyond the explicit consent allowlist.");
           if (before === after) throw new Error("No actual repair was proposed.");
