@@ -93,5 +93,5 @@ This is not million-user readiness certification. Read [SCALING-ARCHITECTURE-V10
 ## Arabic voice language correction — v10.5
 
 - Browser speech-recognition fallback now defaults to `ar-EG` when no reliable detected language is available, rather than inheriting the computer/browser locale (which may be English or another language).
-- Gemini Live speech output is configured with `language: `ar-EG`` and its system instruction explicitly requires unmistakable Arabic when the user speaks Arabic, using natural Egyptian Arabic for Egyptian speech.
+- Gemini Live speech output is configured with `language` set to `ar-EG` and its system instruction explicitly requires unmistakable Arabic when the user speaks Arabic, using natural Egyptian Arabic for Egyptian speech.
 - This repository update does not deploy the Cloudflare Worker. After publishing the Pages frontend, deploy the complete `worker-v10.4.js` file to the existing `echo-api` Worker and test a real Arabic voice round-trip.
