@@ -7,7 +7,7 @@ on:
       - ".github/workflows/build-device-agent.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -29,14 +29,3 @@ jobs:
           name: ECHO-Device-Agent-Windows
           path: device-agent/dist/ECHO-Device-Agent.exe
           if-no-files-found: error
-      - name: Publish direct download
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: |
-          gh release view device-agent-latest --repo ${{ github.repository }} 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create device-agent-latest device-agent/dist/ECHO-Device-Agent.exe --repo ${{ github.repository }} --title "ECHO Device Agent (Windows)" --notes "Official Windows device agent for ECHO. The asset is updated automatically after each successful build."
-          } else {
-            gh release upload device-agent-latest device-agent/dist/ECHO-Device-Agent.exe --repo ${{ github.repository }} --clobber
-          }
