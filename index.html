@@ -3350,8 +3350,8 @@ async function prepareFiles(input){
     ocrResult=await ocrImageSourceDetailed(data,imageOcrWorker);
    }catch(ocrError){console.warn("Local image OCR:",ocrError)}
    if(ocrResult.text.trim()){
-    const confidenceNote=ocrResult.confidence===null?"":("\\nدرجة الثقة التقريبية لمحرك OCR: "+Math.round(ocrResult.confidence)+"%.");
-    const qualityNote=ocrResult.lowConfidence?"\\nتنبيه: الثقة منخفضة؛ راجع النص المستخرج ولا تعتمد عليه دون مقارنة بالصورة.":"";
+    const confidenceNote=ocrResult.confidence===null?"":("\nدرجة الثقة التقريبية لمحرك OCR: "+Math.round(ocrResult.confidence)+"%.");
+    const qualityNote=ocrResult.lowConfidence?"\nتنبيه: الثقة منخفضة؛ راجع النص المستخرج ولا تعتمد عليه دون مقارنة بالصورة.":"";
     attachments.push({name:f.name,status:ocrResult.lowConfidence?"ocr_low_confidence":"ocr_extracted",method:"tesseract_local_ar_en",ocrConfidence:ocrResult.confidence,text:"[نص OCR محلي مجاني مستخرج من الصورة — ليس فهمًا بصريًا كاملًا للصورة]\n"+ocrResult.text+confidenceNote+qualityNote});
    }else attachments.push({name:f.name,status:"ocr_unavailable",method:"tesseract_local",text:"لم يتمكن محرك OCR المحلي من استخراج نص واضح من الصورة. لم تُرسل الصورة إلى أي خدمة رؤية مدفوعة."});
   }catch(error){
