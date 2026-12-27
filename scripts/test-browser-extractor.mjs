@@ -105,4 +105,37 @@ try{
  if(savedDocument===undefined)delete globalThis.document;else globalThis.document=savedDocument;
 }
 
-console.log("ECHO browser file extraction, mobile OCR, and loader retry tests passed.");
+
+// Scanned PDF OCR is bounded on phone-sized layouts and releases each page canvas.
+const priorWindow=globalThis.window,priorDocument=globalThis.document,priorPdfjs=globalThis.pdfjsLib;
+let pdfRecognitions=0;
+const pdfWorker={async recognize(){pdfRecognitions++;return {data:{text:"نص صفحة"}}},async terminate(){this.terminated=true}};
+const pdfLib={
+ GlobalWorkerOptions:{},
+ getDocument(){return {promise:Promise.resolve({
+  numPages:12,
+  async getPage(number){return {
+   async getTextContent(){return {items:[]}},
+   getViewport({scale}){return {width:100*scale,height:120*scale}},
+   render(){return {promise:Promise.resolve()}}
+  }}
+ })}}
+};
+globalThis.window={matchMedia:()=>({matches:true}),Tesseract:{async createWorker(){return pdfWorker}}};
+globalThis.document={createElement(){return {width:0,height:0,getContext(){return {} }}}};
+globalThis.pdfjsLib=pdfLib;
+try{
+ const pdfModule=await import("../src/files/browser-extractor.js?mobile-pdf-limit");
+ const extracted=await pdfModule.extractPdfText({async arrayBuffer(){return new ArrayBuffer(8)}});
+ assert.equal(pdfRecognitions,10,"mobile OCR must stop after ten scanned PDF pages");
+ assert.match(extracted,/لم تتم معالجة OCR لعدد 2 صفحة/);
+ assert.match(extracted,/صفحة 10 — OCR/);
+ assert.match(extracted,/صفحة 11\]/);
+ assert.equal(pdfWorker.terminated,true,"PDF OCR worker must be terminated");
+}finally{
+ if(priorWindow===undefined)delete globalThis.window;else globalThis.window=priorWindow;
+ if(priorDocument===undefined)delete globalThis.document;else globalThis.document=priorDocument;
+ if(priorPdfjs===undefined)delete globalThis.pdfjsLib;else globalThis.pdfjsLib=priorPdfjs;
+}
+
+console.log("ECHO browser extraction, mobile OCR, PDF limits, and loader retry tests passed.");
