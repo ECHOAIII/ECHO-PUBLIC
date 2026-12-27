@@ -93,6 +93,7 @@ def ask_approval(job):
     action = job["action"]
     kind = action.get("type", "غير معروف")
     details = {
+        "click_here": "النقر بزر الفأرة الأيسر في موضع المؤشر الحالي",
         "move": f"تحريك الماوس إلى ({action.get('x')}, {action.get('y')})",
         "click": f"النقر بزر {action.get('button', 'left')} عند ({action.get('x')}, {action.get('y')})",
         "scroll": f"تمرير الشاشة بقيمة {action.get('amount')}",
