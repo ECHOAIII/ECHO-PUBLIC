@@ -434,3 +434,15 @@ Track active source lines separately from tests and documentation. Do not count 
 - Added regression tests for vector validation, cosine similarity, Arabic keyword matching, ranking, backfill bounds, persistence ownership, preservation of metadata, and model-unavailable fallback.
 - Cloudflare documents BGE-M3 as multilingual (over 100 languages) and lists its token pricing/Neuron consumption; it uses the existing Workers AI binding and shared allowance, not a separate paid API key. Availability and quota still depend on the Cloudflare account's current Workers AI allocation.
 - No automatic Worker deployment. GitHub source/CI success does not mean the Cloudflare dashboard Worker has been updated.
+
+
+## 11. Dynamic memory knowledge graph and cautious conflict hints
+
+- Added `src/memory/knowledge-graph.js`, a bounded request-time graph builder over up to 100 already owner-scoped memory candidates. It creates nodes and typed edges for related topics, possible updates, and possible conflicts.
+- Relationship scoring combines cached BGE-M3 cosine similarity with normalized Arabic/English token overlap. The graph caps pairwise edges at 40; only a small set of edges connected to selected memories is added to the model context.
+- Conflict detection is deliberately a heuristic hint (for example, related statements with differing negation), not proof that two memories are incompatible. Update markers are likewise suggestions, not automatic supersession.
+- ECHO is instructed to surface possible conflicts as uncertain and ask the user when clarification matters. No old memory is overwritten, merged, hidden, or deleted.
+- The graph is rebuilt in request memory only. No graph edges are persisted, no new D1 schema/table/index is added, and no migration is run. This avoids stale relationship records and keeps the change reversible.
+- Graph nodes inherit the already authenticated visitor-scoped candidate list; no cross-user graph query exists. Graph context is included only when the existing memory-consent flag allows memory retrieval.
+- Added tests for related-memory edges, possible contradiction hints, possible updates, semantic similarity, output bounds, and safe context formatting.
+- Worker source version incremented to 11.4. GitHub source and CI do not deploy the Cloudflare dashboard Worker automatically.
