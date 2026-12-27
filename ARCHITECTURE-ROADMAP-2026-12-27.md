@@ -403,3 +403,11 @@ Track active source lines separately from tests and documentation. Do not count 
 - Only known specialist roles are accepted into the shared packet; unknown role labels are excluded.
 - Tests cover duplicate suppression, control-character cleanup, output bounds, empty input, hostile embedded instructions, and unknown-role rejection.
 - This is temporary coordination context, not persistent shared memory. Any future persistent memory design requires separate consent, provenance, ownership, retention, and deletion rules; no database change is authorized by this phase.
+
+
+## 8. Cognition routing correction
+
+- Arithmetic requests now receive an explicit `calculation` tag and `calculation` intent before the generic reasoning classifier can capture words such as mathematics or equation.
+- This activates the calculator specialist role for arithmetic tasks instead of routing them as generic deep reasoning.
+- Added a regression test for a simple arithmetic prompt.
+- No external model provider, paid service, database schema, or persistent user data is introduced by this change.
