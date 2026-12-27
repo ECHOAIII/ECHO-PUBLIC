@@ -3,6 +3,8 @@ ECHO - Public AI Assistant
 
 ## Current source files
 
+- Architecture baseline and modular roadmap: [ARCHITECTURE-ROADMAP-2026-12-27.md](./ARCHITECTURE-ROADMAP-2026-12-27.md)
+
 - Frontend: [index.html](./index.html)
 - Current Cloudflare Dashboard Worker source: [worker-cloudflare-editor.js](./worker-cloudflare-editor.js) — source version **11.0**
 - Legacy Worker snapshot: [worker-v10.4.js](./worker-v10.4.js) — not the current dashboard source
