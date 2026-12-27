@@ -3837,19 +3837,11 @@ async function processVoiceFallbackBlob(blob){
   if(voiceMode&&SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG");setTimeout(()=>{if(voiceMode)startListening()},500)}
  }
 }
-async function speakTextWithProvider(text,onEnd){
+function speakTextWithProvider(text,onEnd){
  const cleanText=String(text||"").replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_>]/g," ").slice(0,5000);
- try{
-  const challenge=await waitForTurnstile();if(!challenge)throw Error("Turnstile unavailable");
-  const response=await fetch(API_URL+"/voice/synthesize",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({text:cleanText,language:voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG"),turnstileToken:challenge})});
-  resetTurnstile();if(!response.ok)throw Error("TTS provider unavailable");
-  const blob=await response.blob(),url=URL.createObjectURL(blob),audio=new Audio(url);
-  activeVoiceAudio=audio;activeVoiceObjectUrl=url;
-  const cleanup=()=>{URL.revokeObjectURL(url);if(activeVoiceAudio===audio){activeVoiceAudio=null;activeVoiceObjectUrl=""}};
-  audio.onended=()=>{cleanup();if(onEnd)onEnd()};
-  audio.onerror=()=>{cleanup();speakText(cleanText,onEnd)};
-  await audio.play();setVoiceState("ECHO يتحدث الآن","يرد باللغة واللهجة المكتشفتين.","speaking");
- }catch(e){resetTurnstile();console.warn("Voice synthesis fallback:",e);speakText(cleanText,onEnd)}
+ // The current free configuration advertises browser TTS only. Do not call
+ // /voice/synthesize: the Worker intentionally returns 503 for that route.
+ speakText(cleanText,onEnd);
 }
 async function stopVoiceFallback(){
  if(voiceFallbackMode==="browser"){stopListening();return}
