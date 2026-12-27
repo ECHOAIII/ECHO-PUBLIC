@@ -90,6 +90,12 @@ jobs:
       - name: Test memory lifecycle and provenance rules
         run: node scripts/test-memory-lifecycle.mjs
 
+      - name: Check memory candidate matcher syntax
+        run: node --check src/memory/candidate-matcher.js
+
+      - name: Test memory candidate duplicate and conflict detection
+        run: node scripts/test-memory-candidate-matcher.mjs
+
       - name: Check extracted conversation core module syntax
         run: node --check src/conversations/conversation-core.js
 
