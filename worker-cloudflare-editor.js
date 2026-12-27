@@ -1,4 +1,4 @@
-import { extractCloudText, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
+import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
 import {
   createPendingFile,
@@ -2528,15 +2528,32 @@ export default {
         if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_CLOUD_TEXT_BYTES) {
           throw new EchoError("استخراج النص سحابيًا متاح حاليًا للملفات حتى 5 ميجابايت.", 413);
         }
-        const parsed = extractCloudText(new Uint8Array(0), row.file_name, row.content_type);
-        if (!parsed.supported) return json({ service: "ECHO", fileId, supported: false, reason: "binary_format" }, 200, origin);
+        if (!isCloudTextFile(row.file_name, row.content_type)) return json({ service: "ECHO", fileId, supported: false, reason: "binary_format" }, 200, origin);
         const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
         const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
         if (!stored.ok) throw new EchoError("تعذر قراءة الملف من التخزين السحابي.", 502);
         const declared = Number(stored.headers.get("Content-Length"));
         if (Number.isFinite(declared) && declared !== sizeBytes) throw new EchoError("حجم الملف في التخزين غير مطابق للسجل.", 409);
-        const bytes = new Uint8Array(await stored.arrayBuffer());
-        if (bytes.byteLength !== sizeBytes || bytes.byteLength > MAX_CLOUD_TEXT_BYTES) throw new EchoError("حجم الملف المسترجع غير مطابق أو يتجاوز الحد.", 413);
+        const reader = stored.body?.getReader();
+        if (!reader) throw new EchoError("استجابة التخزين لا تدعم القراءة الآمنة.", 502);
+        const chunks = [];
+        let total = 0;
+        try {
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            total += part.value.byteLength;
+            if (total > MAX_CLOUD_TEXT_BYTES || total > sizeBytes) {
+              await reader.cancel();
+              throw new EchoError("الملف المسترجع تجاوز الحد الآمن.", 413);
+            }
+            chunks.push(part.value);
+          }
+        } finally { reader.releaseLock(); }
+        if (total !== sizeBytes) throw new EchoError("حجم الملف المسترجع غير مطابق للسجل.", 409);
+        const bytes = new Uint8Array(total);
+        let offset = 0;
+        for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
         let result;
         try { result = extractCloudText(bytes, row.file_name, row.content_type); }
         catch (error) { throw new EchoError(error.message || "تعذر استخراج النص.", 422); }
