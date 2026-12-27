@@ -95,7 +95,7 @@ const reviewDb = {
             }] };
           },
           async first() {
-            if (sql.includes("SELECT m.id, m.category, mm.metadata_json")) {
+            if (sql.includes("SELECT m.id, m.category, m.source, mm.metadata_json")) {
               return { id: 12, category: "preference", metadata_json: "{}", memory_type: "preference", importance: 0.65 };
             }
             if (sql.includes("SELECT m.id, mm.importance, mm.metadata_json")) return { id: 12, importance: 0.65 };
