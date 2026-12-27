@@ -2508,6 +2508,22 @@ button{
 @media(prefers-reduced-motion:reduce){.echo-toast{animation:none}}
 @media(max-width:600px){#echoToastRegion{top:12px}.echo-toast{padding:12px 14px;border-radius:13px;font-size:13px}}
 
+
+/* ECHO IN-APP DIALOGS */
+.echo-native-dialog{width:min(440px,calc(100vw - 32px));max-width:none;padding:0;border:1px solid var(--border-color,rgba(255,255,255,.12));border-radius:22px;background:transparent;color:var(--text-color,#f4f4f5);box-shadow:0 24px 90px rgba(0,0,0,.48)}
+.echo-native-dialog::backdrop{background:rgba(4,7,10,.66);backdrop-filter:blur(8px)}
+.echo-native-dialog-panel{padding:24px;background:var(--panel-bg,#202124);border-radius:22px}
+.echo-native-dialog-panel h2{margin:0 0 10px;font-size:18px;font-weight:700}
+.echo-native-dialog-panel p{margin:0 0 18px;color:var(--muted-text,#a1a1aa);line-height:1.7;font-size:14px}
+.echo-native-dialog-input{width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid var(--border-color,rgba(255,255,255,.16));border-radius:12px;background:var(--input-bg,#151719);color:var(--text-color,#f4f4f5);font:inherit;outline:none}
+.echo-native-dialog-input:focus{border-color:var(--accent,#78d9bd);box-shadow:0 0 0 3px rgba(120,217,189,.13)}
+.echo-native-dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+.echo-native-dialog-actions button{min-width:88px;padding:10px 16px;border-radius:12px;border:1px solid var(--border-color,rgba(255,255,255,.14));font:inherit;font-weight:650;cursor:pointer}
+.echo-dialog-cancel{background:transparent;color:var(--text-color,#f4f4f5)}
+.echo-dialog-accept{background:var(--accent,#78d9bd);color:#10221d;border-color:transparent!important}
+.echo-native-dialog-actions button:focus-visible{outline:2px solid var(--accent,#78d9bd);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){.echo-native-dialog[open]{animation:echoDialogIn .16s ease-out}}
+
 </style>
 </head>
 
@@ -2762,6 +2778,51 @@ function echoNotify(message){
  window.setTimeout(()=>{if(toast.isConnected){toast.style.opacity="0";toast.style.transform="translateY(-6px)";window.setTimeout(()=>toast.remove(),180)}},duration);
 }
 window.alert=(message)=>echoNotify(message);
+/* ECHO_ASYNC_DIALOGS: in-app confirmations and text prompts */
+function echoDialog({title,message,initialValue=null,confirmLabel="تأكيد",cancelLabel="إلغاء"}){
+ return new Promise(resolve=>{
+  const dialog=document.createElement("dialog");
+  dialog.className="echo-native-dialog";
+  dialog.setAttribute("aria-labelledby","echoDialogTitle");
+  const panel=document.createElement("section");
+  panel.className="echo-native-dialog-panel";
+  const heading=document.createElement("h2");
+  heading.id="echoDialogTitle";heading.textContent=String(title||"تأكيد");
+  const description=document.createElement("p");description.textContent=String(message||"");
+  panel.append(heading,description);
+  let input=null;
+  if(initialValue!==null){
+   input=document.createElement("input");input.type="text";input.maxLength=70;
+   input.value=String(initialValue);input.className="echo-native-dialog-input";
+   input.setAttribute("aria-label",String(message||"النص"));
+   panel.append(input);
+  }
+  const actions=document.createElement("div");actions.className="echo-native-dialog-actions";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="echo-dialog-cancel";cancel.textContent=cancelLabel;
+  const accept=document.createElement("button");accept.type="button";accept.className="echo-dialog-accept";accept.textContent=confirmLabel;
+  cancel.addEventListener("click",()=>dialog.close("cancel"));
+  accept.addEventListener("click",()=>dialog.close("confirm"));
+  actions.append(cancel,accept);panel.append(actions);dialog.append(panel);
+  dialog.addEventListener("close",()=>{
+   const confirmed=dialog.returnValue==="confirm";
+   resolve(initialValue!==null?(confirmed?input.value:null):confirmed);
+   dialog.remove();
+  },{once:true});
+  if(typeof dialog.showModal!=="function"){
+   dialog.remove();echoNotify("متصفحك لا يدعم نافذة التأكيد المدمجة. حدّث Chrome ثم أعد المحاولة.");
+   resolve(initialValue!==null?null:false);return;
+  }
+  document.body.append(dialog);dialog.showModal();
+  if(input){input.focus();input.select()}else accept.focus();
+ });
+}
+function echoConfirm(message,title="تأكيد العملية"){
+ return echoDialog({title,message,confirmLabel:"تأكيد",cancelLabel:"إلغاء"});
+}
+function echoPrompt(message,initialValue=""){
+ return echoDialog({title:"تعديل الاسم",message,initialValue,confirmLabel:"حفظ",cancelLabel:"إلغاء"});
+}
+
 
 function storageGet(key){try{return window.localStorage.getItem(key)}catch(error){console.warn("Storage unavailable:",error);return null}}
 function storageSet(key,value){try{window.localStorage.setItem(key,value);return true}catch(error){console.warn("Storage write failed:",error);return false}}
@@ -2856,9 +2917,9 @@ function deleteChat(id){
  if(activeId===id)activeId=chats[0].id;
  save();renderAll();
 }
-function renameChat(id){
+async function renameChat(id){
  const chat=chats.find(c=>c.id===id);if(!chat)return;
- const value=prompt("اكتب اسم المحادثة:",chat.title);
+ const value=await echoPrompt("اكتب اسم المحادثة:",chat.title);
  if(value&&value.trim()){chat.title=value.trim().slice(0,70);save();renderAll()}
 }
 
@@ -2888,12 +2949,12 @@ function showChatPopup(id,button){
  p.classList.add("show");
 }
 function closePopups(){document.querySelectorAll(".popup").forEach(p=>p.classList.remove("show"))}
-$("chatPopup").onclick=e=>{
+$("chatPopup").onclick=async e=>{
  const action=e.target.dataset.action;if(!action)return;
- closePopups();
- if(action==="rename")renameChat(popupChatId);
- if(action==="delete"&&confirm("حذف هذه المحادثة؟"))deleteChat(popupChatId);
- if(action==="export")exportChat(popupChatId);
+ const targetId=popupChatId;closePopups();
+ if(action==="rename")await renameChat(targetId);
+ if(action==="delete"&&await echoConfirm("حذف هذه المحادثة؟","حذف المحادثة"))deleteChat(targetId);
+ if(action==="export")exportChat(targetId);
 };
 $("profileButton").onclick=(e)=>{
  e.stopPropagation();
@@ -2917,11 +2978,11 @@ document.addEventListener("click",e=>{
  if(!e.target.closest("#profilePopup")&&!e.target.closest("#profileButton")&&!e.target.closest("#chatPopup")&&!e.target.closest(".chat-more"))closePopups();
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closePopups()});
-$("profilePopup").onclick=e=>{
+$("profilePopup").onclick=async e=>{
  const a=e.target.dataset.action;closePopups();
  if(a==="about")alert("ECHO - مساعد ذكاء اصطناعي عربي.");
  if(a==="account")openAccountSettings();
- if(a==="clear"&&confirm("حذف كل المحادثات من هذا الجهاز؟")){
+ if(a==="clear"&&await echoConfirm("حذف كل المحادثات من هذا الجهاز؟","مسح المحادثات")){
   chats=[];storageRemove("echo_chats");newChat();
  }
 };
@@ -3113,7 +3174,7 @@ async function downloadCloudFile(fileId){
  window.location.assign(data.downloadUrl);
 }
 async function deleteCloudFile(fileId){
- if(!confirm("هل تريد حذف هذا الملف من سحابة ECHO؟"))return;
+ if(!await echoConfirm("هل تريد حذف هذا الملف من سحابة ECHO؟","حذف الملف"))return;
  await cloudPost("/files/delete",{fileId});
  await renderCloudFiles();
 }
