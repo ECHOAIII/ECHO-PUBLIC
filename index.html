@@ -2340,6 +2340,31 @@ async function compressImage(file){
  if(result.length*.75>MAX_IMAGE_BYTES)throw Error("الصورة أكبر من الحجم المسموح.");
  return result;
 }
+async function renderScannedPdf(file){
+ if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF اللازم لقراءة الصفحات المصورة.");
+ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+ const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+ const count=Math.min(pdf.numPages,3),pages=[];
+ let width=0,height=0;
+ for(let n=1;n<=count;n++){
+  const page=await pdf.getPage(n);
+  const base=page.getViewport({scale:1});
+  const scale=Math.min(1.15,1000/base.width);
+  const viewport=page.getViewport({scale});
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+  await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
+  pages.push(canvas);width=Math.max(width,canvas.width);height+=canvas.height+18;
+ }
+ const sheet=document.createElement("canvas");sheet.width=width;sheet.height=height;
+ const ctx=sheet.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,width,height);
+ let y=0;
+ pages.forEach(page=>{ctx.drawImage(page,0,y);y+=page.height+18});
+ let quality=.82,data=sheet.toDataURL("image/jpeg",quality);
+ while(data.length*.75>MAX_IMAGE_BYTES&&quality>.35){quality-=.1;data=sheet.toDataURL("image/jpeg",quality)}
+ if(data.length*.75>MAX_IMAGE_BYTES)throw Error("تعذر تجهيز صفحات PDF المصورة بسبب حجمها. قسّم الملف إلى ملفات أصغر.");
+ return {data,pages:count,total:pdf.numPages};
+}
 async function extractFile(file){
  const ext=file.name.split(".").pop().toLowerCase();
  if(file.size>10*1024*1024)throw Error("الملف أكبر من 10 ميجابايت: "+file.name);
@@ -2365,7 +2390,7 @@ async function extractFile(file){
  }
  if(["txt","md","csv","json"].includes(ext))return await file.text();
  if(ext==="doc")throw Error("حوّل ملف DOC إلى DOCX أولًا.");
- throw Error("نوع الملف غير مدعوم: "+file.name);
+ throw Error("نوع الملف غير مدعوم حالياً: "+file.name+" — الصيغ المدعومة: PDF وDOCX وXLSX وXLS وTXT وMD وCSV وJSON.");
 }
 async function prepareFiles(input){
  const attachments=[],images=[],previews=[],names=[];
@@ -2375,7 +2400,14 @@ async function prepareFiles(input){
   const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data);names.push(f.name);
  }
  for(const f of input.filter(x=>!x.type.startsWith("image/"))){
-  const text=(await extractFile(f)).slice(0,20000);
+  let text=(await extractFile(f)).slice(0,20000);
+  if(f.name.toLowerCase().endsWith(".pdf")&&text.trim().length<80){
+   if(images.length>=MAX_IMAGES)throw Error("هذا PDF ممسوح ضوئياً ويحتاج تحليل الصفحات كصور. أرسل الملف وحده أو قلّل الصور المرفقة إلى صورتين.");
+   const scanned=await renderScannedPdf(f);
+   images.push({data:scanned.data,type:"image/jpeg"});
+   previews.push(scanned.data);
+   text="ملف PDF ممسوح ضوئياً. أُرسلت الصفحات المصورة الأولى إلى محرك تحليل الصور/OCR لقراءتها. الصفحات المرسلة: "+scanned.pages+" من إجمالي "+scanned.total+". إذا كانت الأسئلة في صفحات أخرى، اطلب من المستخدم تقسيم الملف أو إرسال الصفحات المطلوبة.";
+  }
   attachments.push({name:f.name,text:text||"لم يتم استخراج نص من الملف."});names.push(f.name);
  }
  return {attachments,images,previews,names};
