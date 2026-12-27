@@ -2569,10 +2569,14 @@ async function accountRequest(path,body={}){
 }
 async function checkEchoSession(){
  if(!sessionToken)return false;
+ const requestController=new AbortController();
+ const timeoutId=setTimeout(()=>requestController.abort(),15000);
  try{
   const response=await fetch(API_URL+"/auth/me",{
    method:"GET",
-   headers:{Authorization:"Bearer "+sessionToken}
+   headers:{Authorization:"Bearer "+sessionToken},
+   signal:requestController.signal,
+   cache:"no-store"
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok){clearSession();return false}
@@ -2582,7 +2586,12 @@ async function checkEchoSession(){
   return true;
  }catch(e){
   console.error("Session check:",e);
+  if(e&&e.name==="AbortError"){
+   throw Error("استغرق التحقق من الجلسة أكثر من 15 ثانية. تحقق من اتصال الكمبيوتر بالخادم ثم اضغط إعادة المحاولة.");
+  }
   throw e;
+ }finally{
+  clearTimeout(timeoutId);
  }
 }
 function showRecoveryForm(message){
