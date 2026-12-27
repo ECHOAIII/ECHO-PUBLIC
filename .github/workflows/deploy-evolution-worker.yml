@@ -7,6 +7,9 @@ on:
     paths:
       - "evolution-worker/**"
       - ".github/workflows/deploy-evolution-worker.yml"
+  pull_request:
+    branches:
+      - echo-evolution
   workflow_dispatch:
 
 permissions:
@@ -50,6 +53,7 @@ jobs:
         run: npm run build:check
 
       - name: Deploy only the isolated Evolution Worker
+        if: github.event_name != 'pull_request'
         uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
