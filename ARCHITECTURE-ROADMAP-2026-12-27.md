@@ -377,3 +377,11 @@ Track active source lines separately from tests and documentation. Do not count 
 - The reviewer is skipped for voice requests and lower-complexity tasks. Its output budget is capped at 1,200 tokens. If review fails or quota is exhausted, ECHO keeps the first valid draft rather than failing the user's request.
 - This is a two-pass role pipeline, not multiple independent model instances or parallel agents. It adds at most one inference call and uses no new paid provider.
 - No database schema changes, migrations, or data deletion.
+
+
+## Independent specialist execution — 2026-12-27
+
+- High-complexity tasks may launch up to two distinct specialist inference calls concurrently using the selected Workers AI model. The primary coordinator then synthesizes their bounded findings into one user-facing response.
+- Each specialist receives at most the last six conversation messages, each capped at 5,000 characters, and has a 700-token output ceiling. Specialist failures are isolated; successful findings may still be used, and the primary answer proceeds if all specialists fail.
+- Voice and non-high-complexity requests skip specialist calls. The second-pass reviewer is skipped when specialist findings were successfully incorporated, keeping the normal maximum at two specialist calls plus one synthesis call.
+- This uses the existing Workers AI binding and shared allowance; it is not a promise of free unlimited inference. No database schema changes, migrations, or deletion.
