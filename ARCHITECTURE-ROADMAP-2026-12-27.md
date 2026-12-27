@@ -352,3 +352,11 @@ Track active source lines separately from tests and documentation. Do not count 
 - Frontend invokes this route only when the existing Cloudflare vision consent checkbox is enabled. Results and limitations are appended to the PPTX attachment context. No Gemini image API is used.
 - Unsupported image formats, oversized images, slides without linked images, model quota/capacity errors, and extraction failures are reported without paid-provider fallback.
 - Tests cover relationship-based image extraction. No database schema or stored data changes.
+
+
+## Central cognition orchestrator — 2026-12-27
+
+- Added `src/brain/orchestrator.js` as a pure, testable decision layer that classifies request intent, task tags, estimated complexity, reasoning effort, voice constraints, consent-gated context/tool preparation, and safety constraints.
+- Wired `/chat` to create one cognition plan per request and pass it into model routing and the system instruction. The plan is returned as transparent diagnostic metadata; its heuristic complexity is explicitly not a confidence score.
+- Existing tool execution remains governed by the existing route handlers and consent checks. The planner does not itself execute device actions, search, image analysis, or database operations.
+- No database schema changes, data migrations, or deletion operations.
