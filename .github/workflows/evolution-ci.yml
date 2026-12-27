@@ -60,7 +60,7 @@ jobs:
       - name: Check cloud document extraction module syntax
         run: node --check src/files/cloud-document-extractor.js
 
-      - name: Test bounded cloud PDF DOCX XLSX extraction
+      - name: Test bounded cloud PDF DOCX XLSX PPTX extraction
         run: node scripts/test-cloud-document-extractor.mjs
 
       - name: Check extracted authentication core module syntax
