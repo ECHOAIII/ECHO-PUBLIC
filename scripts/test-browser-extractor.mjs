@@ -115,7 +115,7 @@ try{
 // Scanned PDF OCR is bounded on phone-sized layouts and releases each page canvas.
 const priorWindow=globalThis.window,priorDocument=globalThis.document,priorPdfjs=globalThis.pdfjsLib;
 let pdfRecognitions=0;
-const pdfWorker={async recognize(){pdfRecognitions++;return {data:{text:"نص صفحة"}}},async terminate(){this.terminated=true}};
+const pdfWorker={async recognize(){pdfRecognitions++;return {data:{text:"نص صفحة",confidence:77.6}}},async terminate(){this.terminated=true}};
 const pdfLib={
  GlobalWorkerOptions:{},
  getDocument(){return {promise:Promise.resolve({
@@ -136,6 +136,7 @@ try{
  assert.equal(pdfRecognitions,10,"mobile OCR must stop after ten scanned PDF pages");
  assert.match(extracted,/لم تتم معالجة OCR لعدد 2 صفحة/);
  assert.match(extracted,/صفحة 10 — OCR/);
+ assert.match(extracted,/ثقة تقريبية 78%/);
  assert.match(extracted,/صفحة 11\]/);
  assert.equal(pdfWorker.terminated,true,"PDF OCR worker must be terminated");
 }finally{
