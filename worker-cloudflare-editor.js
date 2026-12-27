@@ -212,7 +212,7 @@ async function sha256(value) {
   return base64url(new Uint8Array(result));
 }
 
-async function hmac(value, secret) {
+async function sessionHmac(value, secret) {
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -311,7 +311,7 @@ async function requestDependencyProposalToEchoEvolution(
     Math.floor(Date.now() / 1000)
   );
 
-  const signatureBytes = await hmac(
+  const signatureBytes = await sessionHmac(
     timestamp + "." + rawBody,
     env.EVOLUTION_INGEST_SECRET
   );
@@ -430,7 +430,7 @@ async function reportErrorToEchoEvolution(env, details) {
   );
 
   try {
-    const signatureBytes = await hmac(
+    const signatureBytes = await sessionHmac(
       timestamp + "." + rawBody,
       env.EVOLUTION_INGEST_SECRET
     );
@@ -710,7 +710,7 @@ async function verifyLegacySession(token, secret) {
     }
 
     const [payload, signature] = parts;
-    const expected = await hmac(payload, secret);
+    const expected = await sessionHmac(payload, secret);
 
     const padded = signature
       .replace(/-/g, "+")
@@ -817,7 +817,7 @@ async function createDeviceSession(
     : "r" + (shardIndex + 1) + "." + rawRecoveryCode;
 
   const recoveryHash = base64url(
-    await hmac(
+    await sessionHmac(
       recoveryCode,
       env.ECHO_SESSION_SECRET
     )
@@ -2120,7 +2120,7 @@ async function recoverAccount(env, body) {
   }
   const accountEnv = makeDatabaseEnv(env, db);
 
-  const hash = base64url(await hmac(recoveryCode, env.ECHO_SESSION_SECRET));
+  const hash = base64url(await sessionHmac(recoveryCode, env.ECHO_SESSION_SECRET));
   const found = await db.prepare(`
     SELECT visitor_id
     FROM recovery_codes
@@ -2154,7 +2154,7 @@ async function recoverAccount(env, body) {
   } catch (error) {
     const sessionHash = await sha256(device.sessionToken);
     const newRecoveryHash = base64url(
-      await hmac(device.recoveryCode, env.ECHO_SESSION_SECRET)
+      await sessionHmac(device.recoveryCode, env.ECHO_SESSION_SECRET)
     );
 
     await db.batch([
