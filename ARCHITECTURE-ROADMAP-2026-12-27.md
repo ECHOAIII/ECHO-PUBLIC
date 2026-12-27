@@ -343,3 +343,12 @@ Track active source lines separately from tests and documentation. Do not count 
 - Added Arabic test fixtures for chart categories/values and SmartArt labels.
 - This extracts embedded chart/diagram text and cached values, not chart appearance, geometry, or rasterized visuals; those still require image understanding.
 - No schema changes, no external provider, and no data deletion.
+
+
+## PPTX embedded-image understanding — 2026-12-27
+
+- Added extraction of PNG/JPEG/WebP images actually referenced by slide picture relationships, capped at three images and 1.5 MiB per image.
+- Added authenticated `/files/analyze-visuals` route. It verifies explicit `imageAnalysisConsent`, file ownership/readiness, PPTX extension, stored size, and reads the private B2 object before sending extracted images to Cloudflare Workers AI Moondream.
+- Frontend invokes this route only when the existing Cloudflare vision consent checkbox is enabled. Results and limitations are appended to the PPTX attachment context. No Gemini image API is used.
+- Unsupported image formats, oversized images, slides without linked images, model quota/capacity errors, and extraction failures are reported without paid-provider fallback.
+- Tests cover relationship-based image extraction. No database schema or stored data changes.
