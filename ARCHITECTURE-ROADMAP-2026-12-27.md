@@ -28,11 +28,12 @@ Purpose: preserve every existing capability while evolving ECHO into a maintaina
 | Evolution Worker on its isolated branch | Evolution service and security tests | Separate from production user data |
 | migrations and schema snapshots | Database evolution artifacts and documentation | Never apply automatically during ordinary code updates |
 
-## 2A. Authentication module extraction (in progress)
+## 2A. Authentication module extraction (completed source integration)
 
-- Added `src/auth/session-core.js` as an isolated, runtime-neutral implementation of token encoding, Web Crypto hashing/HMAC, constant-time comparison, bearer-token extraction, shard selection, read-only D1 session authentication, and legacy session verification.
-- Regression tests now exercise the extracted module with synthetic inputs and mocked D1 bindings.
-- The dashboard Worker remains a standalone single-file deployment artifact. Its embedded compatibility implementation has not yet been replaced by a generated bundle from `src/auth/session-core.js`; this is intentionally deferred until a deterministic build-and-parity step is in place.
+- Added `src/auth/session-core.js` as the maintained implementation of token encoding, Web Crypto hashing/HMAC, constant-time comparison, bearer-token extraction, shard selection, read-only D1 session authentication, and legacy session verification.
+- `worker-cloudflare-editor.js` now imports and uses that module; duplicated authentication implementations were removed from the Worker source.
+- Added `scripts/build-worker.mjs`, which invokes a pinned esbuild version and produces `dist/worker-cloudflare-dashboard.mjs` as a single-file ESM artifact for Cloudflare Dashboard deployment.
+- CI syntax-checks the source and generated bundle, runs the auth regression suite, and uploads the generated Worker as a 14-day workflow artifact.
 - No database schema, records, account sessions, or production secrets were changed.
 
 ## 3. Feature inventory as of 2026-12-27
