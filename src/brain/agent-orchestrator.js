@@ -98,3 +98,59 @@ export async function runBoundedAgentReview({
     return { reply: fallback, reviewed: false, reason: "review_unavailable" };
   }
 }
+
+
+const SPECIALIST_GUIDANCE = {
+  programmer: "افحص الحل كمهندس برمجيات: صحة المنطق، الحالات الحدية، الأمان، والاختبارات. لا تدّع تشغيل كود.",
+  researcher: "حلل طلب البحث: افصل الحقائق عن الافتراضات، وحدد ما يحتاج مصادر حديثة. لا تخترع مراجع.",
+  analyst: "حلل المسألة منطقياً: حدد الأسباب والقيود والاحتمالات والتناقضات.",
+  planner: "ضع خطة عملية مرتبة، وحدد الاعتماديات والمخاطر ونقاط التحقق.",
+  document: "حلل محتوى الملف المتاح فقط، وحدد النواقص وأي أجزاء غير مقروءة.",
+  vision: "حلل وصف الصورة المتاح فقط، ولا تستنتج تفاصيل لم تُقدم.",
+  device_safety: "راجع سلامة إجراءات الجهاز والصلاحيات والآثار قبل اقتراحها.",
+  calculator: "تحقق من الحسابات والوحدات، واذكر المعادلات والنتائج."
+};
+
+export function selectIndependentSpecialists({ voiceMode = false, cognitionPlan = {}, agentPlan = {} } = {}) {
+  if (voiceMode || cognitionPlan.complexity !== "high" || !Array.isArray(agentPlan.roles)) return [];
+  return agentPlan.roles
+    .filter(role => Object.hasOwn(SPECIALIST_GUIDANCE, role))
+    .slice(0, 2);
+}
+
+export async function runBoundedSpecialistAgents({
+  runModel,
+  model,
+  conversation,
+  roles,
+  buildRequestOptions,
+  extractReply
+} = {}) {
+  const selected = Array.isArray(roles) ? roles.filter(role => Object.hasOwn(SPECIALIST_GUIDANCE, role)).slice(0, 2) : [];
+  if (!selected.length || typeof runModel !== "function" || typeof buildRequestOptions !== "function" || typeof extractReply !== "function" || !model) {
+    return { used: false, roles: [], findings: [] };
+  }
+  const source = (Array.isArray(conversation) ? conversation : []).filter(m => m && (m.role === "user" || m.role === "assistant")).slice(-6);
+  const bounded = source.map(m => ({ role: m.role, content: String(m.content || "").slice(0, 5000) }));
+  const tasks = selected.map(async role => {
+    const messages = [
+      { role: "system", content: "أنت متخصص مستقل ضمن فريق ECHO. قدم تحليلاً مركزاً ومفيداً للمنسق، لا تجب المستخدم مباشرة. لا تخترع معلومات أو نتائج.\n" + SPECIALIST_GUIDANCE[role] },
+      ...bounded,
+      { role: "user", content: "أخرج نقاطك الأساسية في 5 نقاط كحد أقصى، واذكر أي شك أو نقص في المعطيات." }
+    ];
+    const options = buildRequestOptions(model, messages, "low", false);
+    if (Object.prototype.hasOwnProperty.call(options, "max_completion_tokens")) {
+      options.max_completion_tokens = Math.min(700, Number(options.max_completion_tokens) || 700);
+    } else {
+      options.max_tokens = Math.min(700, Number(options.max_tokens) || 700);
+    }
+    const result = await runModel(model, options);
+    const reply = extractReply(result);
+    return typeof reply === "string" && reply.trim() ? { role, content: reply.trim().slice(0, 3500) } : null;
+  });
+  const settled = await Promise.allSettled(tasks);
+  const findings = settled
+    .filter(item => item.status === "fulfilled" && item.value)
+    .map(item => item.value);
+  return { used: findings.length > 0, roles: findings.map(item => item.role), findings };
+}
