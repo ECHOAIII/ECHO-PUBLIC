@@ -2476,10 +2476,43 @@ button{
  :root[data-theme^="mono"] .sidebar-library-item{animation:none!important;transition:none!important}
 }
 
+
+/* ECHO_INLINE_NOTIFICATION_SYSTEM */
+#echoToastRegion{
+ position:fixed;z-index:100000;top:22px;left:50%;transform:translateX(-50%);
+ width:min(460px,calc(100vw - 28px));display:flex;flex-direction:column;gap:10px;
+ pointer-events:none;direction:rtl;
+}
+.echo-toast{
+ display:flex;align-items:flex-start;gap:12px;padding:14px 16px;
+ border:1px solid rgba(124,232,197,.22);border-radius:16px;
+ background:rgba(31,35,42,.96);color:#f4f7f6;
+ box-shadow:0 16px 48px rgba(0,0,0,.38);backdrop-filter:blur(18px);
+ -webkit-backdrop-filter:blur(18px);font:500 14px/1.75 inherit;
+ animation:echoToastIn .22s ease-out;pointer-events:auto;
+}
+.echo-toast::before{
+ content:"";flex:0 0 9px;width:9px;height:9px;margin-top:8px;border-radius:50%;
+ background:#65d9b2;box-shadow:0 0 14px rgba(101,217,178,.6);
+}
+.echo-toast[data-kind="error"]{border-color:rgba(255,125,125,.3)}
+.echo-toast[data-kind="error"]::before{background:#ff8585;box-shadow:0 0 12px rgba(255,133,133,.45)}
+.echo-toast[data-kind="success"]::before{background:#65d9b2}
+.echo-toast-message{flex:1;min-width:0;overflow-wrap:anywhere}
+.echo-toast-close{
+ border:0;background:transparent;color:#aeb8b7;padding:0 3px;cursor:pointer;
+ font-size:19px;line-height:1;
+}
+.echo-toast-close:hover{color:#fff}
+@keyframes echoToastIn{from{opacity:0;transform:translateY(-9px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.echo-toast{animation:none}}
+@media(max-width:600px){#echoToastRegion{top:12px}.echo-toast{padding:12px 14px;border-radius:13px;font-size:13px}}
+
 </style>
 </head>
 
 <body>
+<div id="echoToastRegion" aria-live="polite" aria-atomic="false"></div>
 <div class="app">
 <aside class="sidebar" id="sidebar">
  <div class="side-head">
@@ -2709,6 +2742,27 @@ const MAX_IMAGES=3;
 const MAX_IMAGE_BYTES=1.4*1024*1024;
 
 const $=id=>document.getElementById(id);
+
+/* ECHO_INLINE_NOTIFICATION_SYSTEM */
+function echoNotify(message){
+ const region=document.getElementById("echoToastRegion");
+ if(!region){console.info(String(message??""));return}
+ const text=String(message??"");
+ const toast=document.createElement("div");
+ const isError=/تعذر|لم يتم|فشل|خطأ|غير مدعوم|يجب|لا يمكن|لم يتمكن/i.test(text);
+ toast.className="echo-toast";toast.dataset.kind=isError?"error":"info";
+ toast.setAttribute("role",isError?"alert":"status");
+ const msg=document.createElement("div");msg.className="echo-toast-message";msg.textContent=text;
+ const close=document.createElement("button");close.type="button";close.className="echo-toast-close";
+ close.setAttribute("aria-label","إغلاق الإشعار");close.textContent="×";
+ close.onclick=()=>toast.remove();
+ toast.append(msg,close);region.appendChild(toast);
+ while(region.children.length>4)region.firstElementChild.remove();
+ const duration=Math.min(9000,Math.max(3200,1800+text.length*38));
+ window.setTimeout(()=>{if(toast.isConnected){toast.style.opacity="0";toast.style.transform="translateY(-6px)";window.setTimeout(()=>toast.remove(),180)}},duration);
+}
+window.alert=(message)=>echoNotify(message);
+
 function storageGet(key){try{return window.localStorage.getItem(key)}catch(error){console.warn("Storage unavailable:",error);return null}}
 function storageSet(key,value){try{window.localStorage.setItem(key,value);return true}catch(error){console.warn("Storage write failed:",error);return false}}
 function storageRemove(key){try{window.localStorage.removeItem(key);return true}catch(error){console.warn("Storage removal failed:",error);return false}}
