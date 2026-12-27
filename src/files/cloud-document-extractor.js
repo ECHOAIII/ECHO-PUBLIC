@@ -127,6 +127,50 @@ function normalizeZipTarget(target) {
   }
   return parts.join("/");
 }
+function extractPptx(files) {
+  const slideEntries = [...files.entries()]
+    .map(([path, bytes]) => ({ path, bytes, match: path.match(/^ppt\/slides\/slide(\d+)\.xml$/i) }))
+    .filter(item => item.match)
+    .sort((a, b) => Number(a.match[1]) - Number(b.match[1]));
+  if (!slideEntries.length) throw new Error("PPTX presentation contains no readable slides.");
+
+  const output = [];
+  for (const slide of slideEntries.slice(0, 200)) {
+    const number = Number(slide.match[1]);
+    const xml = decodeUtf8(slide.bytes);
+    const paragraphs = [];
+    for (const paragraph of xml.matchAll(/<(?:[A-Za-z0-9_]+:)?p(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?p>/g)) {
+      const value = xmlText(paragraph[1]);
+      if (value) paragraphs.push(value);
+    }
+    const descriptions = [...xml.matchAll(/<(?:[A-Za-z0-9_]+:)?cNvPr\b([^>]*)\/?\s*>/g)]
+      .map(match => {
+        const attrs = match[1];
+        const descr = attrs.match(/\bdescr="([^"]*)"/)?.[1];
+        const title = attrs.match(/\btitle="([^"]*)"/)?.[1];
+        return xmlDecode(descr || title || "");
+      }).filter(Boolean);
+    output.push("[الشريحة " + number + "]");
+    if (paragraphs.length) output.push(paragraphs.join("\n"));
+    if (descriptions.length) output.push("[أوصاف الصور والعناصر: " + descriptions.join("؛ ") + "]");
+  }
+
+  const noteEntries = [...files.entries()]
+    .map(([path, bytes]) => ({ path, bytes, match: path.match(/^ppt\/notesSlides\/notesSlide(\d+)\.xml$/i) }))
+    .filter(item => item.match)
+    .sort((a, b) => Number(a.match[1]) - Number(b.match[1]));
+  for (const note of noteEntries.slice(0, 200)) {
+    const xml = decodeUtf8(note.bytes);
+    const paragraphs = [];
+    for (const paragraph of xml.matchAll(/<(?:[A-Za-z0-9_]+:)?p(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?p>/g)) {
+      const value = xmlText(paragraph[1]);
+      if (value && !/^\d+$/.test(value.trim())) paragraphs.push(value);
+    }
+    if (paragraphs.length) output.push("[ملاحظات العرض " + Number(note.match[1]) + "]\n" + paragraphs.join("\n"));
+  }
+  return boundedText(output.join("\n\n"), "pptx");
+}
+
 function extractXlsx(files) {
   const workbookBytes = files.get("xl/workbook.xml");
   if (!workbookBytes) throw new Error("XLSX workbook metadata is missing.");
@@ -258,9 +302,9 @@ async function extractPdf(bytes) {
 }
 export function isCloudDocumentFile(fileName, contentType = "") {
   const ext = extOf(fileName);
-  return ["pdf", "docx", "xlsx"].includes(ext) ||
+  return ["pdf", "docx", "xlsx", "pptx"].includes(ext) ||
     contentType === "application/pdf" ||
-    /wordprocessingml\\.document|spreadsheetml\\.sheet/i.test(String(contentType || ""));
+    /wordprocessingml\\.document|spreadsheetml\\.sheet|presentationml\\.presentation/i.test(String(contentType || ""));
 }
 export async function extractCloudDocument(bytes, fileName, contentType = "") {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes || 0);
@@ -274,6 +318,10 @@ export async function extractCloudDocument(bytes, fileName, contentType = "") {
   if (ext === "xlsx" || /spreadsheetml\.sheet/i.test(contentType)) {
     const files = await readZip(bytes);
     return extractXlsx(files);
+  }
+  if (ext === "pptx" || /presentationml\.presentation/i.test(contentType)) {
+    const files = await readZip(bytes);
+    return extractPptx(files);
   }
   return { supported: false, reason: "unsupported_document_format", text: "", truncated: false, characters: 0 };
 }
