@@ -78,6 +78,12 @@ jobs:
       - name: Test multilingual semantic memory retrieval and safe fallback
         run: node scripts/test-semantic-memory.mjs
 
+      - name: Check memory knowledge graph module syntax
+        run: node --check src/memory/knowledge-graph.js
+
+      - name: Test memory relationships and cautious conflict detection
+        run: node scripts/test-memory-knowledge-graph.mjs
+
       - name: Check extracted conversation core module syntax
         run: node --check src/conversations/conversation-core.js
 
