@@ -3235,7 +3235,7 @@ $("voiceMemoryConsent").addEventListener("change",()=>{$("memoryConsent").checke
 $("closeVoiceBtn").onclick=closeVoiceMode;
 $("startVoiceBtn").onclick=async()=>{
  if(!voiceMode)return;
- if(liveSession){try{await liveSession.transport.setAudioEnabled(true);$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;setVoiceState("أستمع إليك الآن","الميكروفون يعمل. تحدث بشكل طبيعي.","listening")}catch(e){setVoiceState("تعذر تشغيل الميكروفون",e.message||"أعد المحاولة.")}return}
+ if(liveSession){try{const liveAudio=$("liveVoiceAudio");if(liveAudio?.paused)await liveAudio.play().catch(()=>{});await liveSession.transport.setAudioEnabled(true);$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;setVoiceState("أستمع إليك الآن","الميكروفون يعمل. تحدث بشكل طبيعي.","listening")}catch(e){setVoiceState("تعذر تشغيل الميكروفون",e.message||"أعد المحاولة.")}return}
  if(voiceFallbackMode==="server"){await startVoiceFallback();return}
  if(voiceFallbackMode==="browser"){startListening();return}
  if(window.speechSynthesis)window.speechSynthesis.cancel();
@@ -3353,14 +3353,14 @@ $("deviceVoiceBtn").onclick=async()=>{
 $("closeDeviceVoice").onclick=()=>{stopDeviceRecognition();clearPendingDeviceAction();deviceVoiceModal.classList.remove("show");lockDeviceModalScroll()};
 deviceVoiceModal.addEventListener("click",e=>{if(e.target===deviceVoiceModal)$("closeDeviceVoice").click()});
 function normalizeDeviceVoice(raw){
- return String(raw||"").normalize("NFKC").replace(/[\\u064B-\\u065F\\u0670\\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ى/g,"ي")
-  .replace(/[٠-٩]/g,d=>String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[،.؟]/g," ").replace(/\\s+/g," ").trim();
+ return String(raw||"").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ى/g,"ي")
+  .replace(/[٠-٩]/g,d=>String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[،.؟]/g," ").replace(/\s+/g," ").trim();
 }
 function parseDeviceVoice(raw){
  const t=normalizeDeviceVoice(raw);let m;
  if(/^(انقر هنا|اضغط هنا|كليك هنا)$/.test(t))return {type:"click_here",button:"left"};
- if((m=t.match(/^(?:اكتب|اكتب لي|اكتبلي)\\s+(.+)$/)))return {type:"type",text:m[1].slice(0,500)};
- if((m=t.match(/^(?:حرك الماوس الي|اذهب الي|انقل الماوس الي)\\s+(\\d{1,4})\\s+(\\d{1,4})$/)))return {type:"move",x:Number(m[1]),y:Number(m[2])};
+ if((m=t.match(/^(?:اكتب|اكتب لي|اكتبلي)\s+(.+)$/)))return {type:"type",text:m[1].slice(0,500)};
+ if((m=t.match(/^(?:حرك الماوس الي|اذهب الي|انقل الماوس الي)\s+(\d{1,4})\s+(\d{1,4})$/)))return {type:"move",x:Number(m[1]),y:Number(m[2])};
  if(/^(مرر لاسفل|انزل لاسفل|انزل)$/.test(t))return {type:"scroll",amount:-3};
  if(/^(مرر لاعلي|اطلع لاعلي|اصعد)$/.test(t))return {type:"scroll",amount:3};
  return null;
@@ -3392,6 +3392,7 @@ $("startDeviceVoice").onclick=()=>{
 $("stopDeviceVoice").onclick=()=>stopDeviceRecognition("تم إيقاف الاستماع.");
 $("confirmDeviceVoice").onclick=async()=>{
  const token=localStorage.getItem(DEVICE_TOKEN_KEY),action=pendingDeviceAction;if(!token||!action)return;
+ stopDeviceRecognition();
  pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="تم إرسال الأمر. انتظر نافذة موافقة Windows...";
  const c=new AbortController(),t=setTimeout(()=>c.abort(),55000);
  try{
