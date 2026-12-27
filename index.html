@@ -2004,6 +2004,122 @@ button{
  white-space:normal!important;
  overflow:visible!important;
 }
+
+/* ECHO CHATGPT-INSPIRED INTERFACE — visual layer only; existing controls and IDs preserved */
+:root[data-theme^="mono"]{
+ --echo-chat-max:768px;
+}
+:root[data-theme="mono-dark"]{
+ --bg:#212121!important;--sidebar:#171717!important;--surface:#2f2f2f!important;
+ --surface2:#383838!important;--border:#414141!important;--text:#ececec!important;
+ --muted:#a0a0a0!important;--green:#10a37f!important;--green2:#0d8f70!important;
+}
+:root[data-theme="mono-light"]{
+ --bg:#ffffff!important;--sidebar:#f7f7f8!important;--surface:#ffffff!important;
+ --surface2:#f1f1f1!important;--border:#e5e5e5!important;--text:#222!important;
+ --muted:#777!important;--green:#10a37f!important;--green2:#0d8f70!important;
+}
+:root[data-theme^="mono"] body{font-family:Arial,"Segoe UI",Tahoma,sans-serif!important;background:var(--bg)!important}
+:root[data-theme^="mono"] .sidebar{
+ width:260px;min-width:260px;padding:12px;background:var(--sidebar)!important;
+ border:0!important;box-shadow:none!important
+}
+:root[data-theme^="mono"] .side-head{min-height:42px;margin:0 0 18px;padding:0 2px}
+:root[data-theme^="mono"] .brand{gap:10px;font-size:17px;font-weight:700;letter-spacing:0}
+:root[data-theme^="mono"] .brand-mark{width:30px;height:30px;border-radius:9px;background:#10a37f!important;color:#fff!important;font-size:18px}
+:root[data-theme^="mono"] .side-action{
+ min-height:40px;padding:9px 11px;border-radius:9px;color:var(--text)!important;
+ font-size:13px;font-weight:500;gap:10px
+}
+:root[data-theme^="mono"] .side-action.primary-nav{background:transparent!important;border:1px solid var(--border)!important}
+:root[data-theme^="mono"] .side-action:hover,:root[data-theme^="mono"] .chat-row:hover{background:var(--surface2)!important}
+:root[data-theme^="mono"] .section-label{padding:19px 9px 8px;color:var(--muted)!important;font-size:11px;font-weight:600}
+:root[data-theme^="mono"] .chat-row{min-height:36px;padding:8px 10px;border-radius:8px;color:var(--text)!important;font-size:12px}
+:root[data-theme^="mono"] .chat-row.active{background:var(--surface2)!important;color:var(--text)!important}
+:root[data-theme^="mono"] .sidebar-library{border-top:1px solid var(--border)!important;margin-top:10px;padding-top:12px}
+:root[data-theme^="mono"] .sidebar-library-title{color:var(--muted)!important}
+:root[data-theme^="mono"] .sidebar-library-item{color:var(--text)!important;border-radius:8px}
+:root[data-theme^="mono"] .sidebar-library-item:hover,:root[data-theme^="mono"] .profile:hover{background:var(--surface2)!important}
+:root[data-theme^="mono"] .profile-avatar{background:#10a37f!important;color:#fff!important}
+:root[data-theme^="mono"] .main{background:var(--bg)!important}
+:root[data-theme^="mono"] .topbar{
+ height:58px;min-height:58px;padding:0 22px;border:0!important;
+ background:var(--bg)!important;backdrop-filter:none!important
+}
+:root[data-theme^="mono"] .top-title{font-size:14px;font-weight:600;letter-spacing:0}
+:root[data-theme^="mono"] .share-btn{
+ min-height:34px;border:1px solid var(--border)!important;border-radius:9px;
+ background:transparent!important;color:var(--text)!important;font-size:12px;
+}
+:root[data-theme^="mono"] .share-btn:hover,:root[data-theme^="mono"] .icon-btn:hover{background:var(--surface2)!important}
+:root[data-theme^="mono"] .chat-scroll{padding:26px 20px 190px!important;scrollbar-width:thin}
+:root[data-theme^="mono"] .chat-content{max-width:var(--echo-chat-max)!important}
+:root[data-theme^="mono"] .welcome{
+ min-height:55vh!important;padding:20px 10px!important;transform:none!important;
+ justify-content:center!important;gap:0
+}
+:root[data-theme^="mono"] .welcome-mark{
+ width:44px!important;height:44px!important;margin-bottom:22px!important;
+ border-radius:14px!important;background:#10a37f!important;color:#fff!important;
+ font-size:25px!important;box-shadow:none!important
+}
+:root[data-theme^="mono"] .welcome h1{
+ margin:0 0 26px!important;color:var(--text)!important;font-size:30px!important;
+ line-height:1.35!important;font-weight:600!important;letter-spacing:-.5px!important
+}
+:root[data-theme^="mono"] .welcome h1 span{font-size:inherit!important;color:var(--text)!important;font-weight:600!important}
+:root[data-theme^="mono"] .welcome:after{content:none!important}
+:root[data-theme^="mono"] .suggestions{
+ width:min(680px,100%)!important;max-width:680px!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;margin-top:0!important
+}
+:root[data-theme^="mono"] .suggestion{
+ min-height:66px;padding:12px 14px!important;border:1px solid var(--border)!important;
+ border-radius:12px!important;background:transparent!important;color:var(--muted)!important;
+ text-align:right;font-size:12px!important;line-height:1.55!important;transition:background .16s,border-color .16s
+}
+:root[data-theme^="mono"] .suggestion strong{color:var(--text)!important;font-size:13px!important;font-weight:600}
+:root[data-theme^="mono"] .suggestion:hover{background:var(--surface)!important;border-color:#777!important;transform:none!important;box-shadow:none!important}
+:root[data-theme^="mono"] .composer-area{
+ bottom:0!important;top:auto!important;padding:18px 20px 12px!important;
+ background:linear-gradient(transparent,var(--bg) 24%)!important
+}
+:root[data-theme^="mono"] .composer-inner{max-width:var(--echo-chat-max)!important}
+:root[data-theme^="mono"] .composer{
+ min-height:58px;padding:8px 11px!important;gap:7px!important;
+ border:1px solid #666!important;border-radius:27px!important;
+ background:var(--surface)!important;box-shadow:0 4px 18px #00000018!important
+}
+:root[data-theme="mono-light"] .composer{border-color:#d4d4d4!important}
+:root[data-theme^="mono"] .composer:focus-within{border-color:#888!important;box-shadow:0 0 0 1px #8883!important;transform:none!important}
+:root[data-theme^="mono"] .composer textarea{color:var(--text)!important;font-size:15px!important;min-height:40px;padding:9px 5px!important}
+:root[data-theme^="mono"] .composer textarea::placeholder{color:var(--muted)!important}
+:root[data-theme^="mono"] .tool-btn{border-radius:50%!important;color:var(--muted)!important}
+:root[data-theme^="mono"] .tool-btn:hover{background:var(--surface2)!important;color:var(--text)!important}
+:root[data-theme^="mono"] .send-btn{width:36px;height:36px;min-width:36px;border-radius:50%!important;background:#ececec!important;color:#202020!important}
+:root[data-theme="mono-light"] .send-btn{background:#222!important;color:#fff!important}
+:root[data-theme^="mono"] .composer-footer{color:var(--muted)!important;font-size:11px}
+:root[data-theme^="mono"] .user-bubble{background:var(--surface2)!important;color:var(--text)!important;border-radius:18px!important;padding:10px 15px!important}
+:root[data-theme^="mono"] .assistant-message{gap:0!important}
+:root[data-theme^="mono"] .assistant-avatar{display:none!important}
+:root[data-theme^="mono"] .assistant-body{color:var(--text)!important;line-height:1.85!important;font-size:15px!important}
+:root[data-theme^="mono"] .message-tools button{color:var(--muted)!important}
+:root[data-theme^="mono"] #echoChristmasSnow{display:none!important}
+@media(max-width:760px){
+ :root[data-theme^="mono"] .sidebar{width:min(290px,86vw)!important;min-width:min(290px,86vw)!important;padding:14px!important}
+ :root[data-theme^="mono"] .topbar{height:54px;min-height:54px;padding:0 10px!important}
+ :root[data-theme^="mono"] .chat-scroll{padding:16px 12px 185px!important}
+ :root[data-theme^="mono"] .welcome{min-height:48vh!important;padding:12px 4px!important}
+ :root[data-theme^="mono"] .welcome h1{font-size:24px!important;margin-bottom:20px!important}
+ :root[data-theme^="mono"] .suggestions{grid-template-columns:1fr!important;gap:8px!important}
+ :root[data-theme^="mono"] .suggestion{min-height:58px;padding:10px 12px!important}
+ :root[data-theme^="mono"] .composer-area{padding:12px 9px 9px!important}
+ :root[data-theme^="mono"] .composer{border-radius:23px!important}
+}
+@media(max-height:700px){
+ :root[data-theme^="mono"] .welcome{min-height:38vh!important}
+}
+
 </style>
 </head>
 
