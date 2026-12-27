@@ -35,6 +35,7 @@ import {
 import { retrieveRelevantMemories } from "./src/memory/semantic-retrieval.js";
 import { buildMemoryKnowledgeGraph, formatMemoryGraphContext } from "./src/memory/knowledge-graph.js";
 import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReviewCandidates } from "./src/memory/lifecycle.js";
+import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import {
   base64url,
   randomToken,
@@ -71,7 +72,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "11.7";
+const VERSION = "11.8";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -1179,21 +1180,49 @@ async function saveExtractedMemories(
   );
 
   let saved = 0;
+  let duplicatesSkipped = 0;
+  let related = 0;
+  let existingMemories = [];
+
+  try {
+    existingMemories = await listOwnedMemoriesForReview(env, visitorId, 100);
+  } catch (error) {
+    console.warn("Memory candidate comparison unavailable; exact duplicate protection remains active:", error?.message || error);
+  }
 
   for (const memory of extracted) {
+    const match = analyzeMemoryCandidate(memory, existingMemories);
+    if (match.type === "duplicate") {
+      duplicatesSkipped++;
+      continue;
+    }
+
+    const relation = match.type === "new" ? null : {
+      type: match.type,
+      relatedMemoryId: match.relatedMemoryId,
+      score: match.score
+    };
     const result = await saveMemory(
       env,
       visitorId,
       memory.content,
-      memory.category
+      memory.category,
+      relation
     );
 
     if (result) {
       saved++;
+      if (relation) related++;
+      existingMemories.unshift({
+        id: "pending-new-" + saved,
+        content: memory.content,
+        category: memory.category,
+        status: "pending_review"
+      });
     }
   }
 
-  return saved;
+  return { saved, duplicatesSkipped, related };
 }
 
 // =====================================
