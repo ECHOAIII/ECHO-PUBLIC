@@ -1,0 +1,127 @@
+import { cosineSimilarity, tokenizeMemoryText } from "./semantic-retrieval.js";
+
+const NEGATION = new Set(["لا", "ليس", "مش", "مو", "غير", "never", "not", "no", "without"]);
+const UPDATE_MARKERS = [
+  "الان", "حاليا", "دلوقتي", "اصبح", "بقي", "تغير", "بدلا", "سابقا",
+  "currently", "now", "updated", "changed", "used to", "instead"
+];
+const MAX_NODES = 100;
+const MAX_EDGES = 40;
+
+function tokenSet(content) {
+  return new Set(tokenizeMemoryText(content));
+}
+
+function overlapRatio(left, right) {
+  if (!left.size || !right.size) return 0;
+  let shared = 0;
+  for (const token of left) if (right.has(token)) shared++;
+  return shared / Math.max(1, Math.min(left.size, right.size));
+}
+
+function hasNegation(content) {
+  const words = String(content || "").toLowerCase().match(/[\p{L}]+/gu) || [];
+  return words.some(word => NEGATION.has(word));
+}
+
+function hasUpdateMarker(content) {
+  const value = String(content || "").toLowerCase();
+  return UPDATE_MARKERS.some(marker => value.includes(marker));
+}
+
+function relationFor(left, right, lexical, semantic) {
+  const related = semantic !== null
+    ? semantic >= 0.76 || (semantic >= 0.66 && lexical >= 0.24)
+    : lexical >= 0.34;
+  if (!related) return null;
+
+  const leftNegated = hasNegation(left.content);
+  const rightNegated = hasNegation(right.content);
+  if (leftNegated !== rightNegated && lexical >= 0.30) {
+    return {
+      type: "possible_conflict",
+      confidence: Math.min(0.9, 0.55 + lexical * 0.35),
+      warning: "احتمال تعارض يحتاج مراجعة المستخدم"
+    };
+  }
+
+  if (hasUpdateMarker(left.content) || hasUpdateMarker(right.content)) {
+    return {
+      type: "possible_update",
+      confidence: Math.min(0.88, 0.52 + lexical * 0.3),
+      warning: "قد تكون إحدى الذكريات تحديثًا للأخرى"
+    };
+  }
+
+  return {
+    type: "related",
+    confidence: semantic === null ? Math.min(0.8, 0.5 + lexical * 0.4) : Math.min(0.95, semantic),
+    warning: ""
+  };
+}
+
+export function buildMemoryKnowledgeGraph(memories, { maxEdges = MAX_EDGES } = {}) {
+  const nodes = (Array.isArray(memories) ? memories : [])
+    .filter(item => item && item.id !== undefined && String(item.content || "").trim())
+    .slice(0, MAX_NODES)
+    .map(item => ({
+      id: String(item.id),
+      content: String(item.content).slice(0, 500),
+      category: String(item.category || "general"),
+      created_at: item.created_at || null,
+      embedding: item.embedding || null
+    }));
+
+  const edges = [];
+  for (let i = 0; i < nodes.length && edges.length < Math.min(MAX_EDGES, Math.max(1, Number(maxEdges) || MAX_EDGES)); i++) {
+    for (let j = i + 1; j < nodes.length && edges.length < Math.min(MAX_EDGES, Math.max(1, Number(maxEdges) || MAX_EDGES)); j++) {
+      const left = nodes[i];
+      const right = nodes[j];
+      const lexical = overlapRatio(tokenSet(left.content), tokenSet(right.content));
+      const semantic = left.embedding && right.embedding
+        ? cosineSimilarity(left.embedding, right.embedding)
+        : null;
+      const relation = relationFor(left, right, lexical, semantic);
+      if (!relation) continue;
+      edges.push({
+        source: left.id,
+        target: right.id,
+        type: relation.type,
+        confidence: Number(relation.confidence.toFixed(3)),
+        warning: relation.warning
+      });
+    }
+  }
+
+  return {
+    nodes: nodes.map(({ embedding, ...node }) => node),
+    edges,
+    possibleConflicts: edges.filter(edge => edge.type === "possible_conflict"),
+    possibleUpdates: edges.filter(edge => edge.type === "possible_update")
+  };
+}
+
+export function formatMemoryGraphContext(graph, selectedMemories, { maxRelations = 6 } = {}) {
+  if (!graph || !Array.isArray(graph.edges) || !Array.isArray(selectedMemories) || !selectedMemories.length) return "";
+  const selectedIds = new Set(selectedMemories.map(item => String(item.id)));
+  const nodeById = new Map((graph.nodes || []).map(node => [node.id, node]));
+  const relations = graph.edges
+    .filter(edge => selectedIds.has(edge.source) || selectedIds.has(edge.target))
+    .slice(0, Math.max(1, Math.min(12, Number(maxRelations) || 6)));
+  if (!relations.length) return "";
+
+  const lines = relations.map(edge => {
+    const left = nodeById.get(edge.source);
+    const right = nodeById.get(edge.target);
+    if (!left || !right) return "";
+    const label = edge.type === "possible_conflict" ? "احتمال تعارض"
+      : edge.type === "possible_update" ? "احتمال تحديث"
+      : "ارتباط موضوعي";
+    return `- [${label}] ذكرى (${edge.source}): ${left.content} | ذكرى (${edge.target}): ${right.content}`;
+  }).filter(Boolean);
+
+  return lines.length
+    ? "\n\nروابط مستنتجة مؤقتًا بين الذكريات (ليست حقائق مؤكدة ولا تغيّر أي ذكرى):\n" + lines.join("\n") +
+      "\nإذا ظهر تعارض محتمل، اذكره للمستخدم بصيغة احتمالية واطلب توضيحًا عند الحاجة. لا تستبدل أو تحذف ذكرى تلقائيًا."
+    : "";
+}
