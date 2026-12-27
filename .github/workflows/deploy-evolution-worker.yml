@@ -30,7 +30,7 @@ jobs:
       - name: Checkout isolated Evolution Worker
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: echo-evolution
+          ref: ${{ github.event.pull_request.head.sha || 'echo-evolution' }}
           persist-credentials: false
 
       - name: Setup Node.js
