@@ -458,3 +458,20 @@ Track active source lines separately from tests and documentation. Do not count 
 - Uses the already-existing `memory_metadata` columns and JSON field confirmed in the schema snapshot. No D1 migration, new table, column, index, or destructive query was added. Metadata insertion is best-effort; a saved memory remains available if metadata initialization fails.
 - Added regression tests for provenance, confidence defaults, old-memory review, conflict/update/expiry hints, review ordering, and no-context behavior.
 - Worker source version incremented to 11.5. GitHub CI and Pages deployment do not deploy the Cloudflare dashboard Worker automatically.
+
+
+## 13. Interactive memory review center — 2026-12-27
+
+- Added authenticated `POST /memory/review` with owner-scoped list, confirm, archive, and explicit replace actions. Every action is tied to the authenticated visitor and the existing Turnstile request gate.
+- The review list reads at most 100 of the account's memories. Review suggestions combine lifecycle assessments with the existing bounded memory graph; graph construction can use cached multilingual embeddings from active memory candidates.
+- Added a responsive Arabic memory center to `index.html`, reachable from the account menu. It shows review suggestions and all loaded memories, including category, current state, date, source provenance, and conservative confidence metadata where available.
+- User actions:
+  - Confirm: records a review timestamp, marks the memory active, and updates review provenance.
+  - Archive: marks the memory archived; it remains stored and is excluded from active semantic retrieval.
+  - Replace: saves a new user-confirmed memory, records its provenance, then marks the old record outdated. The previous content is retained.
+  - Restore: archived/outdated records can be explicitly reactivated from the all-memories view.
+- All content is rendered using DOM text nodes/textContent, not HTML interpolation. No user content is executed as markup.
+- Existing records without metadata remain visible as `legacy_unknown`. No source or confidence is invented for them.
+- No schema migration, new table, column, index, bulk rewrite, or deletion was introduced. All SQL reads and writes include visitor ownership constraints.
+- Added regression coverage for owner scoping, confirmation metadata, archive status, replacement provenance, and invalid update rejection. The Worker source version is 11.6.
+- GitHub CI/Pages does not automatically deploy the Cloudflare Dashboard Worker. The UI reaches the new API only after Worker 11.6 is deployed.
