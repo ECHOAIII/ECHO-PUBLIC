@@ -14,7 +14,7 @@ function cleanAnswer(value) {
 
 function normalizeTarget(value) {
   return typeof value === "string"
-    ? value.trim().replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").slice(0, 120)
+    ? value.trim().replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").replace(/\s+(?:في|داخل)\s+(?:هذه\s+)?الصورة$/i, "").replace(/\s+بالصورة$/i, "").slice(0, 120)
     : "";
 }
 
@@ -135,7 +135,7 @@ export async function analyzeImagesWithMoondream(images, prompt, env) {
     } catch (error) {
       console.error("ECHO Moondream vision:", error?.message || error);
       const warning = isQuotaOrCapacityError(error)
-        ? "وصل تحليل الصور إلى حد الحصة المجانية أو السعة المتاحة في Cloudflare AI. لم يتم التحويل إلى خدمة مدفوعة؛ حاول بعد تجدد الحصة."
+        ? "رفضت Cloudflare الطلب بسبب حد الحصة أو السعة أو قيود الخطة. لم يتم التحويل إلى أي خدمة أخرى؛ تحقق من حصة Workers AI ونوع خطتك."
         : "تعذر تحليل الصور عبر نموذج Cloudflare البصري حالياً. لم يتم استخدام Gemini أو أي خدمة مدفوعة.";
       return { description: results.join("\n\n"), warning };
     }
