@@ -96,6 +96,145 @@ export async function loadMemoryCandidates(env, visitorId, limit = 100) {
   }
 }
 
+export async function listOwnedMemoriesForReview(env, visitorId, limit = 100) {
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 100));
+  const result = await env.DB.prepare(`
+    SELECT
+      m.id, m.content, m.category, m.created_at,
+      mm.memory_type, mm.confidence, mm.importance, mm.status,
+      mm.valid_from, mm.valid_until, mm.last_confirmed_at,
+      mm.metadata_json
+    FROM memories AS m
+    LEFT JOIN memory_metadata AS mm
+      ON mm.memory_id = m.id AND mm.visitor_id = m.visitor_id
+    WHERE m.visitor_id = ?
+    ORDER BY m.id DESC
+    LIMIT ?
+  `).bind(visitorId, safeLimit).all();
+  return (result.results || []).filter(row => row.content).map(row => {
+    let metadata = {};
+    try { metadata = JSON.parse(row.metadata_json || "{}"); } catch {}
+    return {
+      id: row.id,
+      content: row.content,
+      category: row.category || "general",
+      created_at: row.created_at,
+      memory_type: row.memory_type || "fact",
+      confidence: row.confidence,
+      importance: row.importance,
+      status: row.status || "active",
+      valid_from: row.valid_from || null,
+      valid_until: row.valid_until || null,
+      last_confirmed_at: row.last_confirmed_at || null,
+      sourceType: metadata.sourceType || "legacy_unknown",
+      captureMethod: metadata.captureMethod || "unknown",
+      sourceRecordedAt: metadata.recordedAt || row.created_at
+    };
+  });
+}
+
+export async function confirmOwnedMemory(env, visitorId, memoryId) {
+  const row = await env.DB.prepare(`
+    SELECT m.id, mm.metadata_json
+    FROM memories AS m
+    LEFT JOIN memory_metadata AS mm
+      ON mm.memory_id = m.id AND mm.visitor_id = m.visitor_id
+    WHERE m.id = ? AND m.visitor_id = ?
+    LIMIT 1
+  `).bind(memoryId, visitorId).first();
+  if (!row) return false;
+  let metadata = {};
+  try { metadata = JSON.parse(row.metadata_json || "{}"); } catch {}
+  metadata.reviewRequired = false;
+  metadata.lastReviewedAt = new Date().toISOString();
+  metadata.lastReviewDecision = "confirmed";
+  await env.DB.prepare(`
+    INSERT INTO memory_metadata
+      (memory_id, visitor_id, memory_type, confidence, importance, status,
+       valid_from, last_confirmed_at, metadata_json)
+    VALUES (?, ?, 'fact', 0.95, 0.5, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
+    ON CONFLICT(memory_id) DO UPDATE SET
+      status = 'active',
+      confidence = MAX(memory_metadata.confidence, 0.95),
+      last_confirmed_at = CURRENT_TIMESTAMP,
+      metadata_json = excluded.metadata_json,
+      updated_at = CURRENT_TIMESTAMP
+    WHERE memory_metadata.visitor_id = excluded.visitor_id
+  `).bind(memoryId, visitorId, JSON.stringify(metadata)).run();
+  return true;
+}
+
+export async function archiveOwnedMemory(env, visitorId, memoryId) {
+  const result = await env.DB.prepare(`
+    UPDATE memory_metadata
+    SET status = 'archived', updated_at = CURRENT_TIMESTAMP
+    WHERE memory_id = ? AND visitor_id = ?
+      AND EXISTS (
+        SELECT 1 FROM memories
+        WHERE memories.id = memory_metadata.memory_id
+          AND memories.visitor_id = ?
+      )
+  `).bind(memoryId, visitorId, visitorId).run();
+  return Number(result?.meta?.changes ?? result?.changes ?? 0) > 0;
+}
+
+export async function replaceOwnedMemory(env, visitorId, memoryId, content, category) {
+  const safeContent = String(content || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 500);
+  const allowed = new Set(["general", "preference", "goal", "project", "work", "education"]);
+  const safeCategory = allowed.has(category) ? category : "general";
+  if (safeContent.length < 8) return { ok: false, reason: "invalid_content" };
+
+  const old = await env.DB.prepare(`
+    SELECT m.id, mm.importance, mm.metadata_json
+    FROM memories AS m
+    LEFT JOIN memory_metadata AS mm
+      ON mm.memory_id = m.id AND mm.visitor_id = m.visitor_id
+    WHERE m.id = ? AND m.visitor_id = ?
+    LIMIT 1
+  `).bind(memoryId, visitorId).first();
+  if (!old) return { ok: false, reason: "not_found" };
+  if (safeContent === (await env.DB.prepare(`
+    SELECT content FROM memories WHERE id = ? AND visitor_id = ? LIMIT 1
+  `).bind(memoryId, visitorId).first())?.content) return { ok: false, reason: "unchanged" };
+
+  const inserted = await env.DB.prepare(`
+    INSERT INTO memories (visitor_id, content, category, source)
+    VALUES (?, ?, ?, 'user-confirmed-update')
+    RETURNING id
+  `).bind(visitorId, safeContent, safeCategory).first();
+  const newId = inserted?.id;
+  if (!newId) return { ok: false, reason: "insert_failed" };
+
+  const memoryType = safeCategory === "preference" ? "preference"
+    : safeCategory === "goal" ? "goal"
+    : ["project", "work", "education"].includes(safeCategory) ? "experience" : "fact";
+  const provenance = {
+    sourceType: "user_confirmation",
+    captureMethod: "explicit_user_update",
+    category: safeCategory,
+    recordedAt: new Date().toISOString(),
+    reviewRequired: false,
+    supersedesMemoryId: String(memoryId)
+  };
+  try {
+    await env.DB.prepare(`
+      INSERT INTO memory_metadata
+        (memory_id, visitor_id, memory_type, confidence, importance, status,
+         valid_from, last_confirmed_at, metadata_json)
+      VALUES (?, ?, ?, 1, ?, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
+    `).bind(newId, visitorId, memoryType, Number(old.importance) || 0.5, JSON.stringify(provenance)).run();
+  } catch (error) {
+    console.error("Replacement memory metadata:", error?.message || error);
+    return { ok: false, reason: "metadata_failed", newMemoryId: newId };
+  }
+
+  await env.DB.prepare(`
+    UPDATE memory_metadata SET status = 'outdated', updated_at = CURRENT_TIMESTAMP
+    WHERE memory_id = ? AND visitor_id = ?
+  `).bind(memoryId, visitorId).run();
+  return { ok: true, newMemoryId: newId };
+}
+
 export async function saveMemoryEmbedding(env, visitorId, memoryId, vector, model = "@cf/baai/bge-m3", content = "") {
   if (!Array.isArray(vector) || vector.length < 64 || vector.length > 2048 ||
       !vector.every(value => Number.isFinite(Number(value)))) return false;
