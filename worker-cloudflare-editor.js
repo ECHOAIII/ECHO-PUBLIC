@@ -1,36 +1,36 @@
 // Private Backblaze B2 S3-compatible storage helpers for Cloudflare Workers.
 // Uses short-lived SigV4 presigned URLs; credentials never leave the Worker.
-const encoder = new TextEncoder();
+const b2Encoder = new TextEncoder();
 
-function hex(bytes) {
+function b2Hex(bytes) {
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
 }
-function enc(value) {
+function b2Enc(value) {
   return encodeURIComponent(String(value)).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 }
-function encodePath(path) {
-  return path.split("/").map(enc).join("/");
+function b2EncodePath(path) {
+  return path.split("/").map(b2Enc).join("/");
 }
-function canonicalQuery(params) {
+function b2CanonicalQuery(params) {
   return [...params.entries()]
-    .map(([k, v]) => [enc(k), enc(v)])
+    .map(([k, v]) => [b2Enc(k), b2Enc(v)])
     .sort((a, b) => a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .map(([k, v]) => k + "=" + v).join("&");
 }
-async function sha256Hex(value) {
-  return hex(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+async function b2Sha256Hex(value) {
+  return b2Hex(await crypto.subtle.digest("SHA-256", b2Encoder.encode(value)));
 }
-async function hmac(key, value) {
+async function b2Hmac(key, value) {
   const cryptoKey = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(value)));
+  return new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, b2Encoder.encode(value)));
 }
-async function signingKey(secret, date, region) {
-  const kDate = await hmac(encoder.encode("AWS4" + secret), date);
-  const kRegion = await hmac(kDate, region);
-  const kService = await hmac(kRegion, "s3");
-  return hmac(kService, "aws4_request");
+async function b2SigningKey(secret, date, region) {
+  const kDate = await b2Hmac(b2Encoder.encode("AWS4" + secret), date);
+  const kRegion = await b2Hmac(kDate, region);
+  const kService = await b2Hmac(kRegion, "s3");
+  return b2Hmac(kService, "aws4_request");
 }
-function getConfig(env) {
+function b2GetConfig(env) {
   const keyId = env.B2_KEY_ID;
   const secret = env.B2_APPLICATION_KEY;
   const bucket = env.B2_BUCKET_NAME;
@@ -42,14 +42,14 @@ function getConfig(env) {
   return { keyId, secret, bucket, endpoint, host: parsed.host, region };
 }
 async function createB2PresignedUrl(env, method, objectKey, expiresSeconds = 600) {
-  const cfg = getConfig(env);
+  const cfg = b2GetConfig(env);
   if (!["GET", "PUT", "HEAD", "DELETE"].includes(method)) throw new Error("Unsupported B2 operation.");
   if (!Number.isInteger(expiresSeconds) || expiresSeconds < 1 || expiresSeconds > 604800) throw new Error("Invalid URL expiration.");
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const date = amzDate.slice(0, 8);
   const scope = date + "/" + cfg.region + "/s3/aws4_request";
-  const path = "/" + enc(cfg.bucket) + "/" + encodePath(objectKey);
+  const path = "/" + b2Enc(cfg.bucket) + "/" + b2EncodePath(objectKey);
   const params = new URLSearchParams({
     "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
     "X-Amz-Credential": cfg.keyId + "/" + scope,
@@ -57,11 +57,11 @@ async function createB2PresignedUrl(env, method, objectKey, expiresSeconds = 600
     "X-Amz-Expires": String(expiresSeconds),
     "X-Amz-SignedHeaders": "host"
   });
-  const query = canonicalQuery(params);
+  const query = b2CanonicalQuery(params);
   const canonicalRequest = [method, path, query, "host:" + cfg.host, "host", "UNSIGNED-PAYLOAD"].join("\n");
-  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonicalRequest)].join("\n");
-  const key = await signingKey(cfg.secret, date, cfg.region);
-  const signature = hex(await hmac(key, stringToSign));
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await b2Sha256Hex(canonicalRequest)].join("\n");
+  const key = await b2SigningKey(cfg.secret, date, cfg.region);
+  const signature = b2Hex(await b2Hmac(key, stringToSign));
   return cfg.endpoint + path + "?" + query + "&X-Amz-Signature=" + signature;
 }
 
@@ -212,7 +212,7 @@ async function sha256(value) {
   return base64url(new Uint8Array(result));
 }
 
-async function hmac(value, secret) {
+async function b2Hmac(value, secret) {
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -248,9 +248,9 @@ function constantTimeEqual(a, b) {
     return false;
   }
 
-  const encoder = new TextEncoder();
-  const x = encoder.encode(a);
-  const y = encoder.encode(b);
+  const b2Encoder = new TextEncoder();
+  const x = b2Encoder.encode(a);
+  const y = b2Encoder.encode(b);
 
   if (x.length !== y.length) {
     return false;
@@ -311,7 +311,7 @@ async function requestDependencyProposalToEchoEvolution(
     Math.floor(Date.now() / 1000)
   );
 
-  const signatureBytes = await hmac(
+  const signatureBytes = await b2Hmac(
     timestamp + "." + rawBody,
     env.EVOLUTION_INGEST_SECRET
   );
@@ -430,7 +430,7 @@ async function reportErrorToEchoEvolution(env, details) {
   );
 
   try {
-    const signatureBytes = await hmac(
+    const signatureBytes = await b2Hmac(
       timestamp + "." + rawBody,
       env.EVOLUTION_INGEST_SECRET
     );
@@ -710,7 +710,7 @@ async function verifyLegacySession(token, secret) {
     }
 
     const [payload, signature] = parts;
-    const expected = await hmac(payload, secret);
+    const expected = await b2Hmac(payload, secret);
 
     const padded = signature
       .replace(/-/g, "+")
@@ -817,7 +817,7 @@ async function createDeviceSession(
     : "r" + (shardIndex + 1) + "." + rawRecoveryCode;
 
   const recoveryHash = base64url(
-    await hmac(
+    await b2Hmac(
       recoveryCode,
       env.ECHO_SESSION_SECRET
     )
@@ -2120,7 +2120,7 @@ async function recoverAccount(env, body) {
   }
   const accountEnv = makeDatabaseEnv(env, db);
 
-  const hash = base64url(await hmac(recoveryCode, env.ECHO_SESSION_SECRET));
+  const hash = base64url(await b2Hmac(recoveryCode, env.ECHO_SESSION_SECRET));
   const found = await db.prepare(`
     SELECT visitor_id
     FROM recovery_codes
@@ -2154,7 +2154,7 @@ async function recoverAccount(env, body) {
   } catch (error) {
     const sessionHash = await sha256(device.sessionToken);
     const newRecoveryHash = base64url(
-      await hmac(device.recoveryCode, env.ECHO_SESSION_SECRET)
+      await b2Hmac(device.recoveryCode, env.ECHO_SESSION_SECRET)
     );
 
     await db.batch([
