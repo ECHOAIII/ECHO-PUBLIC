@@ -2871,7 +2871,7 @@ export default {
         const action = typeof body.action === "string" ? body.action : "list";
         if (action === "list") {
           const items = await listOwnedMemoriesForReview(env, visitorId, 100);
-          const activeItems = items.filter(item => item.status === "active");
+          const activeItems = await loadMemoryCandidates(env, visitorId, 100);
           const graph = buildMemoryKnowledgeGraph(activeItems);
           const lifecycle = assessMemoryLifecycle(items, graph);
           const lifecycleById = new Map(lifecycle.map(item => [item.id, item]));
