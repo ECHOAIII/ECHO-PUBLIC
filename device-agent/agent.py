@@ -224,6 +224,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 return self._json(401, {"ok": False, "error": "الجهاز غير مربوط."})
             try:
+                screen_w, screen_h = pyautogui.size()
                 image = pyautogui.screenshot()
                 image.thumbnail((1440, 900))
                 buffer = io.BytesIO()
