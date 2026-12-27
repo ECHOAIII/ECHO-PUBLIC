@@ -1,4 +1,4 @@
-import { extractCloudDocument, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
+import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
@@ -2163,6 +2163,7 @@ export default {
       path === "/files/upload-url" ||
       path === "/files/complete" ||
       path === "/files/extract-text" ||
+      path === "/files/analyze-visuals" ||
       path === "/files/download" ||
       path === "/files/list" ||
       path === "/files/delete" ||
@@ -2438,6 +2439,32 @@ export default {
             : await extractCloudDocument(bytes, row.file_name, row.content_type);
         } catch (error) { throw new EchoError(error.message || "تعذر استخراج النص.", 422); }
         return json({ service: "ECHO", fileId, fileName: row.file_name, supported: Boolean(result.supported), reason: result.reason || null, text: result.text || "", truncated: Boolean(result.truncated), characters: Number(result.characters) || 0, extraction: result.format || "cloud-text-v1" }, 200, origin);
+      }
+
+
+      if (path === "/files/analyze-visuals") {
+        if (body.imageAnalysisConsent !== true) throw new EchoError("يجب منح موافقة مستقلة قبل إرسال صور PowerPoint إلى Cloudflare AI.", 403);
+        const fileId = typeof body.fileId === "string" ? body.fileId : "";
+        if (!fileId || fileId.length > 128) throw new EchoError("معرّف الملف غير صالح.", 400);
+        const row = await getOwnedFile(env, visitorId, fileId, "ready");
+        if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
+        if (!/\.pptx$/i.test(String(row.file_name || ""))) throw new EchoError("تحليل الصور المضمنة متاح حاليًا لعروض PPTX فقط.", 415);
+        const sizeBytes = Number(row.size_bytes);
+        if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_CLOUD_TEXT_BYTES) throw new EchoError("تحليل العرض متاح للملفات حتى 5 ميجابايت.", 413);
+        const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+        const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
+        if (!stored.ok) throw new EchoError("تعذر قراءة العرض من التخزين السحابي.", 502);
+        const declared = Number(stored.headers.get("Content-Length"));
+        if (Number.isFinite(declared) && declared !== sizeBytes) throw new EchoError("حجم العرض في التخزين غير مطابق للسجل.", 409);
+        const buffer = await stored.arrayBuffer();
+        if (buffer.byteLength !== sizeBytes || buffer.byteLength > MAX_CLOUD_TEXT_BYTES) throw new EchoError("حجم العرض المسترجع غير مطابق أو تجاوز الحد الآمن.", 413);
+        let extracted;
+        try { extracted = await extractPptxImages(new Uint8Array(buffer), { maxImages: 3, maxImageBytes: 1500 * 1024 }); }
+        catch (error) { throw new EchoError(error.message || "تعذر استخراج صور العرض.", 422); }
+        if (!extracted.images.length) return json({ service: "ECHO", fileId, imagesAnalyzed: 0, description: "", warning: "لم نعثر على صور PNG أو JPEG أو WebP قابلة للتحليل داخل الشرائح، أو تجاوزت الصور الحد الآمن." }, 200, origin);
+        const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "حلل الصور المضمنة في عرض PowerPoint واشرح علاقتها بموضوع الشرائح.";
+        const result = await analyzeImagesWithMoondream(extracted.images, prompt, env);
+        return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped, description: result.description || "", warning: result.warning || "" }, 200, origin);
       }
 
       if (path === "/files/download") {
