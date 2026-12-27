@@ -41,7 +41,7 @@ test("rejects package scripts and manifest-controlled fields", () => {
 });
 
 test("rejects URL, git, local, and malformed package names", () => {
-  for (const name of ["https://example.com/pkg.tgz", "git+https://example.com/a.git", "../evil", "file:../evil"]) {
+  for (const name of ["https://example.com/pkg.tgz", "git+https://example.com/a.git", "../evil", "file:../evil", "UpperCase"]) {
     assert.throws(() => applyDependencyProposal(manifest, {
       packages: [{ name, type: "dependencies", version: "1.2.3" }]
     }), /Invalid npm package name/);
@@ -63,4 +63,21 @@ test("rejects duplicate packages, conflicting versions, and oversized proposals"
       name: "pkg" + i, type: "dependencies", version: "1.0.0"
     }))
   }), /between 1 and 5/);
+});
+
+test("rejects the same package appearing in both dependency sections", () => {
+  const dual = {
+    ...manifest,
+    dependencies: { zod: "4.0.5" }
+  };
+  assert.throws(() => applyDependencyProposal(dual, {
+    packages: [{ name: "zod", type: "devDependencies", version: "4.0.5" }]
+  }), /other dependency section/);
+});
+
+test("rejects malformed dependency sections instead of coercing them", () => {
+  const malformed = { ...manifest, dependencies: [] };
+  assert.throws(() => applyDependencyProposal(malformed, {
+    packages: [{ name: "zod", type: "dependencies", version: "4.0.5" }]
+  }), /plain objects/);
 });

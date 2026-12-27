@@ -9,4 +9,21 @@ binding = "AI"
 # SECURITY BOUNDARY:
 # This Worker intentionally has NO D1, R2, KV, Durable Objects,
 # service binding to echo-api, or database credentials.
-# Configure EVOLUTION_INGEST_TOKEN as a Cloudflare secret.
+# Configure EVOLUTION_INGEST_SECRET as a Cloudflare secret.
+
+# Keep operational telemetry enabled while limiting trace volume.
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1.0
+invocation_logs = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.05
+
+[observability.issues]
+enabled = true

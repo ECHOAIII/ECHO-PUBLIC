@@ -64,6 +64,41 @@ test("health reports that repair proposals are not database-enabled", async () =
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.databaseAccess, false);
+  assert.equal(body.databaseMutation, false);
+  assert.equal(body.repair.scope, "allowlisted_extension_modules_only");
+  assert.equal(response.headers.get("x-request-id"), body.requestId);
+  assert.ok(body.requestId);
+});
+
+test("ping is read-only and does not require secrets", async () => {
+  const response = await worker.fetch(new Request("https://evolution.test/ping"), {});
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.status, "online");
+  assert.equal(body.changesPerformed, false);
+});
+
+test("rejects non-JSON requests before signature processing", async () => {
+  const request = await signedRequest("/report", safeReport);
+  const headers = new Headers(request.headers);
+  headers.set("content-type", "text/plain");
+  const altered = new Request(request.url, { method: "POST", headers, body: JSON.stringify(safeReport) });
+  const response = await worker.fetch(altered, { EVOLUTION_INGEST_SECRET: SECRET });
+  assert.equal(response.status, 415);
+});
+
+test("rejects oversized request bodies before parsing or signature verification", async () => {
+  const body = { ...safeReport, route: "/" + "x".repeat(13000) };
+  const request = await signedRequest("/report", body);
+  const response = await worker.fetch(request, { EVOLUTION_INGEST_SECRET: SECRET });
+  assert.equal(response.status, 413);
+});
+
+test("rejects weak HMAC secrets", async () => {
+  const weak = "short-secret";
+  const request = await signedRequest("/report", safeReport, weak);
+  const response = await worker.fetch(request, { EVOLUTION_INGEST_SECRET: weak });
+  assert.equal(response.status, 401);
 });
 
 test("signed /repair requests reach the constrained repair engine", async () => {

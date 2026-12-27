@@ -3,7 +3,7 @@ const MAX_PACKAGE_NAME_LENGTH = 214;
 
 // Exact versions only: no tags, ranges, URLs, git dependencies, or local paths.
 const EXACT_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i;
+const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 
 function validPackageName(name) {
   return typeof name === "string" &&
@@ -33,6 +33,12 @@ export function applyDependencyProposal(manifest, proposal) {
   }
 
   const next = structuredClone(manifest);
+  for (const section of ["dependencies", "devDependencies"]) {
+    if (next[section] !== undefined &&
+        (!next[section] || typeof next[section] !== "object" || Array.isArray(next[section]))) {
+      throw new Error("Dependency sections must be plain objects.");
+    }
+  }
   const seen = new Set();
 
   for (const item of proposal.packages) {
@@ -51,6 +57,10 @@ export function applyDependencyProposal(manifest, proposal) {
     if (seen.has(name)) throw new Error("Duplicate dependency in proposal.");
     seen.add(name);
 
+    const otherType = type === "dependencies" ? "devDependencies" : "dependencies";
+    if (next[otherType]?.[name] !== undefined) {
+      throw new Error("Dependency already exists in the other dependency section.");
+    }
     const current = next[type] && next[type][name];
     if (current && current !== version) {
       throw new Error("Existing dependency version conflict.");
