@@ -11,6 +11,7 @@ import tkinter as tk
 
 try:
     import pyautogui
+    import pyperclip
 except Exception as exc:
     raise SystemExit("تعذر تحميل pyautogui: " + str(exc))
 
@@ -55,6 +56,9 @@ def execute_action(action):
             raise ValueError("إحداثيات الماوس خارج الشاشة.")
         pyautogui.moveTo(x, y, duration=0.25)
         return "تم تحريك المؤشر."
+    if kind == "click_here":
+        pyautogui.click()
+        return "تم النقر في موضع المؤشر الحالي."
     if kind == "click":
         x, y = int(action.get("x", -1)), int(action.get("y", -1))
         button = action.get("button", "left")
@@ -72,7 +76,10 @@ def execute_action(action):
         value = action.get("text", "")
         if not isinstance(value, str) or not value or len(value) > 500:
             raise ValueError("النص غير صالح أو أطول من 500 حرف.")
-        pyautogui.write(value, interval=0.015)
+        previous_clipboard = pyperclip.paste()
+        pyperclip.copy(value)
+        pyautogui.hotkey("ctrl", "v")
+        pyperclip.copy(previous_clipboard)
         return "تمت كتابة النص."
     if kind == "hotkey":
         keys = tuple(action.get("keys", []))
