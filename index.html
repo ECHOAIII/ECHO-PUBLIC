@@ -1833,6 +1833,20 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 
 .voice-transcript{width:min(100%,390px);min-height:36px;max-height:92px;overflow:auto;padding:9px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);font-size:12px;line-height:1.8;text-align:right;direction:rtl;white-space:pre-wrap}.voice-transcript:empty{display:none}
 .memory-consent-inline{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;white-space:nowrap}.memory-consent-inline input{accent-color:var(--accent)}.voice-memory-hint{font-size:10px;line-height:1.6;color:var(--muted);text-align:center;max-width:340px}.voice-memory-consent{display:flex;align-items:center;gap:9px;max-width:100%;font-size:11px;line-height:1.6;color:var(--muted);direction:rtl}.voice-memory-consent input{accent-color:var(--accent);width:15px;height:15px;flex:0 0 auto}
+
+/* ECHO local Windows device bridge */
+.device-modal{position:fixed;inset:0;z-index:180;display:none;align-items:center;justify-content:center;padding:18px;background:#000b;backdrop-filter:blur(8px)}
+.device-modal.show{display:flex}
+.device-panel{width:min(460px,100%);background:var(--surface,#252525);border:1px solid var(--border,#444);border-radius:18px;padding:22px;box-shadow:0 25px 90px #0009}
+.device-panel header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.device-panel h2{margin:0 0 5px;font-size:19px}.device-panel header p,.device-explain,.device-note{color:var(--muted,#aaa);font-size:13px;line-height:1.7;margin:5px 0 14px}
+.device-panel header button{border:0;background:transparent;color:inherit;font-size:25px}
+.device-panel label{display:block;font-size:13px;margin:12px 0 7px}
+.device-panel input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--border,#555);background:var(--bg,#181818);color:var(--text,#eee);font-size:20px;letter-spacing:5px;text-align:center}
+.device-actions{display:flex;gap:8px;margin-top:12px}.device-actions button{flex:1;padding:11px;border:0;border-radius:10px;background:var(--green,#10a37f);color:white;font-weight:700}
+.device-actions button:last-child{background:#484848}
+.device-status{padding:11px;margin-top:12px;border-radius:9px;background:#1115;font-size:13px;line-height:1.6}
+.device-note{font-size:11px;margin:12px 0 0}
 </style>
 </head>
 
@@ -1920,6 +1934,18 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  <button data-action="clear">حذف جميع المحادثات</button>
 </div>
 
+
+<div class="device-modal" id="deviceModal" role="dialog" aria-modal="true" aria-labelledby="deviceHeading">
+ <section class="device-panel">
+  <header><div><h2 id="deviceHeading">ربط جهاز Windows</h2><p>اتصال محلي آمن ببرنامج ECHO Device Agent</p></div><button id="closeDeviceModal" type="button" aria-label="إغلاق">×</button></header>
+  <p class="device-explain">شغّل برنامج ECHO Device Agent على جهازك أولًا. سيظهر رمز ربط في نافذته المحلية.</p>
+  <label for="devicePairCode">رمز الربط المكوّن من 6 أرقام</label>
+  <input id="devicePairCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+  <div class="device-actions"><button id="pairDeviceBtn" type="button">ربط الجهاز</button><button id="disconnectDeviceBtn" type="button">فصل الجهاز</button></div>
+  <div class="device-status" id="deviceStatus" role="status">لم يتم فحص البرنامج المحلي بعد.</div>
+  <p class="device-note">كل حركة أو نقرة أو كتابة ستحتاج موافقتك من نافذة Windows. هذا الربط المحلي لا يعني بعد أن أوامر الذكاء السحابي أصبحت متصلة.</p>
+ </section>
+</div>
 
 <div class="voice-modal" id="voiceModal">
  <section class="voice-panel" role="dialog" aria-modal="true" aria-label="المحادثة الصوتية مع ECHO">
@@ -2947,9 +2973,64 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&voiceMode)closeVoic
 
 
 /* PRIVATE MEMORY: no public memory-center interface */
-$("mouseControlBtn").onclick=()=>{
- alert("التحكم الحقيقي في ماوس Windows يحتاج تثبيت وسيط محلي آمن على جهازك وربطه بحساب ECHO. الزر ظاهر في الواجهة، لكن التنفيذ لم يُفعّل بعد؛ لن أدّعي أنه يتحكم في جهازك قبل تجهيز الوسيط واختباره.");
+/* Local Windows Device Agent pairing */
+const DEVICE_AGENT_URL="http://127.0.0.1:8765";
+const DEVICE_TOKEN_KEY="echo_device_agent_token";
+function setDeviceStatus(message){$("deviceStatus").textContent=message}
+async function checkDeviceAgent(){
+ try{
+  const response=await fetch(DEVICE_AGENT_URL+"/health",{method:"GET",mode:"cors"});
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  const data=await response.json();
+  setDeviceStatus(data.paired?"البرنامج المحلي يعمل والجهاز مربوط داخل البرنامج.":"البرنامج المحلي يعمل. أدخل رمز الربط الظاهر في نافذة Windows.");
+  return data;
+ }catch(e){
+  setDeviceStatus("لم يتم العثور على البرنامج المحلي. شغّل ECHO-Device-Agent.exe ثم حاول مرة أخرى.");
+  return null;
+ }
+}
+$("mouseControlBtn").onclick=async()=>{
+ $("deviceModal").classList.add("show");
+ document.body.style.overflow="hidden";
+ const token=sessionStorage.getItem(DEVICE_TOKEN_KEY);
+ if(token){
+  try{
+   const response=await fetch(DEVICE_AGENT_URL+"/health",{mode:"cors"});
+   if(response.ok){setDeviceStatus("تم العثور على البرنامج المحلي. جلسة الربط محفوظة في هذا التبويب.");return}
+  }catch(e){}
+  sessionStorage.removeItem(DEVICE_TOKEN_KEY);
+ }
+ await checkDeviceAgent();
 };
+$("closeDeviceModal").onclick=()=>{
+ $("deviceModal").classList.remove("show");
+ document.body.style.overflow="";
+};
+$("deviceModal").addEventListener("click",e=>{
+ if(e.target===$("deviceModal"))$("closeDeviceModal").click();
+});
+$("pairDeviceBtn").onclick=async()=>{
+ const code=$("devicePairCode").value.trim();
+ if(!/^\\d{6}$/.test(code)){setDeviceStatus("أدخل رمزًا صحيحًا من 6 أرقام.");return}
+ $("pairDeviceBtn").disabled=true;
+ setDeviceStatus("جارٍ ربط الجهاز...");
+ try{
+  const response=await fetch(DEVICE_AGENT_URL+"/pair",{method:"POST",mode:"cors",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})});
+  const data=await response.json();
+  if(!response.ok||!data.ok)throw new Error(data.error||"فشل الربط.");
+  sessionStorage.setItem(DEVICE_TOKEN_KEY,data.token);
+  $("devicePairCode").value="";
+  setDeviceStatus("تم ربط هذا التبويب بالبرنامج المحلي. كل أمر سيطلب موافقة Windows.");
+ }catch(e){setDeviceStatus("تعذر الربط: "+e.message)}
+ finally{$("pairDeviceBtn").disabled=false}
+};
+$("disconnectDeviceBtn").onclick=()=>{
+ sessionStorage.removeItem(DEVICE_TOKEN_KEY);
+ setDeviceStatus("تم حذف رمز الربط من هذا التبويب. أغلق برنامج الوسيط لإيقاف التحكم المحلي بالكامل.");
+};
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape"&&$("deviceModal").classList.contains("show"))$("closeDeviceModal").click();
+});
 
 /* SHARE */
 $("shareBtn").onclick=async()=>{
