@@ -1,0 +1,27 @@
+name: Build ECHO Device Agent for Windows
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "device-agent/**"
+      - ".github/workflows/build-device-agent.yml"
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r device-agent/requirements.txt
+      - name: Build executable
+        working-directory: device-agent
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name ECHO-Device-Agent agent.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ECHO-Device-Agent-Windows
+          path: device-agent/dist/ECHO-Device-Agent.exe
+          if-no-files-found: error
