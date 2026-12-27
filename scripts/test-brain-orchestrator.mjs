@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { planCognition, buildCognitionInstruction } from "../src/brain/orchestrator.js";
+
+const coding = planCognition({ text: "حلل الكود واكتشف خطأ JavaScript" });
+assert.equal(coding.intent, "software_development");
+assert.ok(coding.tags.includes("code"));
+assert.equal(coding.reasoningEffort, "high");
+
+const research = planCognition({ text: "ابحث عن مصادر ودراسات علمية", webSearchRequested: true });
+assert.equal(research.intent, "research");
+assert.ok(research.plannedTools.includes("web_search"));
+
+const file = planCognition({ text: "لخص الملف", attachmentCount: 1 });
+assert.equal(file.intent, "file_analysis");
+assert.ok(file.plannedTools.includes("file_context"));
+
+const privateImage = planCognition({ text: "حلل الصورة", imageCount: 1, imageAnalysisConsent: false });
+assert.ok(privateImage.tags.includes("vision"));
+assert.ok(!privateImage.plannedTools.includes("image_analysis"));
+assert.ok(privateImage.constraints.some(x => x.includes("لم تُمنح موافقة")));
+
+const allowedImage = planCognition({ text: "اشرح الصورة", imageCount: 1, imageAnalysisRequested: true, imageAnalysisConsent: true });
+assert.equal(allowedImage.intent, "image_understanding");
+assert.ok(allowedImage.plannedTools.includes("image_analysis"));
+
+const voice = planCognition({ text: "اشرح الموضوع", voiceMode: true });
+assert.equal(voice.reasoningEffort, "low");
+assert.ok(voice.tags.includes("fast"));
+
+const device = planCognition({ text: "افتح المتصفح على الجهاز" });
+assert.equal(device.intent, "device_action");
+assert.ok(device.constraints.some(x => x.includes("مسار تنفيذ مصرح")));
+
+const noConsentMemory = planCognition({ text: "تذكر هذا", memoryConsent: false });
+assert.ok(!noConsentMemory.plannedTools.includes("memory_context"));
+
+const prompt = buildCognitionInstruction(allowedImage);
+assert.ok(prompt.includes("خطة توجيه داخلية"));
+assert.ok(prompt.includes("ليست درجة ثقة"));
+
+console.log("ECHO central cognition orchestrator tests passed.");
