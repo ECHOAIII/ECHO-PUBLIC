@@ -136,7 +136,8 @@ export async function listOwnedMemoriesForReview(env, visitorId, limit = 100) {
       last_confirmed_at: row.last_confirmed_at || null,
       sourceType: metadata.sourceType || (row.source === "pending-review" ? "user_message" : "legacy_unknown"),
       captureMethod: metadata.captureMethod || (row.source === "pending-review" ? "model_extracted_candidate" : "unknown"),
-      sourceRecordedAt: metadata.recordedAt || row.created_at
+      sourceRecordedAt: metadata.recordedAt || row.created_at,
+      relation: metadata.relation && typeof metadata.relation === "object" ? metadata.relation : null
     };
   });
 }
@@ -333,7 +334,8 @@ export async function saveMemory(
   env,
   visitorId,
   content,
-  category = "general"
+  category = "general",
+  relation = null
 ) {
   const safeContent = String(content || "")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
@@ -389,7 +391,12 @@ export async function saveMemory(
         captureMethod: "model_extracted_candidate",
         category: safeCategory,
         recordedAt: new Date().toISOString(),
-        reviewRequired: true
+        reviewRequired: true,
+        relation: relation && typeof relation === "object" ? {
+          type: String(relation.type || "").slice(0, 40),
+          relatedMemoryId: String(relation.relatedMemoryId || "").slice(0, 40),
+          score: Math.max(0, Math.min(1, Number(relation.score) || 0))
+        } : null
       };
       try {
         await env.DB.prepare(`
