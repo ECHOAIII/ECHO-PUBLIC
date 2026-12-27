@@ -500,3 +500,11 @@ See [ENGINEERING-BASELINE-AUDIT-2026-12-27.md](./ENGINEERING-BASELINE-AUDIT-2026
 - Chat now creates a structured plan based on the cognition intent, includes the plan constraints in the model prompt, and returns the plan in `cognition.taskPlan`.
 - The runtime is not yet backed by persistent task storage and no general-purpose external tool handlers are registered. This stage establishes safe execution contracts; resumable task checkpoints and concrete tool adapters remain future work.
 - No database changes, no device agent changes, and no production Worker deployment were performed.
+
+ 
+## 17. Task tools and persistent checkpoints — Worker 12.0
+
+- Connected task progress to the existing Google Search result, actual extracted attachment text, and a deterministic safe arithmetic evaluator.
+- Added task checkpoint persistence using the existing `background_jobs` table; no schema migration or database operation was executed.
+- Added authenticated owner-scoped task listing and lookup through `GET /tasks` and `GET /tasks?taskId=...`.
+- Checkpoints store bounded task status and step results. They do not automatically resume interrupted external side effects; that remains deferred until idempotent execution adapters and retry contracts are implemented.
