@@ -32,13 +32,16 @@ export function assessMemoryLifecycle(memories, graph, now = Date.now()) {
     const validUntil = safeDate(memory.valid_until);
     const ageDays = created ? Math.max(0, Math.floor((now - created.getTime()) / DAY_MS)) : null;
     const confirmationAgeDays = confirmed ? Math.max(0, Math.floor((now - confirmed.getTime()) / DAY_MS)) : ageDays;
-    const persistedStatus = ["active", "outdated", "conflicted", "archived"].includes(memory.status)
+    const persistedStatus = ["active", "pending_review", "outdated", "conflicted", "archived"].includes(memory.status)
       ? memory.status
       : "active";
 
     let reviewState = "current";
     let reason = "لا توجد إشارة كافية لاعتبار المعلومة قديمة.";
-    if (persistedStatus === "archived" || persistedStatus === "outdated") {
+    if (persistedStatus === "pending_review") {
+      reviewState = "needs_confirmation";
+      reason = "اقتراح جديد مستخرج من المحادثة وينتظر موافقتك قبل استخدامه كذاكرة.";
+    } else if (persistedStatus === "archived" || persistedStatus === "outdated") {
       reviewState = "not_current";
       reason = persistedStatus === "archived" ? "مؤرشفة سابقًا." : "معلّمة كقديمة بعد مراجعة سابقة.";
     } else if (persistedStatus === "conflicted" || conflictIds.has(String(memory.id))) {
