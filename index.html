@@ -2393,28 +2393,63 @@ async function renderScannedPdf(file){
  }
  return {sheets,total:pdf.numPages,processed};
 }
+function isReadableText(value){
+ const sample=String(value||"").slice(0,12000);
+ if(!sample.trim())return false;
+ let printable=0;
+ for(const ch of sample){const n=ch.charCodeAt(0);if(ch==="\n"||ch==="\r"||ch==="\t"||n>=32)printable++}
+ return printable/Math.max(1,sample.length)>.92;
+}
+async function fallbackExtractText(file){
+ const ext=(file.name.split(".").pop()||"").toLowerCase();
+ const textTypes=["txt","md","csv","json","log","yaml","yml","ini","cfg","xml","html","htm","js","ts","py","java","c","cpp","cs","css","sql","sh","ps1","bat","toml","env","properties","rtf"];
+ if(textTypes.includes(ext)||/^text\//i.test(file.type||"")){
+  const value=await file.text();
+  if(isReadableText(value))return value;
+ }
+ return "";
+}
 async function prepareFiles(input){
- const attachments=[],images=[],previews=[],names=[],imageFiles=input.filter(f=>f.type.startsWith("image/"));
- if(imageFiles.length>MAX_IMAGES)throw Error("يمكن إرسال 3 صور كحد أقصى.");
- for(const f of imageFiles){const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data);names.push(f.name)}
- for(const f of input.filter(x=>!x.type.startsWith("image/"))){
-  let text=(await extractFile(f)).slice(0,20000);
-  if(f.name.toLowerCase().endsWith(".pdf")&&text.replace(/\[صفحة \d+\]/g,"").trim().length<80){
-   const scan=await renderScannedPdf(f);
-   if(images.length+scan.sheets.length>MAX_IMAGES)throw Error("هذا PDF ممسوح ضوئياً. أرسله وحده دون صور أخرى لقراءته.");
-   scan.sheets.forEach(z=>{images.push({data:z.data,type:"image/jpeg"});previews.push(z.data)});
-   text="PDF ممسوح ضوئياً؛ أُرسلت الصفحات "+scan.sheets.map(z=>z.first+"-"+z.last).join("، ")+" للتحليل المصوّر. تمت معالجة "+scan.processed+" من "+scan.total+" صفحة؛ بقية الصفحات تحتاج تقسيم الملف.";
+ const attachments=[],images=[],previews=[],names=[];
+ const imageFiles=input.filter(f=>(f.type||"").startsWith("image/")||/\.(png|jpe?g|webp)$/i.test(f.name));
+ for(const f of imageFiles){
+  names.push(f.name);
+  try{const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data)}
+  catch(error){attachments.push({name:f.name,status:"image_preparation_failed",text:"تعذر تجهيز الصورة للتحليل المرئي: "+String(error.message||error).slice(0,240)})}
+ }
+ for(const f of input.filter(x=>!imageFiles.includes(x))){
+  names.push(f.name);
+  let text="",status="extracted",method="primary";
+  try{text=await extractFile(f)}
+  catch(primaryError){
+   status="fallback";
+   try{text=await fallbackExtractText(f);method="text_fallback"}
+   catch(fallbackError){text=""}
+   if(!text.trim())text="لم تنجح أدوات الاستخراج المتاحة في قراءة محتوى هذا الملف. اسم الملف ونوعه محفوظان للسياق، لكن لا يجوز افتراض محتواه.";
   }
-  attachments.push({name:f.name,text:(text.trim()?text:"لم يتم العثور على نص قابل للاستخراج.").slice(0,20000)});names.push(f.name);
+  if(f.name.toLowerCase().endsWith(".pdf")&&text.replace(/\[صفحة \d+\]/g,"").trim().length<80){
+   try{
+    const scan=await renderScannedPdf(f);
+    const available=Math.max(0,MAX_IMAGES-images.length);
+    const selected=scan.sheets.slice(0,available);
+    selected.forEach(z=>{images.push({data:z.data,type:"image/jpeg"});previews.push(z.data)});
+    if(selected.length){
+     method="pdf_ocr_images";
+     text="PDF ممسوح ضوئياً؛ أُرسلت الصفحات "+selected.map(z=>z.first+"-"+z.last).join("، ")+" للتحليل المصوّر. تمت معالجة "+scan.processed+" من "+scan.total+" صفحة في تجهيز الصور.";
+     if(selected.length<scan.sheets.length)text+=" لم تتسع الرسالة لبقية مجموعات الصفحات؛ يمكن إرسال الملف على أجزاء.";
+    }else{
+     status="partial";
+     text="PDF ممسوح ضوئياً، لكن حد الصور في الرسالة ممتلئ. أرسل PDF وحده حتى يمكن تحليل صفحاته.";
+    }
+   }catch(scanError){
+    status="partial";
+    text="تعذر تحويل صفحات PDF المصورة إلى صور للتحليل. "+String(scanError.message||scanError).slice(0,180);
+   }
+  }
+  attachments.push({name:f.name,status,method,text:(text.trim()?text:"لم يتم العثور على نص قابل للاستخراج.").slice(0,20000)});
  }
  return {attachments,images,previews,names};
 }
-
-ج نص من الملف."});names.push(f.name);
- }
- return {attachments,images,previews,names};
-}
-
 /* TURNSTILE */
 function setTurnstileHelp(message){
  const el=$("turnstileHelp");
