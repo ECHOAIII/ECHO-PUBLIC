@@ -2085,7 +2085,8 @@ export default {
         service: "ECHO",
         status: "online",
         version: VERSION,
-        imageAnalysis: Boolean(env.GEMINI_API_KEY),
+        imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function"),
+        imageAnalysisModel: "@cf/moondream/moondream3.1-9B-A2B",
         imageGeneration: Boolean(env.GEMINI_API_KEY),
         webSearch: Boolean(env.GEMINI_API_KEY),
         deepReasoning: true,
@@ -2795,6 +2796,9 @@ export default {
         const images = validateImages(body.images);
         if (!prompt) throw new EchoError("اكتب وصف الصورة التي تريد إنشاءها.", 400);
         if (prompt.length > 5000) throw new EchoError("وصف الصورة طويل جداً.", 400);
+        if (body.imageGenerationConsent !== true) {
+          throw new EchoError("إرسال الصور إلى Gemini لإنشاء أو تعديل الصور يتطلب موافقة منفصلة وصريحة.", 403);
+        }
         const generated = await generateImageWithGemini(images, prompt, env, body.aspectRatio);
         return json({
           service: "ECHO",
