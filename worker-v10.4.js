@@ -2859,7 +2859,7 @@ export default {
             system_instruction: systemInstruction.slice(0, 24000),
             generation_config: {
               thinking_level: "low",
-              speech_config: [{ voice: "Fola" }]
+              speech_config: [{ voice: "Fola", language: "ar-EG" }]
             }
           })
         });
