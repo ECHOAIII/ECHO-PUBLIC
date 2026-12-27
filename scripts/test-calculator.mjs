@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {extractArithmeticExpression,evaluateArithmeticExpression,calculateFromUserText} from "../src/brain/calculator.js";
+assert.equal(extractArithmeticExpression("احسب ٢٥ + ١٥"),"25+15");
+assert.equal(evaluateArithmeticExpression("(10+5)*2").value,30);
+assert.equal(evaluateArithmeticExpression("10%*200").value,20);
+assert.equal(calculateFromUserText("احسب 10% من 200").value,20);
+assert.equal(calculateFromUserText("احسب 10 / 0").supported,false);
+assert.throws(()=>evaluateArithmeticExpression("2+3xyz"));
+assert.equal(calculateFromUserText("ما حالة الطقس؟").supported,false);
+console.log("ECHO safe calculator tests passed.");
