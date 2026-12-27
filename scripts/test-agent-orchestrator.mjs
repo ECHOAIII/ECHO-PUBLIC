@@ -5,8 +5,9 @@ import { planCognition } from "../src/brain/orchestrator.js";
 const coding = planAgentTeam(planCognition({ text: "اكتب كود JavaScript مع اختبارات" }));
 assert.ok(coding.roles.includes("programmer"));
 assert.ok(coding.roles.includes("reviewer"));
-assert.equal(coding.mode, "single_model_multi_role");
-assert.equal(coding.independentModelCalls, 1);
+assert.equal(coding.mode, "bounded_parallel_specialists");
+assert.equal(coding.independentModelCalls, "up_to_2_parallel_plus_synthesis");
+assert.equal(coding.maxParallelSpecialists, 2);
 
 const research = planAgentTeam(planCognition({ text: "ابحث عن مصادر علمية موثوقة" }));
 assert.ok(research.roles.includes("researcher"));
