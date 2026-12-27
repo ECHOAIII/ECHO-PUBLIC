@@ -18,6 +18,7 @@ permissions:
 jobs:
   syntax-and-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: evolution-worker
@@ -28,7 +29,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check JavaScript syntax
+      - name: Install pinned tools without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+      - name: Check JavaScript syntax and isolation
         run: npm run check
       - name: Run security boundary tests
         run: npm test
+      - name: Verify Wrangler bundle without publishing
+        run: npm run build:check
