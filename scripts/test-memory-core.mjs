@@ -49,7 +49,7 @@ const memoryInsert = calls.find(call => call.sql.includes("INSERT INTO memories"
 assert.equal(memoryInsert.values[0], "visitor-A");
 assert.equal(memoryInsert.values[1], "أتعلم Java");
 assert.equal(memoryInsert.values[2], "general");
-assert.equal(memoryInsert.values[3], "chat");
+assert.equal(memoryInsert.values[3], "pending-review");
 const provenanceInsert = calls.find(call => call.sql.includes("INSERT OR IGNORE INTO memory_metadata"));
 assert.ok(provenanceInsert);
 assert.equal(provenanceInsert.values[0], 77);
