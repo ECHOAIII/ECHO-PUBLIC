@@ -1860,6 +1860,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  <div class="side-actions">
   <button class="side-action primary-nav" id="newChat"><span class="ico">＋</span>محادثة جديدة</button>
   <button class="side-action" id="mouseControlBtn" type="button" title="إعداد التحكم في جهازك"><span class="ico">⌖</span>تفعيل الماوس</button>
+  <button class="side-action" id="deviceVoiceBtn" type="button" title="تحدث واطلب تنفيذ أمر على جهازك"><span class="ico">🎙</span>تحكم صوتي بالجهاز</button>
  </div>
  <div class="section-label sidebar-section-title">المثبتة</div>
  <div class="sidebar-hint">ثبّت محادثاتك المهمة لتظهر هنا</div>
@@ -1947,6 +1948,16 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  </section>
 </div>
 
+<div class="device-modal" id="deviceVoiceModal" role="dialog" aria-modal="true" aria-labelledby="deviceVoiceHeading">
+ <section class="device-panel">
+  <header><div><h2 id="deviceVoiceHeading">التحكم الصوتي بالجهاز</h2><p>تحدث بالعربية، وسأعرض الأمر قبل إرساله للوسيط.</p></div><button id="closeDeviceVoice" type="button" aria-label="إغلاق">×</button></header>
+  <button id="startDeviceVoice" type="button" style="width:100%;padding:13px;border:0;border-radius:12px;background:var(--green,#10a37f);color:white;font-weight:700">🎙 ابدأ التحدث</button>
+  <div class="device-status" id="deviceVoiceTranscript" role="status">لم يبدأ الاستماع بعد.</div>
+  <div class="device-status" id="deviceVoiceAction">الأوامر الصوتية المتاحة حاليًا: «انقر هنا»، «اكتب ثم النص»، «حرّك الماوس إلى 500 300»، «مرّر لأعلى» أو «مرّر لأسفل».</div>
+  <button id="confirmDeviceVoice" type="button" disabled style="width:100%;padding:11px;border:0;border-radius:10px;background:#167a62;color:white;font-weight:700;margin-top:10px">موافقة وإرسال الأمر إلى Windows</button>
+  <p class="device-note">ستظهر نافذة موافقة مستقلة من Windows قبل التنفيذ. لا تنفّذ الأوامر الصوتية غير المدعومة تلقائيًا.</p>
+ </section>
+</div>
 <div class="voice-modal" id="voiceModal">
  <section class="voice-panel" role="dialog" aria-modal="true" aria-label="المحادثة الصوتية مع ECHO">
   <header class="voice-modal-head">
@@ -3027,6 +3038,64 @@ $("pairDeviceBtn").onclick=async()=>{
 $("disconnectDeviceBtn").onclick=()=>{
  sessionStorage.removeItem(DEVICE_TOKEN_KEY);
  setDeviceStatus("تم حذف رمز الربط من هذا التبويب. أغلق برنامج الوسيط لإيقاف التحكم المحلي بالكامل.");
+};
+let pendingDeviceAction=null,deviceRecognition=null;
+const deviceVoiceModal=$("deviceVoiceModal");
+$("deviceVoiceBtn").onclick=async()=>{
+ deviceVoiceModal.classList.add("show");document.body.style.overflow="hidden";
+ if(!sessionStorage.getItem(DEVICE_TOKEN_KEY)){
+  $("deviceVoiceTranscript").textContent="اربط جهازك أولًا من زر «تفعيل الماوس».";
+  $("startDeviceVoice").disabled=true;return;
+ }
+ try{
+  const h=await fetch(DEVICE_AGENT_URL+"/health",{mode:"cors"});
+  if(!h.ok)throw Error("offline");
+  $("startDeviceVoice").disabled=false;
+ }catch(e){
+  $("deviceVoiceTranscript").textContent="الوسيط المحلي غير موجود. ثبّت ECHO Device Agent ثم أعد المحاولة.";
+  $("startDeviceVoice").disabled=true;
+ }
+};
+$("closeDeviceVoice").onclick=()=>{
+ deviceVoiceModal.classList.remove("show");document.body.style.overflow="";
+ if(deviceRecognition)deviceRecognition.stop();
+};
+deviceVoiceModal.addEventListener("click",e=>{if(e.target===deviceVoiceModal)$("closeDeviceVoice").click()});
+function parseDeviceVoice(raw){
+ const t=raw.trim().replace(/[،.]/g," ");
+ let m;
+ if(/^(انقر هنا|اضغط هنا|كليك هنا)$/.test(t))return {type:"click_here",button:"left"};
+ if((m=t.match(/^(?:اكتب|اكتب لي|اكتبلي)\s+(.+)$/)))return {type:"type",text:m[1].slice(0,500)};
+ if((m=t.match(/^(?:حرك الماوس إلى|حرّك الماوس إلى|اذهب إلى)\s+(\d{1,4})\s+(\d{1,4})$/)))return {type:"move",x:Number(m[1]),y:Number(m[2])};
+ if(/^(مرر لأسفل|انزل لأسفل|انزل)$/.test(t))return {type:"scroll",amount:-3};
+ if(/^(مرر لأعلى|اطلع لأعلى|اصعد)$/.test(t))return {type:"scroll",amount:3};
+ return null;
+}
+$("startDeviceVoice").onclick=()=>{
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$("deviceVoiceTranscript").textContent="المتصفح لا يدعم التعرف على الصوت. جرّب Chrome أو Edge.";return}
+ deviceRecognition=new SR();deviceRecognition.lang="ar-EG";deviceRecognition.interimResults=false;deviceRecognition.maxAlternatives=1;
+ $("deviceVoiceTranscript").textContent="أستمع إليك...";
+ deviceRecognition.onresult=e=>{
+  const spoken=e.results[0][0].transcript;
+  $("deviceVoiceTranscript").textContent="سمعت: "+spoken;
+  pendingDeviceAction=parseDeviceVoice(spoken);
+  $("deviceVoiceAction").textContent=pendingDeviceAction?"الأمر المفهوم: "+JSON.stringify(pendingDeviceAction):"لم أفهم الأمر أو أنه غير مدعوم في النسخة الحالية. لم يتم إرسال أي شيء.";
+  $("confirmDeviceVoice").disabled=!pendingDeviceAction;
+ };
+ deviceRecognition.onerror=e=>{$("deviceVoiceTranscript").textContent="تعذر التعرف على الصوت: "+e.error};
+ deviceRecognition.start();
+};
+$("confirmDeviceVoice").onclick=async()=>{
+ const token=sessionStorage.getItem(DEVICE_TOKEN_KEY);
+ if(!token||!pendingDeviceAction)return;
+ $("confirmDeviceVoice").disabled=true;
+ try{
+  const response=await fetch(DEVICE_AGENT_URL+"/command",{method:"POST",mode:"cors",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action:pendingDeviceAction})});
+  const data=await response.json();
+  $("deviceVoiceAction").textContent=data.ok?data.message:("لم ينفذ الأمر: "+(data.error||"خطأ غير معروف"));
+ }catch(e){$("deviceVoiceAction").textContent="تعذر الاتصال بالوسيط المحلي: "+e.message}
+ finally{pendingDeviceAction=null}
 };
 document.addEventListener("keydown",e=>{
  if(e.key==="Escape"&&$("deviceModal").classList.contains("show"))$("closeDeviceModal").click();
