@@ -110,14 +110,18 @@ const SPECIALIST_GUIDANCE = {
   vision: "حلل وصف الصورة المتاح فقط، ولا تستنتج تفاصيل لم تُقدم.",
   device_safety: "راجع سلامة إجراءات الجهاز والصلاحيات والآثار قبل اقتراحها.",
   calculator: "تحقق من الحسابات والوحدات، واذكر المعادلات والنتائج.",
-  reviewer: "راجع النتائج بحثاً عن التناقضات والادعاءات غير المدعومة، ولا تضف حقائق غير موجودة."
+  reviewer: "راجع المهمة بصورة نقدية مستقلة: ابحث عن أخطاء المنطق، والافتراضات المخفية، والتناقضات، والنواقص، والادعاءات التي تحتاج دليلاً. قدم اعتراضات محددة أو قل بوضوح إنك لم تجد مشكلة؛ لا تكرر التحليل ولا تخترع حقائق."
 };
 
 export function selectIndependentSpecialists({ voiceMode = false, cognitionPlan = {}, agentPlan = {} } = {}) {
   if (voiceMode || cognitionPlan.complexity !== "high" || !Array.isArray(agentPlan.roles)) return [];
-  return agentPlan.roles
-    .filter(role => Object.hasOwn(SPECIALIST_GUIDANCE, role))
-    .slice(0, 2);
+  const eligible = agentPlan.roles
+    .filter(role => Object.hasOwn(SPECIALIST_GUIDANCE, role));
+  const primaryRoles = eligible.filter(role => role !== "reviewer");
+  if (eligible.includes("reviewer")) {
+    return [...primaryRoles.slice(0, 1), "reviewer"];
+  }
+  return primaryRoles.slice(0, 2);
 }
 
 export async function runBoundedSpecialistAgents({
