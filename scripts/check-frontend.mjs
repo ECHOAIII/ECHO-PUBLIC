@@ -36,7 +36,10 @@ if (duplicates.length) throw new Error(`Duplicate HTML id(s): ${[...new Set(dupl
 if (!html.includes('liveApi("/voice/transcribe"')) {
   throw new Error("Cloud voice transcription route is not wired to the frontend.");
 }
-if (!html.includes("const sent=await sendMessage();")) {
-  throw new Error("Voice fallback must observe whether the chat turn succeeded.");
+if (!html.includes("const sent=await sendMessage();") || !html.includes("void sendMessage().then(sent=>")) {
+  throw new Error("Both cloud and browser voice fallbacks must observe whether the chat turn succeeded.");
+}
+if (!html.includes("function stopListening(){\n // A manual stop finalizes the captured utterance; closing the modal cancels separately.")) {
+  throw new Error("Browser voice stop must finalize the captured utterance.");
 }
 console.log(`Frontend syntax check passed (${blocks.length} inline script block(s)).`);
