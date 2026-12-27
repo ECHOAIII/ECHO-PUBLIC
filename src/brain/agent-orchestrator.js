@@ -27,11 +27,12 @@ export function planAgentTeam(cognitionPlan = {}) {
   const uniqueRoles = [...new Set(roles)].slice(0, 5);
   return {
     version: "1.0.0",
-    mode: "single_model_multi_role",
+    mode: "bounded_parallel_specialists",
     roles: uniqueRoles,
     maxRoles: 5,
-    independentModelCalls: 1,
-    note: "الأدوار عدسات تخصصية داخل استدعاء نموذج واحد؛ ليست وكلاء مستقلين ولا استدعاءات نماذج منفصلة."
+    independentModelCalls: "up_to_2_parallel_plus_synthesis",
+    maxParallelSpecialists: 2,
+    note: "في المهام المعقدة قد يعمل متخصصان باستدعاءين منفصلين ومتوازيين، ثم يستلم المنسق النتائج. المهام العادية والصوتية لا تشغل الفريق."
   };
 }
 
