@@ -2208,6 +2208,10 @@ function hideAccountModal(){$("accountModal").classList.remove("show")}
 function accountError(message){$("accountError").textContent=message||""}
 
 /* STORAGE */
+function safeImageData(value,maxLength=8*1024*1024){
+ if(typeof value!=="string"||value.length>maxLength)return "";
+ return /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)?value:"";
+}
 function normalizeChat(chat){
  if(!chat||typeof chat!=="object")return null;
  const messages=Array.isArray(chat.messages)?chat.messages:[];
@@ -2220,8 +2224,10 @@ function normalizeChat(chat){
    ...m,
    role:m.role==="assistant"?"assistant":"user",
    content:typeof m.content==="string"?m.content:"",
-   previews:Array.isArray(m.previews)?m.previews:[],
-   files:Array.isArray(m.files)?m.files:[]
+   previews:Array.isArray(m.previews)?m.previews.map(x=>safeImageData(x,2*1024*1024)).filter(Boolean).slice(0,3):[],
+   generatedImageData:safeImageData(m.generatedImageData),
+   files:Array.isArray(m.files)?m.files.filter(x=>typeof x==="string").slice(0,5):[],
+   cloudFiles:Array.isArray(m.cloudFiles)?m.cloudFiles.filter(x=>x&&typeof x==="object").slice(0,5):[]
   })),
   time:Number(chat.time)||Date.now()
  };
@@ -2630,8 +2636,8 @@ async function extractPdfText(file){
  if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF.");
  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
- const pages=[],needsOcr=[];
- for(let n=1;n<=pdf.numPages;n++){
+ const pages=[],needsOcr=[],pageLimit=Math.min(pdf.numPages,250);
+ for(let n=1;n<=pageLimit;n++){
   const page=await pdf.getPage(n),content=await page.getTextContent();
   const text=content.items.map(x=>x.str||"").join(" ").replace(/\s+/g," ").trim();
   pages.push({number:n,text});
@@ -2659,6 +2665,7 @@ async function extractPdfText(file){
   }finally{if(ocrWorker)await ocrWorker.terminate().catch(()=>{})}
  }
  let out=pages.map(p=>"\n[صفحة "+p.number+(p.ocr?" — OCR":"")+"]\n"+(p.text||"[لم يُستخرج نص من هذه الصفحة]")).join("\n");
+ if(pdf.numPages>pageLimit)out+="\n[ملاحظة: تمت معالجة أول "+pageLimit+" صفحة فقط من أصل "+pdf.numPages+" صفحة لتجنب استهلاك موارد المتصفح.]";
  if(ocrSkipped)out+="\n[ملاحظة: لم تتم معالجة OCR لعدد "+ocrSkipped+" صفحة بسبب حد المعالجة البالغ 40 صفحة مصوّرة.]";
  if(needsOcr.length&&!ocrDone)out+="\n[ملاحظة: صفحات PDF المصوّرة لم تُقرأ بصرياً؛ النص أعلاه يعكس طبقة النص فقط.]";
  return out;
@@ -2700,6 +2707,11 @@ async function extractZipText(file,ext){
  const zip=await JSZip.loadAsync(await file.arrayBuffer());
  const paths=Object.keys(zip.files).filter(p=>!zip.files[p].dir);
  if(paths.length>250)throw Error("الأرشيف يحتوي أكثر من 250 ملفاً.");
+ let estimatedUncompressed=0;
+ for(const path of paths){
+  const size=Number(zip.files[path]?._data?.uncompressedSize);
+  if(Number.isFinite(size)&&size>0){estimatedUncompressed+=size;if(estimatedUncompressed>80*1024*1024)throw Error("الحجم بعد فك ضغط الأرشيف يتجاوز 80MB؛ تم إيقاف القراءة لحماية المتصفح.");}
+ }
  let total=0;
  const read=async p=>{
   const entry=zip.file(p);if(!entry)return "";
@@ -3565,7 +3577,7 @@ function animateDevicePointer(action,screenWidth=1920,screenHeight=1080){
 function clearPendingDeviceAction(){pendingDeviceAction=null;$("deviceVoiceAction").textContent="لم يتم تجهيز أي أمر بعد.";$("deviceActionExecutionStatus").textContent="سيظهر هنا ما فهمه ECHO وحالة التنفيذ التلقائي.";setDeviceVisual("idle","جاهز للاستماع")}
 function stopDeviceRecognition(message){
  const old=deviceRecognition;deviceRecognitionEpoch++;deviceRecognition=null;deviceRecognitionActive=false;
- $("startDeviceVoice").disabled=false;$("stopDeviceVoice").disabled=true;
+ $("startDeviceVoice").disabled=deviceAnalysisBusy;$("stopDeviceVoice").disabled=true;
  if(old){try{old.stop()}catch(e){}}
  if(message)$("deviceVoiceTranscript").textContent=message;setDeviceVisual("idle","توقف الاستماع");
 }
