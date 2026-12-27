@@ -1,36 +1,36 @@
 // Private Backblaze B2 S3-compatible storage helpers for Cloudflare Workers.
 // Uses short-lived SigV4 presigned URLs; credentials never leave the Worker.
-const encoder = new TextEncoder();
+const b2Encoder = new TextEncoder();
 
-function hex(bytes) {
+function b2Hex(bytes) {
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
 }
-function enc(value) {
+function b2Enc(value) {
   return encodeURIComponent(String(value)).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 }
-function encodePath(path) {
-  return path.split("/").map(enc).join("/");
+function b2EncodePath(path) {
+  return path.split("/").map(b2Enc).join("/");
 }
-function canonicalQuery(params) {
+function b2CanonicalQuery(params) {
   return [...params.entries()]
-    .map(([k, v]) => [enc(k), enc(v)])
+    .map(([k, v]) => [b2Enc(k), b2Enc(v)])
     .sort((a, b) => a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .map(([k, v]) => k + "=" + v).join("&");
 }
-async function sha256Hex(value) {
-  return hex(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+async function b2Sha256Hex(value) {
+  return b2Hex(await crypto.subtle.digest("SHA-256", b2Encoder.encode(value)));
 }
-async function hmac(key, value) {
+async function b2Hmac(key, value) {
   const cryptoKey = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(value)));
+  return new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, b2Encoder.encode(value)));
 }
-async function signingKey(secret, date, region) {
-  const kDate = await hmac(encoder.encode("AWS4" + secret), date);
-  const kRegion = await hmac(kDate, region);
-  const kService = await hmac(kRegion, "s3");
-  return hmac(kService, "aws4_request");
+async function b2SigningKey(secret, date, region) {
+  const kDate = await b2Hmac(b2Encoder.encode("AWS4" + secret), date);
+  const kRegion = await b2Hmac(kDate, region);
+  const kService = await b2Hmac(kRegion, "s3");
+  return b2Hmac(kService, "aws4_request");
 }
-function getConfig(env) {
+function b2GetConfig(env) {
   const keyId = env.B2_KEY_ID;
   const secret = env.B2_APPLICATION_KEY;
   const bucket = env.B2_BUCKET_NAME;
@@ -42,14 +42,14 @@ function getConfig(env) {
   return { keyId, secret, bucket, endpoint, host: parsed.host, region };
 }
 async function createB2PresignedUrl(env, method, objectKey, expiresSeconds = 600) {
-  const cfg = getConfig(env);
+  const cfg = b2GetConfig(env);
   if (!["GET", "PUT", "HEAD", "DELETE"].includes(method)) throw new Error("Unsupported B2 operation.");
   if (!Number.isInteger(expiresSeconds) || expiresSeconds < 1 || expiresSeconds > 604800) throw new Error("Invalid URL expiration.");
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const date = amzDate.slice(0, 8);
   const scope = date + "/" + cfg.region + "/s3/aws4_request";
-  const path = "/" + enc(cfg.bucket) + "/" + encodePath(objectKey);
+  const path = "/" + b2Enc(cfg.bucket) + "/" + b2EncodePath(objectKey);
   const params = new URLSearchParams({
     "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
     "X-Amz-Credential": cfg.keyId + "/" + scope,
@@ -57,11 +57,11 @@ async function createB2PresignedUrl(env, method, objectKey, expiresSeconds = 600
     "X-Amz-Expires": String(expiresSeconds),
     "X-Amz-SignedHeaders": "host"
   });
-  const query = canonicalQuery(params);
+  const query = b2CanonicalQuery(params);
   const canonicalRequest = [method, path, query, "host:" + cfg.host, "host", "UNSIGNED-PAYLOAD"].join("\n");
-  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonicalRequest)].join("\n");
-  const key = await signingKey(cfg.secret, date, cfg.region);
-  const signature = hex(await hmac(key, stringToSign));
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await b2Sha256Hex(canonicalRequest)].join("\n");
+  const key = await b2SigningKey(cfg.secret, date, cfg.region);
+  const signature = b2Hex(await b2Hmac(key, stringToSign));
   return cfg.endpoint + path + "?" + query + "&X-Amz-Signature=" + signature;
 }
 
@@ -2686,6 +2686,7 @@ export default {
       path === "/voice/providers" ||
       path === "/conversations" ||
       path === "/files/download" ||
+      path === "/files/list" ||
       isConversationItem;
 
     const allowed =
@@ -2703,9 +2704,11 @@ export default {
       path === "/memory/delete" ||
       path === "/conversations" ||
       path === "/conversations/delete" ||
+      path === "/files/upload" ||
       path === "/files/upload-url" ||
       path === "/files/complete" ||
       path === "/files/download" ||
+      path === "/files/list" ||
       path === "/files/delete" ||
       isConversationItem;
 
@@ -2867,6 +2870,41 @@ export default {
         throw new EchoError("تخزين الملفات غير مُهيأ بالكامل.", 503);
       }
 
+      if (path === "/files/upload") {
+        const fileName = typeof body.fileName === "string" ? body.fileName.trim().slice(0, 255) : "";
+        const contentType = typeof body.contentType === "string" ? body.contentType.trim().slice(0, 160) : "application/octet-stream";
+        const encoded = typeof body.data === "string" ? body.data : "";
+        if (!fileName || !encoded || encoded.length > 7 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new EchoError("بيانات الملف غير صالحة أو أكبر من الحد المسموح.", 400);
+        if (!contentType.includes("/") || /[\r\n]/.test(contentType)) throw new EchoError("نوع الملف غير صالح.", 400);
+        let binary;
+        try { binary = atob(encoded); } catch { throw new EchoError("تعذر فك بيانات الملف.", 400); }
+        if (!binary.length || binary.length > 5 * 1024 * 1024) throw new EchoError("الحد الأقصى لحجم الملف الواحد 5 ميجابايت.", 413);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const fileId = crypto.randomUUID();
+        const objectKey = visitorId + "/" + fileId;
+        await env.DB.prepare("INSERT INTO file_objects (file_id, visitor_id, object_key, file_name, content_type, size_bytes, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')").bind(fileId, visitorId, objectKey, fileName, contentType, bytes.byteLength).run();
+        try {
+          const uploadUrl = await createB2PresignedUrl(env, "PUT", objectKey, 300);
+          const uploaded = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
+          if (!uploaded.ok) throw new Error("B2 PUT failed (" + uploaded.status + ")");
+          const headUrl = await createB2PresignedUrl(env, "HEAD", objectKey, 120);
+          const head = await fetch(headUrl, { method: "HEAD" });
+          const actualSize = Number(head.headers.get("Content-Length"));
+          if (!head.ok || !Number.isSafeInteger(actualSize) || actualSize !== bytes.byteLength) {
+            const cleanupUrl = await createB2PresignedUrl(env, "DELETE", objectKey, 120);
+            await fetch(cleanupUrl, { method: "DELETE" }).catch(() => null);
+            throw new Error("B2 object verification failed");
+          }
+          await env.DB.prepare("UPDATE file_objects SET status = 'ready', updated_at = CURRENT_TIMESTAMP WHERE file_id = ? AND visitor_id = ? AND status = 'pending'").bind(fileId, visitorId).run();
+          return json({ service: "ECHO", fileId, fileName, contentType, sizeBytes: actualSize, ready: true }, 200, origin);
+        } catch (error) {
+          await env.DB.prepare("DELETE FROM file_objects WHERE file_id = ? AND visitor_id = ? AND status = 'pending'").bind(fileId, visitorId).run().catch(() => null);
+          console.error("B2 upload:", error?.message || error);
+          throw new EchoError("تعذر رفع الملف إلى التخزين السحابي. تحقق من إعداد B2 ثم حاول مجددًا.", 502);
+        }
+      }
+
       if (path === "/files/upload-url") {
         const fileName = typeof body.fileName === "string" ? body.fileName.trim().slice(0, 255) : "";
         const contentType = typeof body.contentType === "string" ? body.contentType.trim().slice(0, 160) : "application/octet-stream";
@@ -2909,6 +2947,11 @@ export default {
         if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
         const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 300);
         return json({ service: "ECHO", fileId: row.file_id, fileName: row.file_name, contentType: row.content_type, sizeBytes: row.size_bytes, downloadUrl, expiresIn: 300 }, 200, origin);
+      }
+
+      if (path === "/files/list") {
+        const result = await env.DB.prepare("SELECT file_id, file_name, content_type, size_bytes, created_at FROM file_objects WHERE visitor_id = ? AND status = 'ready' AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100").bind(visitorId).all();
+        return json({ service: "ECHO", files: result.results || [], limit: 100 }, 200, origin);
       }
 
       if (path === "/files/delete") {
