@@ -45,7 +45,7 @@ jobs:
             'function selectModelRoute(userContent)',
             'function getModelRequestOptions(model, conversation, reasoningEffort)',
             'automaticFallback: true',
-            'const candidates = route.models;',
+            'const candidates = route.models.slice(0, 3);',
             'isGlobalQuotaError(error)',
             'neurons?.{0,30}(?:exhausted|exceeded)'
           ];
