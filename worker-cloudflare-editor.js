@@ -1,3 +1,12 @@
+import { createB2PresignedUrl } from "./b2-storage.js";
+import {
+  createPendingFile,
+  getOwnedFile,
+  markFileReady,
+  removePendingFileRecord,
+  listReadyFiles,
+  markFileDeleted
+} from "./src/storage/file-core.js";
 import {
   getOrCreateConversation,
   loadTrustedConversationHistory,
@@ -27,75 +36,6 @@ import {
   verifyLegacySession
 } from "./src/auth/session-core.js";
 
-// Private Backblaze B2 S3-compatible storage helpers for Cloudflare Workers.
-// Uses short-lived SigV4 presigned URLs; credentials never leave the Worker.
-const b2Encoder = new TextEncoder();
-
-function b2Hex(bytes) {
-  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
-}
-function b2Enc(value) {
-  return encodeURIComponent(String(value)).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
-}
-function b2EncodePath(path) {
-  return path.split("/").map(b2Enc).join("/");
-}
-function b2CanonicalQuery(params) {
-  return [...params.entries()]
-    .map(([k, v]) => [b2Enc(k), b2Enc(v)])
-    .sort((a, b) => a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .map(([k, v]) => k + "=" + v).join("&");
-}
-async function b2Sha256Hex(value) {
-  return b2Hex(await crypto.subtle.digest("SHA-256", b2Encoder.encode(value)));
-}
-async function b2Hmac(key, value) {
-  const cryptoKey = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, b2Encoder.encode(value)));
-}
-async function b2SigningKey(secret, date, region) {
-  const kDate = await b2Hmac(b2Encoder.encode("AWS4" + secret), date);
-  const kRegion = await b2Hmac(kDate, region);
-  const kService = await b2Hmac(kRegion, "s3");
-  return b2Hmac(kService, "aws4_request");
-}
-function b2GetConfig(env) {
-  const keyId = env.B2_KEY_ID;
-  const secret = env.B2_APPLICATION_KEY;
-  const bucket = env.B2_BUCKET_NAME;
-  const endpoint = (env.B2_ENDPOINT || "https://s3.us-east-005.backblazeb2.com").replace(/\/$/, "");
-  const region = env.B2_REGION || "us-east-005";
-  if (!keyId || !secret || !bucket) throw new Error("B2 storage secrets are not configured.");
-  const parsed = new URL(endpoint);
-  if (parsed.protocol !== "https:") throw new Error("B2 endpoint must use HTTPS.");
-  return { keyId, secret, bucket, endpoint, host: parsed.host, region };
-}
-async function createB2PresignedUrl(env, method, objectKey, expiresSeconds = 600) {
-  const cfg = b2GetConfig(env);
-  if (!["GET", "PUT", "HEAD", "DELETE"].includes(method)) throw new Error("Unsupported B2 operation.");
-  if (!Number.isInteger(expiresSeconds) || expiresSeconds < 1 || expiresSeconds > 604800) throw new Error("Invalid URL expiration.");
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const date = amzDate.slice(0, 8);
-  const scope = date + "/" + cfg.region + "/s3/aws4_request";
-  const path = "/" + b2Enc(cfg.bucket) + "/" + b2EncodePath(objectKey);
-  const params = new URLSearchParams({
-    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
-    "X-Amz-Credential": cfg.keyId + "/" + scope,
-    "X-Amz-Date": amzDate,
-    "X-Amz-Expires": String(expiresSeconds),
-    "X-Amz-SignedHeaders": "host"
-  });
-  const query = b2CanonicalQuery(params);
-  const canonicalRequest = [method, path, query, "host:" + cfg.host, "host", "UNSIGNED-PAYLOAD"].join("\n");
-  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await b2Sha256Hex(canonicalRequest)].join("\n");
-  const key = await b2SigningKey(cfg.secret, date, cfg.region);
-  const signature = b2Hex(await b2Hmac(key, stringToSign));
-  return cfg.endpoint + path + "?" + query + "&X-Amz-Signature=" + signature;
-}
-
-
-// B2 helpers are inlined below so this file can be pasted into the Cloudflare dashboard editor.
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const MODEL_ROUTER_VERSION = "2.0.0";
@@ -2520,7 +2460,7 @@ export default {
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         const fileId = crypto.randomUUID();
         const objectKey = visitorId + "/" + fileId;
-        await env.DB.prepare("INSERT INTO file_objects (file_id, visitor_id, object_key, file_name, content_type, size_bytes, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')").bind(fileId, visitorId, objectKey, fileName, contentType, bytes.byteLength).run();
+        await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes: bytes.byteLength });
         try {
           const uploadUrl = await createB2PresignedUrl(env, "PUT", objectKey, 300);
           const uploaded = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
@@ -2533,10 +2473,10 @@ export default {
             await fetch(cleanupUrl, { method: "DELETE" }).catch(() => null);
             throw new Error("B2 object verification failed");
           }
-          await env.DB.prepare("UPDATE file_objects SET status = 'ready', updated_at = CURRENT_TIMESTAMP WHERE file_id = ? AND visitor_id = ? AND status = 'pending'").bind(fileId, visitorId).run();
+          await markFileReady(env, visitorId, fileId);
           return json({ service: "ECHO", fileId, fileName, contentType, sizeBytes: actualSize, ready: true }, 200, origin);
         } catch (error) {
-          await env.DB.prepare("DELETE FROM file_objects WHERE file_id = ? AND visitor_id = ? AND status = 'pending'").bind(fileId, visitorId).run().catch(() => null);
+          await removePendingFileRecord(env, visitorId, fileId).catch(() => null);
           console.error("B2 upload:", error?.message || error);
           throw new EchoError("تعذر رفع الملف إلى التخزين السحابي. تحقق من إعداد B2 ثم حاول مجددًا.", 502);
         }
@@ -2554,15 +2494,14 @@ export default {
         }
         const fileId = crypto.randomUUID();
         const objectKey = visitorId + "/" + fileId;
-        await env.DB.prepare("INSERT INTO file_objects (file_id, visitor_id, object_key, file_name, content_type, size_bytes, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')")
-          .bind(fileId, visitorId, objectKey, fileName, contentType, sizeBytes).run();
+        await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes });
         const uploadUrl = await createB2PresignedUrl(env, "PUT", objectKey, 600);
         return json({ service: "ECHO", fileId, uploadUrl, method: "PUT", contentType, expiresIn: 600, maxSizeBytes: 100 * 1024 * 1024 }, 200, origin);
       }
 
       if (path === "/files/complete") {
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
-        const row = await env.DB.prepare("SELECT file_id, object_key, size_bytes, status FROM file_objects WHERE file_id = ? AND visitor_id = ? AND deleted_at IS NULL LIMIT 1").bind(fileId, visitorId).first();
+        const row = await getOwnedFile(env, visitorId, fileId);
         if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
         if (row.status === "ready") return json({ service: "ECHO", fileId, ready: true }, 200, origin);
         const headUrl = await createB2PresignedUrl(env, "HEAD", row.object_key, 120);
@@ -2574,31 +2513,31 @@ export default {
           await fetch(cleanupUrl, { method: "DELETE" }).catch(() => null);
           throw new EchoError("حجم الملف المخزن لا يطابق الحجم المتوقع، وتم رفض تسجيله.", 409);
         }
-        await env.DB.prepare("UPDATE file_objects SET status = 'ready', updated_at = CURRENT_TIMESTAMP WHERE file_id = ? AND visitor_id = ? AND status = 'pending'").bind(fileId, visitorId).run();
+        await markFileReady(env, visitorId, fileId);
         return json({ service: "ECHO", fileId, ready: true, sizeBytes: actualSize }, 200, origin);
       }
 
       if (path === "/files/download") {
         const fileId = url.searchParams.get("id") || "";
-        const row = await env.DB.prepare("SELECT file_id, object_key, file_name, content_type, size_bytes FROM file_objects WHERE file_id = ? AND visitor_id = ? AND status = 'ready' AND deleted_at IS NULL LIMIT 1").bind(fileId, visitorId).first();
+        const row = await getOwnedFile(env, visitorId, fileId, "ready");
         if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
         const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 300);
         return json({ service: "ECHO", fileId: row.file_id, fileName: row.file_name, contentType: row.content_type, sizeBytes: row.size_bytes, downloadUrl, expiresIn: 300 }, 200, origin);
       }
 
       if (path === "/files/list") {
-        const result = await env.DB.prepare("SELECT file_id, file_name, content_type, size_bytes, created_at FROM file_objects WHERE visitor_id = ? AND status = 'ready' AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100").bind(visitorId).all();
-        return json({ service: "ECHO", files: result.results || [], limit: 100 }, 200, origin);
+        const result = await listReadyFiles(env, visitorId, 100);
+        return json({ service: "ECHO", ...result }, 200, origin);
       }
 
       if (path === "/files/delete") {
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
-        const row = await env.DB.prepare("SELECT file_id, object_key FROM file_objects WHERE file_id = ? AND visitor_id = ? AND status != 'deleted' AND deleted_at IS NULL LIMIT 1").bind(fileId, visitorId).first();
+        const row = await getOwnedFile(env, visitorId, fileId);
         if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
         const deleteUrl = await createB2PresignedUrl(env, "DELETE", row.object_key, 120);
         const deleted = await fetch(deleteUrl, { method: "DELETE" });
         if (!deleted.ok && deleted.status !== 404) throw new EchoError("تعذر حذف الملف من التخزين.", 502);
-        await env.DB.prepare("UPDATE file_objects SET status = 'deleted', deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE file_id = ? AND visitor_id = ?").bind(fileId, visitorId).run();
+        await markFileDeleted(env, visitorId, fileId);
         return json({ service: "ECHO", fileId, deleted: true }, 200, origin);
       }
 
