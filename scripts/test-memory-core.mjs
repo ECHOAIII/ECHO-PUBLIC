@@ -3,7 +3,11 @@ import {
   loadMemories,
   saveMemory,
   isSensitiveMemoryCandidate,
-  deleteMemories
+  deleteMemories,
+  listOwnedMemoriesForReview,
+  confirmOwnedMemory,
+  archiveOwnedMemory,
+  replaceOwnedMemory
 } from "../src/memory/memory-core.js";
 
 const calls = [];
@@ -70,5 +74,69 @@ assert.deepEqual(calls.at(-1).values, ["visitor-A"]);
 const failingEnv = { DB: { prepare() { throw new Error("synthetic D1 failure"); } } };
 assert.deepEqual(await loadMemories(failingEnv, "visitor-B"), []);
 assert.equal(await saveMemory(failingEnv, "visitor-B", "معلومة مفيدة للاختبار"), false);
+
+const reviewCalls = [];
+const reviewDb = {
+  prepare(sql) {
+    const query = { sql, values: [] };
+    reviewCalls.push(query);
+    return {
+      bind(...values) {
+        query.values = values;
+        return {
+          async all() {
+            return { results: [{
+              id: 12, content: "تفضيل قديم", category: "preference",
+              created_at: "2026-01-01", status: "active", confidence: 0.65,
+              importance: 0.65, metadata_json: JSON.stringify({ sourceType: "user_message", captureMethod: "model_extracted_candidate" })
+            }] };
+          },
+          async first() {
+            if (sql.includes("SELECT m.id, m.category, mm.metadata_json")) {
+              return { id: 12, category: "preference", metadata_json: "{}", memory_type: "preference", importance: 0.65 };
+            }
+            if (sql.includes("SELECT m.id, mm.importance, mm.metadata_json")) return { id: 12, importance: 0.65 };
+            if (sql.includes("SELECT content FROM memories")) return { content: "تفضيل قديم" };
+            if (sql.includes("RETURNING id")) return { id: 13 };
+            return null;
+          },
+          async run() { return { success: true, meta: { changes: 1 } }; }
+        };
+      }
+    };
+  }
+};
+const reviewEnv = { DB: reviewDb };
+const reviewItems = await listOwnedMemoriesForReview(reviewEnv, "visitor-review", 100);
+assert.equal(reviewItems.length, 1);
+assert.equal(reviewItems[0].id, 12);
+assert.equal(reviewItems[0].sourceType, "user_message");
+assert.match(reviewCalls[0].sql, /WHERE m.visitor_id = \?/);
+assert.deepEqual(reviewCalls[0].values, ["visitor-review", 100]);
+
+assert.equal(await confirmOwnedMemory(reviewEnv, "visitor-review", 12), true);
+const confirmCall = reviewCalls.at(-1);
+assert.match(confirmCall.sql, /last_confirmed_at = CURRENT_TIMESTAMP/);
+assert.equal(confirmCall.values[0], 12);
+assert.equal(confirmCall.values[1], "visitor-review");
+assert.equal(JSON.parse(confirmCall.values[4]).lastReviewDecision, "confirmed");
+
+assert.equal(await archiveOwnedMemory(reviewEnv, "visitor-review", 12), true);
+const archiveCall = reviewCalls.at(-1);
+assert.match(archiveCall.sql, /status = 'archived'/);
+assert.deepEqual(archiveCall.values, [12, "visitor-review"]);
+
+const replaced = await replaceOwnedMemory(reviewEnv, "visitor-review", 12, "تفضيل جديد مؤكد من المستخدم", "preference");
+assert.deepEqual(replaced, { ok: true, newMemoryId: 13 });
+const insertCall = reviewCalls.find(call => call.sql.includes("INSERT INTO memories"));
+assert.deepEqual(insertCall.values, ["visitor-review", "تفضيل جديد مؤكد من المستخدم", "preference"]);
+const newMetadataCall = reviewCalls.find(call => call.sql.includes("VALUES (?, ?, ?, 1, ?, 'active'"));
+assert.equal(newMetadataCall.values[0], 13);
+assert.equal(newMetadataCall.values[1], "visitor-review");
+assert.equal(JSON.parse(newMetadataCall.values[4]).sourceType, "user_confirmation");
+assert.ok(reviewCalls.some(call => call.sql.includes("status = 'outdated'")));
+
+const invalidReplace = await replaceOwnedMemory(reviewEnv, "visitor-review", 12, "قصير", "general");
+assert.deepEqual(invalidReplace, { ok: false, reason: "invalid_content" });
 
 console.log("ECHO memory core tests passed.");
