@@ -119,7 +119,7 @@ const prompt = [
   "FILES: " + JSON.stringify(files.map(file => ({ path: file.path, source: file.source })))
 ].join("\n");
 
-const aiResponse = await fetch("https://api.cloudflare.com/client/v4/accounts/" + ACCOUNT_ID + "/ai/run/" + encodeURIComponent(MODEL), {
+const aiResponse = await fetch("https://api.cloudflare.com/client/v4/accounts/" + ACCOUNT_ID + "/ai/run/" + MODEL, {
   method: "POST",
   headers: { authorization: "Bearer " + cfToken, "content-type": "application/json" },
   body: JSON.stringify({
