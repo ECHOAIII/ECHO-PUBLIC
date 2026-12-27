@@ -2095,7 +2095,8 @@ function save(){
    ...chat,
    messages:chat.messages.map(message=>({
     ...message,
-    previews:[]
+    previews:[],
+    generatedImageData:undefined
    }))
   }));
   localStorage.setItem("echo_chats",JSON.stringify(safeChats.slice(0,40)));
@@ -2235,7 +2236,8 @@ function welcomeHTML(){
  <button class="suggestion" data-prompt="اشرح لي موضوعًا جديدًا بطريقة بسيطة"><strong>💡 تعلّم</strong>اشرح لي موضوعًا جديدًا</button>
  <button class="suggestion" data-prompt="ساعدني في كتابة كود برمجي"><strong>⌨ البرمجة</strong>اكتب معي كودًا برمجيًا</button>
  <button class="suggestion" data-prompt="حلل هذا الملف وساعدني في فهمه"><strong>📄 تحليل الملفات</strong>افهم ملفًا أو مستندًا</button>
- <button class="suggestion" data-prompt="ساعدني في التخطيط لأهدافي"><strong>✦ التخطيط</strong>نظّم أفكاري وأهدافي</button>
+ <button class="suggestion" data-prompt="أنشئ صورة واقعية لمدينة مستقبلية عند الغروب"><strong>🖼 إنشاء الصور</strong>حوّل وصفك إلى صورة</button>
+ <button class="suggestion" data-prompt="ساعدني في التخطيط لأهدافي"><strong>✦ التخطيط</strong>نظّم أفكاري وأهدافك</button>
  </div></div>`;
 }
 function renderAll(){renderList($("searchInput").value||"");renderMessages()}
@@ -2303,6 +2305,8 @@ function createMessage(m,index){
   const avatar=document.createElement("div");avatar.className="assistant-avatar";avatar.textContent="E";
   const body=document.createElement("div");body.className="assistant-body";
   body.innerHTML=renderMarkdown(m.content||"");enhanceCode(body);
+  if(m.generatedImageData){const image=document.createElement("img");image.src=m.generatedImageData;image.className="message-image";image.alt="صورة أنشأها ECHO";image.loading="lazy";body.append(image)}
+  else if(m.generatedImage){const note=document.createElement("div");note.className="file-label";note.textContent="🖼 تم إنشاء الصورة في الجلسة السابقة؛ أعد إنشاءها لعرضها مرة أخرى.";body.append(note)}
   const tools=document.createElement("div");tools.className="message-tools";
   const copy=document.createElement("button");copy.textContent="▢ نسخ";copy.onclick=()=>copyText(m.content||"");
   const speak=document.createElement("button");speak.textContent="🔊 استمع";speak.onclick=()=>speakText(m.content||"");
@@ -2808,6 +2812,33 @@ function showTyping(){
  row.innerHTML='<div class="assistant-avatar">E</div><div class="assistant-body"><div class="typing"><i></i><i></i><i></i></div></div>';
  $("chatContent").append(row);scrollBottom();
 }
+function shouldGenerateImage(prompt, prepared){
+ const text=String(prompt||"").toLowerCase();
+ const createIntent=/(?:أنشئ|انشئ|اعمل|اصنع|ارسم|ولّد|ولد|صمم|صمّم).{0,35}(?:صورة|صور|رسمة|تصميم)|(?:صورة|رسمة).{0,30}(?:لـ|عن|توضح|تُظهر|تظهر)|\\b(?:generate|create|draw|make)\\s+(?:an?\\s+)?(?:image|picture|illustration|art)\\b/i.test(text);
+ const editIntent=prepared.images.length>0&&/(?:عدّل|عدل|غيّر|غير|حوّل|حول|احذف من الصورة|أضف إلى الصورة|edit|transform|change this image)/i.test(text);
+ return createIntent||editIntent;
+}
+async function requestImageGeneration(prepared, prompt){
+ const chat=current();if(!chat)throw Error("المحادثة غير موجودة");
+ showTyping();
+ try{
+  const token=await waitForTurnstile();
+  if(!token)throw Error("أكمل التحقق الأمني من Cloudflare ثم حاول مجددًا.");
+  const response=await fetch(API_URL+"/images/generate",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({prompt,images:(prepared.images||[]).map(x=>x.data),turnstileToken:token,sessionToken,aspectRatio:"1:1"})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||"تعذر إنشاء الصورة.");
+  if(!data.generated||typeof data.image!=="string"||!data.image.startsWith("data:image/"))throw Error("لم تصل صورة صالحة من الخادم.");
+  $("typing")?.remove();
+  chat.messages.push({role:"assistant",content:data.description||"تم إنشاء الصورة بناءً على طلبك.",generatedImage:true,generatedImageData:data.image});
+  save();renderAll();
+  return data.description||"تم إنشاء الصورة.";
+ }catch(error){$("typing")?.remove();throw error}
+ finally{resetTurnstile()}
+}
+
 async function sendMessage(){
  if(sending)return;
  if(!echoAccount.authenticated){showAccountModal();alert("يجب تفعيل الحساب أو استرداده أولًا.");return}
@@ -2822,7 +2853,9 @@ async function sendMessage(){
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
   addUserMessage(userText,prepared);
   userMessageAdded=true;
-  const reply=await requestReply(prepared);
+  const reply=shouldGenerateImage(userText,prepared)
+   ? await requestImageGeneration(prepared,userText)
+   : await requestReply(prepared);
   if(voiceMode&&reply){
    if(voiceFallbackMode==="server")void speakTextWithProvider(reply,()=>{if(voiceMode)startVoiceFallback()});
    else speakText(reply,()=>{if(voiceMode)startListening()});
