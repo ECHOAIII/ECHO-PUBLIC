@@ -3311,6 +3311,9 @@ async function createSmallImagePreview(source){
   let preview=canvas.toDataURL("image/jpeg",.62);
   if(preview.length*.75>160*1024)preview=canvas.toDataURL("image/jpeg",.42);
   return preview;
+ }catch(error){
+  console.warn("ECHO thumbnail fallback:",error);
+  return source;
  }finally{
   img.src="";
   if(canvas){canvas.width=1;canvas.height=1}
