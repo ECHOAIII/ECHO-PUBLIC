@@ -21,6 +21,10 @@ assert.ok(privateImage.constraints.some(x => x.includes("لم تُمنح موا�
 
 const allowedImage = planCognition({ text: "اشرح الصورة", imageCount: 1, imageAnalysisRequested: true, imageAnalysisConsent: true });
 assert.equal(allowedImage.intent, "image_understanding");
+const imageReasoning = planCognition({ text: "حلل الصورة بالتفصيل", imageCount: 1, imageAnalysisRequested: true, imageAnalysisConsent: true });
+assert.equal(imageReasoning.intent, "image_understanding");
+const noImageConsent = planCognition({ text: "حلل الصورة", imageCount: 0, imageAnalysisRequested: true, imageAnalysisConsent: true });
+assert.ok(!noImageConsent.plannedTools.includes("image_analysis"));
 assert.ok(allowedImage.plannedTools.includes("image_analysis"));
 
 const voice = planCognition({ text: "اشرح الموضوع", voiceMode: true });
