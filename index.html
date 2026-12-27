@@ -2630,7 +2630,7 @@ button{
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
-   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label><label class="memory-consent-inline vision-consent-inline" title="عند التفعيل تُرسل الصور إلى Moondream على Cloudflare. خطة Workers Free تتوقف عند تجاوز 10,000 Neurons يوميًا؛ أما خطة Workers Paid فقد تحتسب رسومًا بعد الحصة. لا توجد خدمة بديلة تلقائية."><input id="visionConsent" type="checkbox"> السماح بتحليل الصور عبر Cloudflare AI (قد توجد رسوم على الخطة المدفوعة)</label></div>
+   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label><label class="memory-consent-inline vision-consent-inline" title="عند التفعيل تُرسل الصور إلى Moondream على Cloudflare Workers AI. لا يوجد تحويل تلقائي إلى مزود آخر."><input id="visionConsent" type="checkbox"> السماح بتحليل الصور عبر Cloudflare AI</label><label class="memory-consent-inline vision-consent-inline" title="هذا خيار منفصل ومدفوع محتملًا: يرسل الصورة أو وصف الإنشاء إلى Gemini. يظل مغلقًا افتراضيًا."><input id="imageGenerationConsent" type="checkbox"> السماح بإرسال الصور إلى Gemini لإنشاء/تعديل الصور (قد توجد رسوم)</label></div>
   </div>
  </section>
 </main>
@@ -3623,7 +3623,7 @@ async function requestImageGeneration(prepared, prompt){
   if(!token)throw Error("أكمل التحقق الأمني من Cloudflare ثم حاول مجددًا.");
   const response=await fetch(API_URL+"/images/generate",{
    method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({prompt,images:prepared.images||[],turnstileToken:token,sessionToken,aspectRatio:"1:1"})
+   body:JSON.stringify({prompt,images:prepared.images||[],imageGenerationConsent:true,turnstileToken:token,sessionToken,aspectRatio:"1:1"})
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||"تعذر إنشاء الصورة.");
@@ -3673,9 +3673,13 @@ async function sendMessage(){
   if(prepared.images?.length&&!$("visionConsent")?.checked){
    prepared.attachments.push({name:"تنبيه الخصوصية للصور",status:"vision_not_authorized",method:"per_message_consent",text:"لم تُرسل الصورة إلى نموذج الفهم البصري. يستطيع ECHO استخدام النص المستخرج محلياً فقط. إذا أردت وصف الأشياء والمشهد، فعّل خيار السماح بتحليل الصور عبر Cloudflare AI لهذه الرسالة."});
   }
+  const generateIntent=shouldGenerateImage(userText,prepared);
+  if(generateIntent&&!$("imageGenerationConsent")?.checked){
+   throw Error("إنشاء الصور أو تعديلها يستخدم Gemini وقد يترتب عليه رسوم. فعّل موافقة Gemini المنفصلة إذا كنت تريد المتابعة، أو أوقف الطلب.");
+  }
   addUserMessage(userText,prepared);
   userMessageAdded=true;
-  const reply=shouldGenerateImage(userText,prepared)
+  const reply=generateIntent
    ? await requestImageGeneration(prepared,userText)
    : await requestReply(prepared);
   if(voiceMode&&reply){
@@ -3690,6 +3694,7 @@ async function sendMessage(){
   return false;
  }finally{
   if($("visionConsent"))$("visionConsent").checked=false;
+  if($("imageGenerationConsent"))$("imageGenerationConsent").checked=false;
   setSending(false);$("prompt").focus();
  }
 }
