@@ -36,6 +36,9 @@ Purpose: preserve every existing capability while evolving ECHO into a maintaina
 - CI syntax-checks the source and generated bundle, runs the auth regression suite, and uploads the generated Worker as a 14-day workflow artifact.
 - Extracted memory persistence into `src/memory/memory-core.js`: visitor-scoped reads, sanitized/deduplicated writes, sensitive-content screening, and explicit visitor-scoped deletion. Existing SQL/schema and runtime behavior are preserved.
 - Added `scripts/test-memory-core.mjs` with mocked D1 tests for ordering, visitor scoping, sanitization, duplicate handling, sensitive-content checks, explicit deletion, and D1 failure fallback.
+- Extracted conversation persistence into `src/conversations/conversation-core.js`: create/access, trusted history loading, batched message writes, paginated listing, detail retrieval, and explicit deletion.
+- All conversation and message reads/writes/deletes retain `visitor_id` ownership predicates; deletion removes only messages and the conversation belonging to the authenticated visitor. No schema migration was introduced.
+- Added `scripts/test-conversation-core.mjs` to test ownership isolation, history role filtering/order/limits, batched writes, pagination, detail retrieval, and explicit deletion.
 - No database schema, records, account sessions, or production secrets were changed.
 
 ## 3. Feature inventory as of 2026-12-27
