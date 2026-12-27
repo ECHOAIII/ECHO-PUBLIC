@@ -33,6 +33,9 @@ jobs:
       - name: Check main API Worker JavaScript syntax
         run: node --check worker-v10.4.js && node --check b2-storage.js
 
+      - name: Check background research automation syntax
+        run: node --check scripts/background-evolution.mjs
+
       - name: Check Evolution Worker JavaScript syntax
         working-directory: worker-source/evolution-worker
         run: npm run check
