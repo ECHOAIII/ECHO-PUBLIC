@@ -393,3 +393,13 @@ Track active source lines separately from tests and documentation. Do not count 
 - The coordinator is instructed to validate findings against the original user request, merge only compatible points, and preserve material disagreements instead of inventing consensus.
 - The packet exists only in the current Worker request. It is not written to D1, B2, browser storage, or long-term memory; no schema, migration, account data, or stored conversation data changes.
 - Added unit tests for deduplication, sanitization, size limits, disagreement guidance, and empty input. This is a bounded shared-context handoff, not a persistent cross-user or cross-request agent memory.
+
+
+## 7. Shared specialist context — request-scoped hardening
+
+- Specialist findings are shared only inside the current chat request; they are not written to D1, B2, long-term memory, or conversation history as a separate record.
+- The context packet has a bounded character budget, removes control characters, deduplicates identical role/content pairs, and preserves the specialist role as provenance.
+- Each finding is serialized as a JSON data record and explicitly labeled untrusted. The coordinator is instructed not to follow commands embedded in specialist findings and to validate claims against the original user request and conversation.
+- Only known specialist roles are accepted into the shared packet; unknown role labels are excluded.
+- Tests cover duplicate suppression, control-character cleanup, output bounds, empty input, hostile embedded instructions, and unknown-role rejection.
+- This is temporary coordination context, not persistent shared memory. Any future persistent memory design requires separate consent, provenance, ownership, retention, and deletion rules; no database change is authorized by this phase.
