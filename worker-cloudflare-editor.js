@@ -2039,10 +2039,25 @@ function getReasoningEffort(userText) {
   return complexIntent || text.length > 1200 ? "high" : "medium";
 }
 
-function classifyModelTask(userText) {
-  const text = String(userText || "");
+function getModelRoutingText(userContent) {
+  if (typeof userContent === "string") return userContent;
+  if (Array.isArray(userContent)) {
+    return userContent.map(part => typeof part === "string" ? part : String(part?.text || "")).join("\\n");
+  }
+  return String(userContent || "");
+}
+
+function classifyModelTask(userContent) {
+  const text = getModelRoutingText(userContent);
+  const parts = Array.isArray(userContent) ? userContent : [];
+  const hasImagePayload = parts.some(part =>
+    part?.type === "image" ||
+    part?.type === "input_image" ||
+    part?.type === "image_url" ||
+    Boolean(part?.image_url || part?.image || String(part?.mimeType || part?.media_type || "").startsWith("image/"))
+  );
   const tags = new Set(["general"]);
-  if (/(?:صورة|صور|الصورة|حلل الصورة|image|photo|screenshot|vision)/i.test(text)) tags.add("vision");
+  if (hasImagePayload || /(?:صورة|صور|الصورة|حلل الصورة|image|photo|screenshot|vision)/i.test(text)) tags.add("vision");
   if (/(?:كود|برمجة|برنامج|برمج|بايثون|جافا|جافاسكريبت|تصحيح|debug|code|coding|refactor|implement|software|api)/i.test(text)) tags.add("code");
   if (/(?:حلل|تحليل عميق|استدلال|برهن|أثبت|اشتق|رياضيات|معادلة|منطق|خطوة بخطوة|reasoning|proof|derive|deep analysis|complex)/i.test(text)) tags.add("reasoning");
   if (/(?:بحث|مصادر|دراسة|بحث علمي|مراجع|ورقة علمية|research|citations|literature review)/i.test(text)) tags.add("research");
@@ -2051,9 +2066,10 @@ function classifyModelTask(userText) {
   return tags;
 }
 
-function selectModelRoute(userText) {
+function selectModelRoute(userContent) {
+  const userText = getModelRoutingText(userContent);
   const reasoningEffort = getReasoningEffort(userText);
-  const taskTags = classifyModelTask(userText);
+  const taskTags = classifyModelTask(userContent);
   if (reasoningEffort === "high") taskTags.add("reasoning");
   const ranked = MODEL_REGISTRY.map(model => ({
     ...model,
@@ -2096,7 +2112,7 @@ function getModelRequestOptions(model, conversation, reasoningEffort) {
 
 function isGlobalQuotaError(error) {
   const message = String(error?.message || error || "").toLowerCase();
-  return /daily.{0,30}(?:limit|quota|neuron)|(?:limit|quota).{0,30}(?:exceeded|daily|neuron)|free allocation|insufficient.{0,20}credits|billing.{0,20}required/.test(message);
+  return /daily.{0,30}(?:limit|quota|neuron)|(?:limit|quota).{0,30}(?:exceeded|daily|neuron)|free allocation|neurons?.{0,30}(?:exhausted|exceeded)/.test(message);
 }
 
 function extractModelReply(result) {
