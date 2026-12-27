@@ -152,7 +152,15 @@ export async function extractZipText(file,ext){
  return out.join("\n").replace(/\u0000/g," ").trim();
 }
 export function decodeRtf(v){
- return v.replace(/\'[0-9a-f]{2}/gi,m=>String.fromCharCode(parseInt(m.slice(2),16))).replace(/\par[d]?|\line/g,"\n").replace(/\tab/g,"\t").replace(/\u(-?\d+)\??/g,(_,n)=>String.fromCharCode((+n+65536)%65536)).replace(/\[a-zA-Z]+-?\d* ?/g,"").replace(/[{}]/g,"").trim();
+ return String(v||"")
+  .replace(/\\'[0-9a-f]{2}/gi,m=>String.fromCharCode(parseInt(m.slice(2),16)))
+  .replace(/\\par[d]?|\\line/g,"\n")
+  .replace(/\\tab/g,"\t")
+  .replace(/\\u(-?\d+)\??/g,(_,n)=>String.fromCharCode((+n+65536)%65536))
+  .replace(/\\[a-zA-Z]+-?[0-9]* ?/g,"")
+  .replace(/[{}]/g,"")
+  .replace(/\\\r?\n/g,"\n")
+  .trim();
 }
 export async function fallbackExtractText(file){
  const ext=(file.name.split(".").pop()||"").toLowerCase();
