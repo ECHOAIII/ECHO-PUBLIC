@@ -17,9 +17,37 @@ The isolated cloud maintenance and self-repair service for ECHO.
 - A successful extension edit commits only to `echo-evolution`. GitHub Actions runs syntax checks, security tests, database-isolation checks, dependency audit, and a Wrangler dry-run build before deploying this Worker.
 - Dependency requests are limited to exact npm versions, verified against the official registry, and submitted as draft pull requests. They are never installed automatically.
 
+## D1 administration
+
+Evolution is bound to exactly ten D1 databases:
+- `DB_MAIN` → `echo-public-memory`
+- `DB_SHARD_01` through `DB_SHARD_09` → the corresponding ECHO shards.
+
+Database administration is server-to-server only. Every `POST /database/*` request must be HMAC-SHA256 signed with the separate Cloudflare secret `EVOLUTION_DB_ADMIN_SECRET` (at least 32 bytes), using the same timestamp/signature headers as the report API. Browser-origin requests are rejected.
+
+Routes:
+- `POST /database/inspect`: inspect schema objects and optional table columns, indexes, and foreign keys.
+- `POST /database/query`: bounded read-only SELECT (maximum 100 returned rows).
+- `POST /database/execute`: parameterized CRUD and additive schema operations.
+- `POST /database/migrate`: apply up to 20 statements as one D1 batch and record the migration ID in `__echo_evolution_migrations`.
+
+Safety boundaries:
+- SQL comments and multiple statements per operation are rejected.
+- UPDATE and DELETE require WHERE; DELETE and DROP INDEX require the explicit confirmation string `ECHO_CONFIRM_DESTRUCTIVE`.
+- DROP TABLE, destructive ALTER operations, ATTACH, DETACH, VACUUM, and transaction-control statements are blocked.
+- SQL parameters are bound, not interpolated. Query results are capped.
+- Sanitized operation metadata and SQL hashes are logged; SQL values and row contents are not logged.
+- This Worker does not yet provide automatic exports/backups. Use D1 Time Travel or a verified `wrangler d1 export --remote` backup before schema migrations.
+
+Set the secret from the `evolution-worker` directory:
+```sh
+npx wrangler secret put EVOLUTION_DB_ADMIN_SECRET
+```
+Do not reuse the ingestion secret. Never expose this secret to the browser.
+
 ## Strict database and production boundary
 
-This Worker has only the Workers AI binding. It has no D1, R2, KV, Durable Object, queue, or `echo-api` service binding. It cannot read or write ECHO user databases, memories, conversations, files, or production API data.
+The Worker has exactly ten allowlisted D1 bindings and no R2, KV, Durable Object, queue, or `echo-api` service binding. Database access is available only through the signed administration routes described above.
 
 The automated editor cannot modify the Worker runtime, security boundary, package manifest, workflows, deployment configuration, tests, secrets, or database files. It cannot deploy the main ECHO application. No automated process may modify database schemas or records.
 
