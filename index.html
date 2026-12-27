@@ -2084,6 +2084,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
   <input id="deviceVisionGoal" type="text" maxlength="1000" placeholder="مثال: افتح المتصفح وابحث عن دورات Java" style="width:100%;box-sizing:border-box;margin-top:6px;padding:11px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)">
   <button id="captureDeviceScreen" type="button" style="width:100%;margin-top:9px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)">▣ عرض شاشة Windows الحالية</button>
   <button id="analyzeDeviceScreen" type="button" style="width:100%;margin-top:8px;padding:11px;border:0;border-radius:10px;background:var(--echo-ink,#111);color:var(--echo-paper,#fff);font-weight:700">✦ افهم الشاشة واقترح الخطوة التالية</button>
+  <p class="device-note">التحليل يرسل لقطة الشاشة إلى Gemini سحابياً. لن يُنفّذ أي إجراء إلا بعد موافقتك هنا وموافقة Windows، خطوة واحدة في كل مرة.</p>
   <img id="deviceScreenPreview" alt="لقطة شاشة Windows" style="display:none;width:100%;max-height:310px;object-fit:contain;background:#111;border:1px solid var(--border);border-radius:10px;margin-top:9px">
   <div class="device-status" id="deviceVoiceTranscript" role="status" aria-live="polite">لم يبدأ الاستماع بعد.</div>
   <div class="device-status device-command-preview" id="deviceVoiceAction" aria-live="polite">قل: «انقر هنا»، «اكتب مرحبًا»، «حرّك الماوس إلى 500 300»، أو «مرّر لأسفل».</div>
