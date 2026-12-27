@@ -34,7 +34,7 @@ export function transitionTaskStep(plan, stepId, nextStatus, details={}) {
   const completedSteps = steps.filter(step => step.status === "completed").length;
   const failedSteps = steps.filter(step => step.status === "failed").length;
   const blockedSteps = steps.filter(step => step.status === "blocked").length;
-  const status = steps.length && steps.every(step => step.status === "completed") ? "completed" : steps.some(step => step.status === "running") ? "running" : failedSteps ? "failed" : blockedSteps && !steps.some(step => step.status === "pending") ? "blocked" : "planned";
+  const status = steps.length && steps.every(step => step.status === "completed") ? "completed" : steps.some(step => step.status === "running") ? "running" : failedSteps ? "failed" : blockedSteps ? "blocked" : "planned";
   return {...plan,steps,completedSteps,failedSteps,blockedSteps,status};
 }
 
@@ -47,11 +47,11 @@ export async function executeTaskPlan(plan,{handlers={},allowedCapabilities=[],a
     const handler = step.capability && Object.hasOwn(handlers,step.capability) ? handlers[step.capability] : null;
     if (!step.capability || !allowedCapabilities.includes(step.capability) || typeof handler !== "function") {
       current = transitionTaskStep(current,step.id,"blocked",{error:"لا توجد أداة مسجلة ومسموح بها لهذه الخطوة."});
-      continue;
+      break;
     }
     if (step.requiresApproval && !approvedCapabilities.includes(step.capability)) {
       current = transitionTaskStep(current,step.id,"blocked",{error:"تتطلب هذه الخطوة موافقة صريحة قبل التنفيذ."});
-      continue;
+      break;
     }
     current = transitionTaskStep(current,step.id,"running");
     try {
