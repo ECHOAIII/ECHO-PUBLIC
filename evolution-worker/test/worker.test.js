@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { createHmac } from "node:crypto";
 
-const secret = "test-evolution-secret";
+const secret = "test-evolution-secret-with-at-least-32-bytes";
 const env = { EVOLUTION_INGEST_SECRET: secret };
 
 function signedRequest(body, overrides = {}, path = "/report") {
@@ -29,8 +29,9 @@ test("health confirms isolated diagnostic-only mode", async () => {
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.databaseAccess, false);
-  assert.equal(data.automaticCodeChanges, true);
-  assert.equal(data.productionDeployment, false);
+  assert.equal(data.databaseMutation, false);
+  assert.equal(data.repair.scope, "allowlisted_extension_modules_only");
+  assert.equal(data.productionAppDeployment, false);
 });
 
 test("report rejects missing signature", async () => {
@@ -73,6 +74,7 @@ test("report rejects stale signed requests", async () => {
   const response = await worker.fetch(new Request("https://evolution.example/report", {
     method: "POST",
     headers: {
+      "content-type": "application/json",
       "x-echo-timestamp": oldTimestamp,
       "x-echo-signature": signature
     },
