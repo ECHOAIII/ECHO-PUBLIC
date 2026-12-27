@@ -42,7 +42,7 @@ jobs:
             'function isGlobalQuotaError(error)',
             'manager: true',
             'freeTierOnly: true',
-            'function selectModelRoute(userText)',
+            'function selectModelRoute(userContent)',
             'function getModelRequestOptions(model, conversation, reasoningEffort)',
             'automaticFallback: true',
             'const candidates = route.models;',
