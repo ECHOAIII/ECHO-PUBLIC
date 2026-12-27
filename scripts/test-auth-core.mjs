@@ -10,9 +10,9 @@ import {
   chooseShardIndex,
   configuredShardCount,
   verifyLegacySession,
-  authenticate,
-  makeDatabaseEnv
-} from "../worker-cloudflare-editor.js";
+  authenticate
+} from "../src/auth/session-core.js";
+import { makeDatabaseEnv } from "../worker-cloudflare-editor.js";
 
 const secret = "synthetic-session-secret-for-unit-tests";
 
