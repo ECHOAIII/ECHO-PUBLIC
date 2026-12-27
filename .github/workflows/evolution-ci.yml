@@ -110,6 +110,12 @@ jobs:
         working-directory: worker-source/evolution-worker
         run: npm test
 
+      - name: Check Cloudflare Moondream vision module syntax
+        run: node --check src/vision/moondream.js
+
+      - name: Test consent-aware free-tier image understanding
+        run: node scripts/test-moondream-vision.mjs
+
       - name: Upload deployable Worker artifact
         uses: actions/upload-artifact@v4
         with:
