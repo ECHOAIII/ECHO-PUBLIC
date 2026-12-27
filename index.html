@@ -2988,7 +2988,7 @@ async function speakTextWithProvider(text,onEnd){
  const cleanText=String(text||"").replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_>]/g," ").slice(0,5000);
  try{
   const challenge=await waitForTurnstile();if(!challenge)throw Error("Turnstile unavailable");
-  const response=await fetch(API_URL+"/voice/synthesize",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({text:cleanText,language:voiceLastDialect!=="und"?voiceLastDialect:voiceLastLanguage,turnstileToken:challenge})});
+  const response=await fetch(API_URL+"/voice/synthesize",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({text:cleanText,language:voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG"),turnstileToken:challenge})});
   resetTurnstile();if(!response.ok)throw Error("TTS provider unavailable");
   const blob=await response.blob(),url=URL.createObjectURL(blob),audio=new Audio(url);
   audio.onended=()=>{URL.revokeObjectURL(url);if(onEnd)onEnd()};
@@ -3163,6 +3163,8 @@ function setupVoice(){
 function startListening(){
  if(!recognition){alert("التعرف على الصوت غير مدعوم.");return}
  if(listening||sending)return;
+ if(voiceLastLanguage==="und"){voiceLastLanguage="ar";voiceLastDialect="ar-EG";}
+ recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:voiceLastLanguage;
  finalTranscript="";shouldSendVoice=true;$("prompt").value="";
  try{recognition.start()}catch(e){console.warn(e)}
 }
@@ -3178,7 +3180,7 @@ function speakText(text,onEnd){
  if(!window.speechSynthesis){if(onEnd)onEnd();return}
  window.speechSynthesis.cancel();
  const cleanText=String(text).replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_`>]/g," ");
- const u=new SpeechSynthesisUtterance(cleanText);u.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:(navigator.language||"ar"));u.rate=1;u.pitch=1;
+ const u=new SpeechSynthesisUtterance(cleanText);u.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG");u.rate=1;u.pitch=1;
  u.onstart=()=>{if(voiceMode)setVoiceState("ECHO يتحدث الآن","استمع إلى الرد.","speaking")};
  u.onend=()=>{if(onEnd)onEnd()};u.onerror=()=>{if(onEnd)onEnd()};
  window.speechSynthesis.speak(u);
