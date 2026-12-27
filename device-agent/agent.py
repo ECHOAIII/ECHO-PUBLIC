@@ -229,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
                 buffer = io.BytesIO()
                 image.save(buffer, format="JPEG", quality=72, optimize=True)
                 encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
-                return self._json(200, {"ok": True, "mime": "image/jpeg", "image": encoded, "width": image.width, "height": image.height, "captured_at": int(time.time())})
+                return self._json(200, {"ok": True, "mime": "image/jpeg", "image": encoded, "width": image.width, "height": image.height, "screenWidth": screen_w, "screenHeight": screen_h, "captured_at": int(time.time())})
             except Exception as exc:
                 return self._json(500, {"ok": False, "error": "تعذر التقاط الشاشة: " + str(exc)})
         return self._json(404, {"ok": False, "error": "not_found"})
