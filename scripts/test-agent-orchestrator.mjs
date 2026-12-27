@@ -26,7 +26,7 @@ assert.ok(calculation.roles.includes("calculator"));
 
 const instruction = buildAgentInstruction(coding);
 assert.ok(instruction.includes("متخصص البرمجة"));
-assert.ok(instruction.includes("استدعاء نموذج واحد"));
+assert.ok(instruction.includes("نُفذت استدعاءاتهم فعلياً"));
 
 const unknown = buildAgentInstruction({ roles: ["evil_role", "coordinator"] });
 assert.ok(!unknown.includes("evil_role"));
