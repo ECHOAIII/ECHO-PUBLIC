@@ -65,7 +65,7 @@ jobs:
             if (source.includes('id: "' + model + '"')) throw new Error("Paid-only model entered the free registry: " + model);
           }
           const registryStart = source.indexOf("const MODEL_REGISTRY = [");
-          const registryEnd = source.indexOf("\\n];", registryStart);
+          const registryEnd = source.indexOf("];", registryStart);
           const registryBlock = registryStart >= 0 && registryEnd > registryStart ? source.slice(registryStart, registryEnd) : "";
           const registryCount = registryBlock.split("{ id:").length - 1;
           if (registryCount !== 10) throw new Error("Expected exactly 10 managed models; found " + registryCount);
