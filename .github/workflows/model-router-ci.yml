@@ -42,7 +42,7 @@ jobs:
             'function isGlobalQuotaError(error)',
             'manager: true',
             'freeTierOnly: true',
-            'function selectModelRoute(userContent, voiceMode = false)',
+            'function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null)',
             'function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode = false)',
             'automaticFallback: true',
             'const candidates = route.models;',
@@ -74,7 +74,7 @@ jobs:
             if (!source.includes('id: "' + model + '"')) throw new Error("Missing managed model: " + model);
           }
           if (!source.includes("hasImagePayload")) throw new Error("Image-aware model routing is missing.");
-          if (!source.includes('const VERSION = "11.2";')) {
+          if (!source.includes('const VERSION = "11.3";')) {
             throw new Error("Worker version was not incremented.");
           }
           console.log("Model router safeguards verified.");
