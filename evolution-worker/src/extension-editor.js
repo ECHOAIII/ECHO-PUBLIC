@@ -19,7 +19,7 @@ const FORBIDDEN_CODE = [
   /\bwhile\s*\(/i, /\bfor\s*\(/i, /\bdo\s*\{/i,
   /\bsetTimeout\s*\(/i, /\bsetInterval\s*\(/i,
   /\bqueueMicrotask\s*\(/i, /\bPromise\b/i, /\basync\b/i, /\bawait\b/i
-];;
+];
 
 function clean(value, max = 500) {
   return typeof value === "string"
