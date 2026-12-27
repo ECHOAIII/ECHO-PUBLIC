@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { extractCloudDocument } from "../src/files/cloud-document-extractor.js";
+
+function u16(n){return [n&255,(n>>>8)&255]}
+function u32(n){return [n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]}
+function zipStore(entries){
+ const enc=new TextEncoder(), locals=[], centrals=[]; let offset=0;
+ for(const [name,value] of Object.entries(entries)){
+  const n=enc.encode(name),d=enc.encode(value);
+  const local=[...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(d.length),...u32(d.length),...u16(n.length),...u16(0),...n,...d];
+  locals.push(...local);
+  const central=[...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(d.length),...u32(d.length),...u16(n.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...n];
+  centrals.push(...central);offset+=local.length;
+ }
+ const centralSize=centrals.length,count=Object.keys(entries).length;
+ return new Uint8Array([...locals,...centrals,...u32(0x06054b50),...u16(0),...u16(0),...u16(count),...u16(count),...u32(centralSize),...u32(offset),...u16(0)]);
+}
+const docx=zipStore({"word/document.xml":'<?xml version="1.0"?><w:document xmlns:w="x"><w:body><w:p><w:r><w:t>Hello &amp; world</w:t></w:r></w:p><w:p><w:r><w:t>Second paragraph</w:t></w:r></w:p></w:body></w:document>'});
+const docxResult=await extractCloudDocument(docx,"sample.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+assert.equal(docxResult.supported,true);
+assert.match(docxResult.text,/Hello & world/);
+assert.match(docxResult.text,/Second paragraph/);
+const xlsx=zipStore({
+ "xl/workbook.xml":'<workbook xmlns:r="r"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>',
+ "xl/_rels/workbook.xml.rels":'<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+ "xl/sharedStrings.xml":'<sst><si><t>Revenue</t></si><si><t>1250</t></si></sst>',
+ "xl/worksheets/sheet1.xml":'<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row><row r="2"><c r="A2" t="s"><v>1</v></c></row></sheetData></worksheet>'
+});
+const xlsxResult=await extractCloudDocument(xlsx,"report.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+assert.equal(xlsxResult.supported,true);
+assert.match(xlsxResult.text,/Revenue/);
+assert.match(xlsxResult.text,/1250/);
+const pdf=new TextEncoder().encode("%PDF-1.4\n1 0 obj <<>> stream\nBT (Hello PDF) Tj ET\nendstream\n%%EOF");
+const pdfResult=await extractCloudDocument(pdf,"simple.pdf","application/pdf");
+assert.equal(pdfResult.supported,true);
+assert.match(pdfResult.text,/Hello PDF/);
+const unknown=await extractCloudDocument(new TextEncoder().encode("hello"),"file.bin","application/octet-stream");
+assert.equal(unknown.supported,false);
+console.log("ECHO cloud document extraction tests passed.");
