@@ -66,3 +66,35 @@ export function buildAgentReviewConversation(conversation, draft, maxDraftChars 
   );
   return safeConversation;
 }
+
+
+export async function runBoundedAgentReview({
+  runModel,
+  model,
+  conversation,
+  draft,
+  buildRequestOptions,
+  extractReply
+} = {}) {
+  const fallback = String(draft || "").trim();
+  if (typeof runModel !== "function" || typeof buildRequestOptions !== "function" || typeof extractReply !== "function" || !model || !fallback) {
+    return { reply: fallback, reviewed: false, reason: "invalid_review_configuration" };
+  }
+  try {
+    const reviewConversation = buildAgentReviewConversation(conversation, fallback);
+    const options = buildRequestOptions(model, reviewConversation, "low", false);
+    if (Object.prototype.hasOwnProperty.call(options, "max_completion_tokens")) {
+      options.max_completion_tokens = Math.min(1200, Number(options.max_completion_tokens) || 1200);
+    } else {
+      options.max_tokens = Math.min(1200, Number(options.max_tokens) || 1200);
+    }
+    const result = await runModel(model, options);
+    const revised = extractReply(result);
+    if (typeof revised === "string" && revised.trim()) {
+      return { reply: revised.trim(), reviewed: true, reason: null };
+    }
+    return { reply: fallback, reviewed: false, reason: "empty_review" };
+  } catch {
+    return { reply: fallback, reviewed: false, reason: "review_unavailable" };
+  }
+}
