@@ -1,5 +1,6 @@
 import { runDependencyProposal } from "./dependency-manager.js";
 import { readBoundedJsonBody } from "./request-guard.js";
+import { inspectDatabase, queryDatabase, executeDatabase, applyDatabaseMigration, configuredDatabaseTargets } from "./database-admin.js";
 import { runAutonomousExtensionEdit } from "./extension-editor.js";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
@@ -199,22 +200,81 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      const configured = Boolean(env.AI && env.GITHUB_TOKEN && env.EVOLUTION_INGEST_SECRET);
+      const databaseTargets = configuredDatabaseTargets(env);
+      const databaseAdminConfigured = Boolean(env.EVOLUTION_DB_ADMIN_SECRET);
+      const configured = Boolean(env.AI && env.GITHUB_TOKEN && env.EVOLUTION_INGEST_SECRET &&
+        databaseAdminConfigured && databaseTargets.length === 10);
       return send({
         service: "ECHO Evolution",
         status: configured ? "ready" : "configuration_required",
         version: VERSION,
         mode: "isolated-autonomous-maintenance",
-        configured: { workersAI: Boolean(env.AI), githubWriteToken: Boolean(env.GITHUB_TOKEN), ingestionSecret: Boolean(env.EVOLUTION_INGEST_SECRET) },
+        configured: {
+          workersAI: Boolean(env.AI),
+          githubWriteToken: Boolean(env.GITHUB_TOKEN),
+          ingestionSecret: Boolean(env.EVOLUTION_INGEST_SECRET),
+          databaseAdminSecret: databaseAdminConfigured,
+          databaseBindings: databaseTargets.length,
+          databaseTargets: databaseTargets.map(item => item.target)
+        },
         extensionModules: ["diagnostics", "prompt-library", "tool-registry"],
         extensionTools: EXTENSION_TOOLS.map(tool => tool.name),
         repair: { enabled: true, trigger: "high_or_critical_server_error", scope: "allowlisted_extension_modules_only", commit: "direct_to_echo-evolution", deployment: "automatic_after_ci_success" },
         dependencies: { proposals: true, automaticInstallation: false, pullRequests: true, automaticMerge: false },
-        databaseAccess: false,
-        databaseMutation: false,
+        databaseAccess: databaseTargets.length === 10,
+        databaseMutation: databaseAdminConfigured && databaseTargets.length === 10,
+        databaseOperations: ["inspect", "select", "parameterized_crud", "additive_schema_migrations"],
+        databaseDestructivePolicy: "DELETE and DROP INDEX require explicit confirmation; DROP TABLE and destructive ALTER are blocked",
         productionAppDeployment: false,
         security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumBodyBytes: MAX_BODY_BYTES, signedRoutes: ["/report", "/repair", "/extend", "/dependencies"] }
       });
+    }
+
+    if (url.pathname.startsWith("/database/")) {
+      if (request.method !== "POST") return send({ error: "Method not allowed" }, 405);
+      if (origin) return send({ error: "Server-to-server database administration only" }, 403);
+      const secret = env.EVOLUTION_DB_ADMIN_SECRET;
+      const timestamp = request.headers.get("X-Echo-Timestamp");
+      const signature = request.headers.get("X-Echo-Signature");
+      if (typeof secret !== "string" || new TextEncoder().encode(secret).length < 32 ||
+          !/^\\d{10}$/.test(timestamp || "") ||
+          Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > MAX_CLOCK_SKEW_SECONDS ||
+          !signature) {
+        return send({ error: "Unauthorized" }, 401);
+      }
+      const boundedBody = await readBoundedJsonBody(request, 64 * 1024);
+      if (!boundedBody.ok) {
+        const status = boundedBody.status || 400;
+        return send({ error: status === 413 ? "Request body exceeds the limit." : "Invalid request body." }, status);
+      }
+      const valid = await verifySignature(
+        boundedBody.raw, timestamp, signature, secret, Math.floor(Date.now() / 1000)
+      );
+      if (!valid) return send({ error: "Unauthorized" }, 401);
+      let input;
+      try { input = JSON.parse(boundedBody.raw); }
+      catch { return send({ error: "Invalid JSON." }, 400); }
+      try {
+        let result;
+        if (url.pathname === "/database/inspect") result = await inspectDatabase(env, input);
+        else if (url.pathname === "/database/query") result = await queryDatabase(env, input);
+        else if (url.pathname === "/database/execute") result = await executeDatabase(env, input, requestId);
+        else if (url.pathname === "/database/migrate") result = await applyDatabaseMigration(env, input, requestId);
+        else return send({ error: "Not found" }, 404);
+        return send({ service: "ECHO Evolution", version: VERSION, ...result }, 200);
+      } catch (error) {
+        const status = Number.isInteger(error?.status) ? error.status : 500;
+        console.error(JSON.stringify({
+          service: "ECHO Evolution",
+          event: "database_operation_failed",
+          requestId,
+          route: url.pathname,
+          errorType: error instanceof Error ? error.name : "UnknownError"
+        }));
+        return send({
+          error: status < 500 ? safeString(error?.message, 180) : "Database operation failed."
+        }, status);
+      }
     }
 
     if (!["/report", "/repair", "/extend", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
