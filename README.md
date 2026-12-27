@@ -30,3 +30,7 @@ GitHub Pages publishes the frontend. The Cloudflare Worker is deployed manually 
 - Updates the stored memory-consent flag only when the value actually changes, avoiding redundant writes on repeated chat/voice turns.
 - Preserves the current D1 schema and does not perform automatic database changes.
 - This is an initial latency/write-amplification improvement, not a claim of 50-50-million-user capacity. Production scale requires sharding/data architecture, queues, rate limiting, observability, provider capacity planning, and staged load tests.
+
+## Reproducible Cloudflare Worker build
+
+The Worker source imports maintained modules from `src/`. Run `node scripts/build-worker.mjs` to create `dist/worker-cloudflare-dashboard.mjs`. CI builds and syntax-checks the output, then uploads it as the `echo-cloudflare-worker` artifact. Download that artifact and deploy its single-file ESM contents through the Cloudflare Dashboard. GitHub Pages does not deploy the Worker, and this workflow does not publish to Cloudflare automatically.
