@@ -185,12 +185,12 @@ jobs:
           const file = process.env.FILE;
           const source = fs.readFileSync(file, "utf8");
           const forbidden = [
-            /\\bfetch\\s*\\(/i, /\\bimport\\s*\\(/i, /\\bprocess\\b/i,
-            /\\bglobalThis\\b/i, /\\beval\\s*\\(/i, /\\bFunction\\s*\\(/i,
-            /\\brequire\\s*\\(/i, /\\bXMLHttpRequest\\b/i, /\\bWebSocket\\b/i,
-            /\\bcrypto\\b/i, /\\bdocument\\b/i, /\\blocalStorage\\b/i,
-            /\\bsessionStorage\\b/i, /\\bindexedDB\\b/i, /\\bWebAssembly\\b/i,
-            /^\\s*import\\s/m, /\\bexport\\s+\\*/i
+            /\bfetch\s*\(/i, /\bimport\s*\(/i, /\bprocess\b/i,
+            /\bglobalThis\b/i, /\beval\s*\(/i, /\bFunction\s*\(/i,
+            /\brequire\s*\(/i, /\bXMLHttpRequest\b/i, /\bWebSocket\b/i,
+            /\bcrypto\b/i, /\bdocument\b/i, /\blocalStorage\b/i,
+            /\bsessionStorage\b/i, /\bindexedDB\b/i, /\bWebAssembly\b/i,
+            /^\s*import\s/m, /\bexport\s+\*/i
           ];
           if (forbidden.some(pattern => pattern.test(source))) {
             throw new Error("Research proposal introduced a forbidden runtime capability.");
