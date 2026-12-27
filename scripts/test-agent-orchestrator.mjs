@@ -112,7 +112,11 @@ const selectedTeam = selectIndependentSpecialists({
   cognitionPlan: { complexity: "high" },
   agentPlan: { roles: ["coordinator", "programmer", "analyst", "reviewer"] }
 });
-assert.deepEqual(selectedTeam, ["programmer", "analyst"]);
+assert.deepEqual(selectedTeam, ["programmer", "reviewer"]);
+assert.deepEqual(selectIndependentSpecialists({
+  cognitionPlan: { complexity: "high" },
+  agentPlan: { roles: ["coordinator", "researcher", "analyst", "reviewer"] }
+}), ["researcher", "reviewer"]);
 assert.deepEqual(selectIndependentSpecialists({
   voiceMode: true,
   cognitionPlan: { complexity: "high" },
