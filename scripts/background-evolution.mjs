@@ -196,7 +196,9 @@ if (!patch) {
   process.exit(0);
 }
 
-const branch = "echo-evolution/improvement-" + now.toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+const runId = process.env.GITHUB_RUN_ID || String(Date.now());
+const runAttempt = process.env.GITHUB_RUN_ATTEMPT || "1";
+const branch = "echo-evolution/improvement-" + runId + "-" + runAttempt;
 await github("/repos/" + REPO + "/git/refs", {
   method: "POST",
   body: JSON.stringify({ ref: "refs/heads/" + branch, sha: (await github("/repos/" + REPO + "/git/ref/heads/" + EVOLUTION_BRANCH)).object.sha })
