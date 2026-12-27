@@ -2826,7 +2826,7 @@ async function requestImageGeneration(prepared, prompt){
   if(!token)throw Error("أكمل التحقق الأمني من Cloudflare ثم حاول مجددًا.");
   const response=await fetch(API_URL+"/images/generate",{
    method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({prompt,images:(prepared.images||[]).map(x=>x.data),turnstileToken:token,sessionToken,aspectRatio:"1:1"})
+   body:JSON.stringify({prompt,images:prepared.images||[],turnstileToken:token,sessionToken,aspectRatio:"1:1"})
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||"تعذر إنشاء الصورة.");
