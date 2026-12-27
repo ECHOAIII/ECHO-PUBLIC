@@ -369,3 +369,11 @@ Track active source lines separately from tests and documentation. Do not count 
 - Chat responses expose selected role names and orchestration mode as diagnostic metadata.
 - Corrected `/chat` initialization order so `webSearchEnabled` is computed before it is read by the cognition planner; corrected system prompt separators to use actual newlines.
 - No database schema changes, migrations, or data deletion.
+
+
+## Bounded second-pass reviewer agent — 2026-12-27
+
+- Added an actual sequential reviewer pass for high-complexity tasks only when the reviewer role is selected. The first model pass produces a draft; a second, bounded call to the same selected model checks contradictions, unsupported claims, and omissions and returns a revised final answer.
+- The reviewer is skipped for voice requests and lower-complexity tasks. Its output budget is capped at 1,200 tokens. If review fails or quota is exhausted, ECHO keeps the first valid draft rather than failing the user's request.
+- This is a two-pass role pipeline, not multiple independent model instances or parallel agents. It adds at most one inference call and uses no new paid provider.
+- No database schema changes, migrations, or data deletion.
