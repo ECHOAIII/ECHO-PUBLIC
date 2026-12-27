@@ -1,5 +1,6 @@
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
+import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
 import {
@@ -1352,14 +1353,14 @@ function classifyModelTask(userContent) {
   return tags;
 }
 
-function selectModelRoute(userContent, voiceMode = false) {
+function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) {
   const userText = getModelRoutingText(userContent);
   if (voiceMode) {
     const voiceFallbacks = ["@cf/openai/gpt-oss-20b", "@cf/ibm-granite/granite-4.0-h-micro", REASONING_MODEL];
     return { primary: MODEL, fallback: voiceFallbacks[0], models: [MODEL, ...voiceFallbacks], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
   }
-  const reasoningEffort = getReasoningEffort(userText);
-  const taskTags = classifyModelTask(userContent);
+  const reasoningEffort = cognitionPlan?.reasoningEffort || getReasoningEffort(userText);
+  const taskTags = cognitionPlan?.tags?.length ? new Set(cognitionPlan.tags) : classifyModelTask(userContent);
   if (reasoningEffort === "high") taskTags.add("reasoning");
 
   // Explicit task priorities ensure specialist models are tried before the general model.
@@ -1469,11 +1470,12 @@ function extractModelReply(result) {
 async function generateReply(env, messages, context, options = {}) {
   const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find(message => message.role === "user");
-  const route = selectModelRoute(lastUserMessage?.content || "", voiceMode);
+  const cognitionPlan = options.cognitionPlan || planCognition({ text: lastUserMessage?.content || "", voiceMode });
+  const route = selectModelRoute(lastUserMessage?.content || "", voiceMode, cognitionPlan);
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT
+      content: SYSTEM_PROMPT + "\\n\\n" + buildCognitionInstruction(cognitionPlan)
     },
 
     ...messages.map(message => ({
@@ -2872,6 +2874,17 @@ export default {
         const memoryConsent =
           body.memoryConsent === true;
 
+        const cognitionPlan = planCognition({
+          text: userText,
+          voiceMode: body.voiceMode === true,
+          attachmentCount: attachments.length,
+          imageCount: images.length,
+          memoryConsent,
+          webSearchRequested: webSearchEnabled,
+          imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent === true,
+          imageAnalysisConsent: body.imageAnalysisConsent === true
+        });
+
         const explicitVoiceSearch = /(?:ابحث|دور(?:لي)?|هات\s+مصادر|مصادر\s+موثوقة|بحث\s+على\s+الإنترنت|على\s+الإنترنت|آخر\s+الأخبار|الأخبار\s+الحديثة|السعر\s+الحالي|search\s+the\s+web|look\s+up|find\s+sources)/i.test(userText);
         const webSearchEnabled = body.voiceMode === true
           ? body.webSearch === true || explicitVoiceSearch
@@ -3009,7 +3022,7 @@ export default {
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true }
+          { voiceMode: body.voiceMode === true, cognitionPlan }
         );
 
         let finalReply = reply;
@@ -3084,7 +3097,15 @@ export default {
           memorySaveQueued,
           webSearchEnabled,
           searchSources,
-          searchWarning: searchWarning || null
+          searchWarning: searchWarning || null,
+          cognition: {
+            version: cognitionPlan.version,
+            intent: cognitionPlan.intent,
+            complexity: cognitionPlan.complexity,
+            reasoningEffort: cognitionPlan.reasoningEffort,
+            plannedTools: cognitionPlan.plannedTools,
+            evidenceLevel: cognitionPlan.evidenceLevel
+          }
         }, 200, origin);
       }
 
