@@ -34,6 +34,8 @@ Purpose: preserve every existing capability while evolving ECHO into a maintaina
 - `worker-cloudflare-editor.js` now imports and uses that module; duplicated authentication implementations were removed from the Worker source.
 - Added `scripts/build-worker.mjs`, which invokes a pinned esbuild version and produces `dist/worker-cloudflare-dashboard.mjs` as a single-file ESM artifact for Cloudflare Dashboard deployment.
 - CI syntax-checks the source and generated bundle, runs the auth regression suite, and uploads the generated Worker as a 14-day workflow artifact.
+- Extracted memory persistence into `src/memory/memory-core.js`: visitor-scoped reads, sanitized/deduplicated writes, sensitive-content screening, and explicit visitor-scoped deletion. Existing SQL/schema and runtime behavior are preserved.
+- Added `scripts/test-memory-core.mjs` with mocked D1 tests for ordering, visitor scoping, sanitization, duplicate handling, sensitive-content checks, explicit deletion, and D1 failure fallback.
 - No database schema, records, account sessions, or production secrets were changed.
 
 ## 3. Feature inventory as of 2026-12-27
