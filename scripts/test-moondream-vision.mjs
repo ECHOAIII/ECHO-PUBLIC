@@ -94,9 +94,9 @@ console.log("ECHO Moondream visual analysis tests passed.");
 // Static privacy regressions: no image generation/editing reaches Gemini without a separate opt-in.
 const workerSource = readFileSync(new URL("../worker-cloudflare-editor.js", import.meta.url), "utf8");
 const frontendSource = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-assert.match(workerSource, /body\\.imageGenerationConsent !== true/);
-assert.match(workerSource, /imageAnalysis: Boolean\\(env\\.AI && typeof env\\.AI\\.run === "function"\\)/);
-assert.match(frontendSource, /id="imageGenerationConsent" type="checkbox"/);
-assert.match(frontendSource, /generateIntent&&!\\$\\("imageGenerationConsent"\\)\\?\\.checked/);
-assert.match(frontendSource, /imageGenerationConsent:true/);
+assert.ok(workerSource.includes("if (body.imageGenerationConsent !== true)"));
+assert.ok(workerSource.includes('imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function")'));
+assert.ok(frontendSource.includes('id="imageGenerationConsent" type="checkbox"'));
+assert.ok(frontendSource.includes('generateIntent&&!$("imageGenerationConsent")?.checked'));
+assert.ok(frontendSource.includes('imageGenerationConsent:true'));
 console.log("Image privacy and health capability regression checks passed.");
