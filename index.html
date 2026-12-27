@@ -3806,7 +3806,7 @@ async function requestReply(prepared){
    sessionToken,
    memoryConsent:$("memoryConsent").checked
   };
-  if(voiceMode&&voiceLastLanguage!=="und"){body.voiceMode=true;body.voiceLanguage=voiceLastLanguage;body.voiceDialect=voiceLastDialect;}
+  if(voiceMode){body.voiceMode=true;if(voiceLastLanguage!=="und"){body.voiceLanguage=voiceLastLanguage;body.voiceDialect=voiceLastDialect;}}
   if(chat.conversationId)body.conversationId=chat.conversationId;
 
   const response=await fetch(API_URL+"/chat",{
