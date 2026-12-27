@@ -259,3 +259,14 @@ Track active source lines separately from tests and documentation. Do not count 
 - Added unit tests and CI steps. No D1 schema or user data changes.
 - PDF, DOCX, XLSX, images and other binary formats are not yet server-extracted; they still use the browser parser/vision path. This is an explicit limitation, not a claimed feature.
 - Source changes do not deploy the dashboard Worker automatically. A generated bundle and production deployment are still separate steps.
+
+
+## Cloud document extraction milestone — 2026-12-27 (PDF/DOCX/XLSX)
+
+- Added `src/files/cloud-document-extractor.js` with bounded extraction for DOCX, XLSX, and basic text-based PDF files.
+- DOCX/XLSX use a narrow ZIP reader with entry count, expanded size, compression ratio, path traversal, encryption, and byte-size checks. ZIP deflate relies on the Worker runtime's `DecompressionStream('deflate-raw')`; unsupported runtime behavior is surfaced and the browser extractor remains the fallback.
+- XLSX extraction reads workbook relationships, shared strings, inline strings, and cell values. DOCX extraction reads document paragraphs and XML entities.
+- PDF extraction handles basic literal/hex text operators and FlateDecode content streams. It is not a full PDF.js replacement; complex font maps, encrypted PDFs, and image-only scans may not yield text.
+- The authenticated B2 extraction endpoint now routes text formats and supported document formats through the appropriate bounded parser. The UI requests cloud extraction for TXT/CSV/JSON/etc plus PDF/DOCX/XLSX when cloud file saving is enabled.
+- No database schema or stored user data changes. OCR for image files and scanned PDF pages is not yet enabled; it needs a separately selected vision/OCR backend and explicit cost/privacy handling.
+- Added synthetic ZIP/PDF fixtures and CI checks. A successful CI run is required before treating this as verified. GitHub changes still do not deploy the dashboard Worker automatically.
