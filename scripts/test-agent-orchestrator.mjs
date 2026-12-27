@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { planAgentTeam, buildAgentInstruction, selectIndependentSpecialists, runBoundedSpecialistAgents } from "../src/brain/agent-orchestrator.js";
+import { planAgentTeam, buildAgentInstruction, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "../src/brain/agent-orchestrator.js";
 import { planCognition } from "../src/brain/orchestrator.js";
 
 const coding = planAgentTeam(planCognition({ text: "اكتب كود JavaScript مع اختبارات" }));
@@ -169,3 +169,28 @@ assert.equal(failedTeam.findings.length, 0);
 
 
 console.log("ECHO specialist agent orchestration tests passed.");
+
+
+const sharedPacket = buildSharedAgentContext([
+  { role: "analyst", content: "  نقطة تحليلية\\nمع تفاصيل " },
+  { role: "programmer", content: "تحذير من حالة حدية" },
+  { role: "analyst", content: "  نقطة تحليلية\\nمع تفاصيل " },
+  { role: "reviewer", content: "ملاحظة\\u0000 غير ضارة" }
+]);
+assert.equal(sharedPacket.used, true);
+assert.deepEqual(sharedPacket.roles, ["analyst", "programmer", "reviewer"]);
+assert.ok(sharedPacket.text.includes("احتفظ بنقاط الاختلاف"));
+assert.ok(sharedPacket.text.includes("حالة حدية"));
+assert.ok(!sharedPacket.text.includes("\\u0000"));
+assert.ok(sharedPacket.characters <= 6000);
+
+const boundedPacket = buildSharedAgentContext([
+  { role: "analyst", content: "x".repeat(3500) },
+  { role: "programmer", content: "y".repeat(3500) }
+], 900);
+assert.ok(boundedPacket.characters <= 900);
+assert.ok(boundedPacket.used);
+
+const emptyPacket = buildSharedAgentContext([{ role: "unknown", content: "  " }, null]);
+assert.equal(emptyPacket.used, false);
+assert.equal(emptyPacket.text, "");
