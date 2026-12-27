@@ -26,7 +26,8 @@ export async function createEchoOcrWorker(){
  const options={
   langPath:"https://tessdata.projectnaptha.com/4.0.0",
   workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
-  corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",\n  cacheMethod:"write"
+  corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
+  cacheMethod:"write"
  };
  // Mobile Safari and stricter browser privacy modes may block Blob-backed workers.
  try{return await T.createWorker("ara+eng",1,{...options,workerBlobURL:true});}
