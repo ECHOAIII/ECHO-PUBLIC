@@ -2235,7 +2235,7 @@ function welcomeHTML(){
  <div class="suggestions">
  <button class="suggestion" data-prompt="اشرح لي موضوعًا جديدًا بطريقة بسيطة"><strong>💡 تعلّم</strong>اشرح لي موضوعًا جديدًا</button>
  <button class="suggestion" data-prompt="ساعدني في كتابة كود برمجي"><strong>⌨ البرمجة</strong>اكتب معي كودًا برمجيًا</button>
- <button class="suggestion" data-prompt="حلل هذا الملف وساعدني في فهمه"><strong>📄 تحليل الملفات</strong>افهم ملفًا أو مستندًا</button>
+ <button class="suggestion" data-prompt="لخص الملفات المرفقة في نقاط واضحة، واستخرج أهم الأفكار والنتائج والتوصيات"><strong>📄 تلخيص الملفات</strong>لخص PDF وWord وExcel وغيرها</button>
  <button class="suggestion" data-prompt="أنشئ صورة واقعية لمدينة مستقبلية عند الغروب"><strong>🖼 إنشاء الصور</strong>حوّل وصفك إلى صورة</button>
  <button class="suggestion" data-prompt="ساعدني في التخطيط لأهدافي"><strong>✦ التخطيط</strong>نظّم أفكاري وأهدافك</button>
  </div></div>`;
@@ -2311,7 +2311,9 @@ function createMessage(m,index){
   const copy=document.createElement("button");copy.textContent="▢ نسخ";copy.onclick=()=>copyText(m.content||"");
   const speak=document.createElement("button");speak.textContent="🔊 استمع";speak.onclick=()=>speakText(m.content||"");
   const regen=document.createElement("button");regen.textContent="↻ إعادة المحاولة";regen.onclick=()=>regenerate(index);
-  tools.append(copy,speak,regen);body.append(tools);wrap.append(avatar,body);row.append(wrap);
+  tools.append(copy,speak);
+  if(m.generatedImageData){const download=document.createElement("button");download.textContent="⇩ تنزيل الصورة";download.onclick=()=>{const a=document.createElement("a");a.href=m.generatedImageData;a.download="ECHO-generated-image.png";a.click()};tools.append(download)}
+  tools.append(regen);body.append(tools);wrap.append(avatar,body);row.append(wrap);
  }
  return row;
 }
