@@ -2136,10 +2136,8 @@ function renderList(filter=""){
  const list=$("chatList");list.innerHTML="";
  const q=String(filter||"").toLowerCase();
  chats=chats.map(normalizeChat).filter(Boolean);
- chats.filter(chat=>{
-  const messageText=chat.messages.map(m=>m.content||"").join(" ");
-  return (chat.title+" "+messageText).toLowerCase().includes(q);
- }).forEach(chat=>{
+ // لا نفحص نصوص كل الرسائل عند كل إعادة رسم للقائمة؛ هذا كان يسبب بطئاً مع السجل الكبير.
+ chats.filter(chat=>!q||String(chat.title||"").toLowerCase().includes(q)).forEach(chat=>{
   const row=document.createElement("div");
   row.className="chat-row"+(chat.id===activeId?" active":"");
   row.onclick=()=>selectChat(chat.id);
@@ -2241,6 +2239,7 @@ function welcomeHTML(){
  </div></div>`;
 }
 function renderAll(){renderList($("searchInput").value||"");renderMessages()}
+const MESSAGE_PAGE_SIZE=60;
 function renderMessages(){
  const area=$("chatContent"),chat=current();
  if(!chat||!chat.messages.length){
@@ -2251,8 +2250,36 @@ function renderMessages(){
   return;
  }
  area.innerHTML="";
- chat.messages.forEach((m,i)=>area.append(createMessage(m,i)));
+ const start=Math.max(0,chat.messages.length-MESSAGE_PAGE_SIZE);
+ if(start>0){
+  const older=document.createElement("button");
+  older.type="button";older.className="load-older-messages";
+  older.textContent="عرض الرسائل الأقدم ("+start+")";
+  older.style.cssText="display:block;margin:12px auto;padding:9px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer";
+  older.onclick=()=>loadOlderMessages(start);
+  area.append(older);
+ }
+ const fragment=document.createDocumentFragment();
+ for(let i=start;i<chat.messages.length;i++)fragment.append(createMessage(chat.messages[i],i));
+ area.append(fragment);
  scrollBottom();
+}
+function loadOlderMessages(start){
+ const area=$("chatContent"),chat=current();
+ if(!chat||start<=0)return;
+ const previousHeight=area.scrollHeight;
+ const previousTop=area.scrollTop;
+ const nextStart=Math.max(0,start-MESSAGE_PAGE_SIZE);
+ const fragment=document.createDocumentFragment();
+ for(let i=nextStart;i<start;i++)fragment.append(createMessage(chat.messages[i],i));
+ const first=area.firstChild;
+ if(first&&first.classList&&first.classList.contains("load-older-messages")){
+  first.textContent=nextStart>0?"عرض الرسائل الأقدم ("+nextStart+")":"";
+  if(nextStart>0)first.onclick=()=>loadOlderMessages(nextStart);
+  else first.remove();
+ }
+ area.insertBefore(fragment,area.firstChild);
+ requestAnimationFrame(()=>{area.scrollTop=area.scrollHeight-previousHeight+previousTop});
 }
 function createMessage(m,index){
  const row=document.createElement("div");row.className="message";
