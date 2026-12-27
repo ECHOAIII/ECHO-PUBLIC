@@ -1,7 +1,7 @@
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
 import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
-import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, buildAgentReviewConversation } from "./src/brain/agent-orchestrator.js";
+import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
 import {
@@ -1522,18 +1522,15 @@ async function generateReply(env, messages, context, options = {}) {
       if (typeof reply === "string" && reply.trim()) {
         if (shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           try {
-            const reviewConversation = buildAgentReviewConversation(conversation, reply);
-            const reviewOptions = getModelRequestOptions(model, reviewConversation, "low", false);
-            if (Object.prototype.hasOwnProperty.call(reviewOptions, "max_completion_tokens")) {
-              reviewOptions.max_completion_tokens = 1200;
-            } else {
-              reviewOptions.max_tokens = 1200;
-            }
-            const reviewed = await env.AI.run(model, reviewOptions);
-            const reviewedReply = extractModelReply(reviewed);
-            if (typeof reviewedReply === "string" && reviewedReply.trim()) {
-              reply = reviewedReply.trim();
-            }
+            const reviewResult = await runBoundedAgentReview({
+              runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
+              model,
+              conversation,
+              draft: reply,
+              buildRequestOptions: getModelRequestOptions,
+              extractReply: extractModelReply
+            });
+            reply = reviewResult.reply;
           } catch (reviewError) {
             console.warn("ECHO reviewer pass unavailable; retaining the first valid draft.");
           }
