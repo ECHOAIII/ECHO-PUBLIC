@@ -2798,7 +2798,11 @@ export default {
         const head = await fetch(headUrl, { method: "HEAD" });
         if (!head.ok) throw new EchoError("لم نعثر على الملف المرفوع في التخزين. أعد الرفع ثم حاول مجددًا.", 409);
         const actualSize = Number(head.headers.get("Content-Length"));
-        if (!Number.isSafeInteger(actualSize) || actualSize !== Number(row.size_bytes)) throw new EchoError("حجم الملف المخزن لا يطابق الحجم المتوقع.", 409);
+        if (!Number.isSafeInteger(actualSize) || actualSize !== Number(row.size_bytes)) {
+          const cleanupUrl = await createB2PresignedUrl(env, "DELETE", row.object_key, 120);
+          await fetch(cleanupUrl, { method: "DELETE" }).catch(() => null);
+          throw new EchoError("حجم الملف المخزن لا يطابق الحجم المتوقع، وتم رفض تسجيله.", 409);
+        }
         await env.DB.prepare("UPDATE file_objects SET status = 'ready', updated_at = CURRENT_TIMESTAMP WHERE file_id = ? AND visitor_id = ? AND status = 'pending'").bind(fileId, visitorId).run();
         return json({ service: "ECHO", fileId, ready: true, sizeBytes: actualSize }, 200, origin);
       }
