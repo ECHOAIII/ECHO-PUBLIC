@@ -421,3 +421,16 @@ Track active source lines separately from tests and documentation. Do not count 
 - The existing maximum remains two parallel specialist calls plus the synthesis call. Voice and non-high-complexity tasks remain unchanged. The specialist calls still use the same selected Workers AI model, not separate provider deployments.
 - Added regression tests for programming/reviewer and research/reviewer team selection.
 - No database changes, no persistent memory writes, no paid provider, and no automatic Cloudflare deployment.
+
+
+## 10. Consent-gated semantic long-term memory retrieval
+
+- Added `src/memory/semantic-retrieval.js` with multilingual embedding normalization, cosine similarity, Arabic-aware keyword fallback, hybrid ranking, bounded top-K selection, and a strict backfill cap.
+- The chat path now retrieves up to 100 owner-scoped active memory candidates and supplies only the eight most relevant memories to the model. It no longer blindly injects the most recent 30 memories in ordinary text chat.
+- Uses Cloudflare Workers AI `@cf/baai/bge-m3` for multilingual embeddings (including Arabic). New/legacy memories without cached vectors are backfilled at most five per eligible chat request in one bounded embedding call. Query vectors are transient and are not persisted.
+- Embeddings are cached in the existing `memory_metadata.metadata_json` field with the model name and a content hash. The hash prevents using a stale vector if memory text changes. Existing metadata JSON fields are preserved.
+- Existing `memory_metadata` table was confirmed in the checked primary and shard-01 schema snapshots. No new table, column, index, migration, schema mutation, or data deletion was introduced. If metadata storage or the embedding model is unavailable, retrieval falls back to owner-scoped keyword matching and the chat continues.
+- Memory use remains gated by the existing per-request `memoryConsent`. Every candidate query is filtered by the authenticated `visitor_id`; metadata writes additionally verify the same owner. Stored memory contents are labeled as data, not instructions.
+- Added regression tests for vector validation, cosine similarity, Arabic keyword matching, ranking, backfill bounds, persistence ownership, preservation of metadata, and model-unavailable fallback.
+- Cloudflare documents BGE-M3 as multilingual (over 100 languages) and lists its token pricing/Neuron consumption; it uses the existing Workers AI binding and shared allowance, not a separate paid API key. Availability and quota still depend on the Cloudflare account's current Workers AI allocation.
+- No automatic Worker deployment. GitHub source/CI success does not mean the Cloudflare dashboard Worker has been updated.
