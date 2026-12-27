@@ -1,4 +1,4 @@
-const NEGATION = /(?:مش|موش|ليس|لا|لم|لن|ما\s+عدتش|مبقاش|غير|never|not|no longer|isn't|aren't|don't|doesn't|didn't)/i;
+const NEGATION = /(?:^|\s)(?:مش|موش|ليس|لا|لم|لن|غير|مبقاش)(?:\s|$)|(?:^|\s)ما\s+عدتش(?:\s|$)|\b(?:never|not|no longer|isn't|aren't|don't|doesn't|didn't)\b/i;
 const UPDATE = /(?:دلوقتي|حاليًا|حاليا|الآن|اصبح|أصبح|اتغير|تغير|بدل|بدلاً|بدلا|منذ|انتقلت|currently|now|updated|changed|instead|no longer)/i;
 
 function normalized(value) {
