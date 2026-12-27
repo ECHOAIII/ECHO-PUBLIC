@@ -45,6 +45,12 @@ jobs:
       - name: Test private file metadata ownership and lifecycle
         run: node scripts/test-file-core.mjs
 
+      - name: Check browser file extraction module syntax
+        run: node --check src/files/browser-extractor.js
+
+      - name: Test browser file extraction core
+        run: node scripts/test-browser-extractor.mjs
+
       - name: Check extracted authentication core module syntax
         run: node --check src/auth/session-core.js
 
