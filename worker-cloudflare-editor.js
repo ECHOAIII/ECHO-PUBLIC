@@ -3274,6 +3274,11 @@ taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
 if (taskPlan?.intent === "calculation" && calculationResult?.supported) {
   taskPlan = completeTaskStep(taskPlan, "step-4", "تم عرض نتيجة الحساب للمستخدم.");
 }
+if (taskPlan) {
+  const statusLabels = { planned: "مخططة", running: "قيد التنفيذ", completed: "اكتملت", failed: "فشلت", blocked: "متوقفة لحين معالجة السبب" };
+  const stepLabels = { pending: "لم تبدأ", running: "قيد التنفيذ", completed: "اكتملت", failed: "فشلت", blocked: "متوقفة" };
+  finalReply += "\n\n### متابعة المهمة — " + (statusLabels[taskPlan.status] || "قيد المتابعة") + "\n" + taskPlan.steps.map(step => "- [" + (stepLabels[step.status] || step.status) + "] " + step.title).join("\n");
+}
 // Save the current exchange after a successful answer.
         await saveConversationMessages(
           env,
