@@ -88,4 +88,4 @@ const noPoints = await analyzeImagesWithMoondream([imageA], "حدد مكان ا�
   AI: { async run() { return { points: [] }; } }
 });
 assert.match(noPoints.description, /لم يتمكن النموذج/);
-\nconsole.log("ECHO Moondream visual analysis tests passed.");
+console.log("ECHO Moondream visual analysis tests passed.");
