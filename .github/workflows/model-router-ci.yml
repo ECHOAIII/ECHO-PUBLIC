@@ -64,7 +64,7 @@ jobs:
           for (const model of paidOnlyModels) {
             if (source.includes('id: "' + model + '"')) throw new Error("Paid-only model entered the free registry: " + model);
           }
-          const registryBlock = source.match(/const MODEL_REGISTRY = \\[([\\s\\S]*?)\\n\\];/);
+          const registryBlock = source.match(/const MODEL_REGISTRY = \[([\s\S]*?)\n\];/);
           const registryCount = registryBlock ? (registryBlock[1].match(/\\{ id:/g) || []).length : 0;
           if (registryCount !== 10) throw new Error("Expected exactly 10 managed models; found " + registryCount);
           if (!source.includes("hasImagePayload")) throw new Error("Image-aware model routing is missing.");
