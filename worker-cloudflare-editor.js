@@ -1222,7 +1222,7 @@ async function saveExtractedMemories(
     }
   }
 
-  return { saved, duplicatesSkipped, related };
+  return saved;
 }
 
 // =====================================
