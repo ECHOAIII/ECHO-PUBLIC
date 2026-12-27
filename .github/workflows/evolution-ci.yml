@@ -45,6 +45,9 @@ jobs:
       - name: Test model routing and voice fast path
         run: node scripts/test-model-router.mjs
 
+      - name: Test authentication and session primitives
+        run: node scripts/test-auth-core.mjs
+
       - name: Check inline frontend JavaScript
         run: node scripts/check-frontend.mjs
 
