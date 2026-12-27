@@ -36,13 +36,19 @@ export async function createEchoOcrWorker(){
   catch(secondError){throw Error("تعذر تشغيل OCR على هذا المتصفح. حدّث المتصفح أو جرّب صورة أصغر. "+String(secondError?.message||firstError?.message||"").slice(0,140));}
  }
 }
-export async function ocrImageSource(source, sharedWorker = null){
+export async function ocrImageSourceDetailed(source, sharedWorker = null){
  let worker=sharedWorker, ownsWorker=false;
  try{
   if(!worker){worker=await createEchoOcrWorker();ownsWorker=true;}
   const result=await worker.recognize(source);
-  return String(result?.data?.text||"").trim();
+  const text=String(result?.data?.text||"").trim();
+  const rawConfidence=Number(result?.data?.confidence);
+  const confidence=Number.isFinite(rawConfidence)?Math.max(0,Math.min(100,rawConfidence)):null;
+  return {text,confidence,lowConfidence:confidence!==null&&confidence<55};
  }finally{if(ownsWorker&&worker)await worker.terminate().catch(()=>{})}
+}
+export async function ocrImageSource(source, sharedWorker = null){
+ return (await ocrImageSourceDetailed(source,sharedWorker)).text;
 }
 export async function extractPdfText(file){
  if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF.");
@@ -73,6 +79,8 @@ export async function extractPdfText(file){
      await page.render({canvasContext:context,viewport}).promise;
      const result=await ocrWorker.recognize(canvas);
      pages[number-1].text=String(result?.data?.text||"").trim();
+     const confidence=Number(result?.data?.confidence);
+     if(Number.isFinite(confidence))pages[number-1].confidence=Math.max(0,Math.min(100,confidence));
      pages[number-1].ocr=true;ocrDone++;
     }finally{canvas.width=1;canvas.height=1}
    }
