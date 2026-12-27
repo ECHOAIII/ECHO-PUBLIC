@@ -2414,6 +2414,10 @@ async function prepareFiles(input){
  const imageFiles=input.filter(f=>(f.type||"").startsWith("image/")||/\.(png|jpe?g|webp)$/i.test(f.name));
  for(const f of imageFiles){
   names.push(f.name);
+  if(images.length>=MAX_IMAGES){
+   attachments.push({name:f.name,status:"not_sent_image_limit",text:"لم تُرسل الصورة لأن حد الصور في الرسالة ممتلئ. أرسلها في رسالة مستقلة لتحليلها."});
+   continue;
+  }
   try{const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data)}
   catch(error){attachments.push({name:f.name,status:"image_preparation_failed",text:"تعذر تجهيز الصورة للتحليل المرئي: "+String(error.message||error).slice(0,240)})}
  }
