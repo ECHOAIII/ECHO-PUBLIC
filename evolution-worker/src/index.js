@@ -226,7 +226,7 @@ export default {
         databaseOperations: ["inspect", "select", "parameterized_crud", "additive_schema_migrations"],
         databaseDestructivePolicy: "DELETE and DROP INDEX require explicit confirmation; DROP TABLE and destructive ALTER are blocked",
         productionAppDeployment: false,
-        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumBodyBytes: MAX_BODY_BYTES, signedRoutes: ["/report", "/repair", "/extend", "/dependencies"] }
+        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/dependencies", "/database/inspect", "/database/query", "/database/execute", "/database/migrate"] }
       });
     }
 
