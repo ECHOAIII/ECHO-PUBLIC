@@ -46,6 +46,28 @@ npx wrangler secret put EVOLUTION_DB_ADMIN_SECRET
 ```
 Do not reuse the ingestion secret. Never expose this secret to the browser.
 
+## PowerShell administration client
+
+A local Windows PowerShell client is provided at `scripts/database-admin.ps1`. It prompts for the admin secret as a secure input and signs the exact request body locally; the secret is never included in the request body or printed.
+
+Run from the `evolution-worker` folder after configuring the Cloudflare secret:
+
+```powershell
+# Inspect the primary database
+.\scripts\database-admin.ps1 -Action inspect -Target primary
+
+# Inspect one shard
+.\scripts\database-admin.ps1 -Action inspect -Target shard-03
+
+# Ask the AI agent to review a database without writing
+.\scripts\database-admin.ps1 -Action agent -Target primary -Goal "افحص بنية الجداول واكتشف مشاكل المخطط"
+
+# Allow bounded writes, but do not send database rows to Workers AI
+.\scripts\database-admin.ps1 -Action agent -Target shard-01 -Goal "راجع الفهارس واقترح تحسينات آمنة" -AllowWrites
+```
+
+For a read query or direct mutation, pass `-Sql`; optional bound values use `-Params`. For an agent that must analyze returned rows, add `-AllowDataToModel` only after deciding that those rows may be processed by Workers AI. Destructive DELETE or DROP INDEX also requires `-Confirmation ECHO_CONFIRM_DESTRUCTIVE`.
+
 ## Strict database and production boundary
 
 The Worker has exactly ten allowlisted D1 bindings and no R2, KV, Durable Object, queue, or `echo-api` service binding. Database access is available only through the signed administration routes described above.
