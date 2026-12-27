@@ -3704,7 +3704,7 @@ async function sendMessage(){
  if(!text&&!chosen.length)return false;
 
  $("prompt").value="";resizePrompt();files=[];renderFiles();setSending(true);
- echoNotify("جارٍ تجهيز الملفات والصور محليًا. قد يستغرق التعرف على النص وقتًا أطول على الهاتف.");
+ // لا نعرض إشعارًا منبثقًا أثناء OCR؛ زر الإرسال يظل في حالة انتظار حتى يكتمل التجهيز.
  let userMessageAdded=false;
 
  try{
