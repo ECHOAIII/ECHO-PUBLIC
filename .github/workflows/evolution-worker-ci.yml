@@ -21,6 +21,7 @@ jobs:
   evolution-tests:
     name: evolution-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: evolution-worker
@@ -46,3 +47,6 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Verify Wrangler bundle without publishing
+        run: npm run build:check
