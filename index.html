@@ -3534,16 +3534,14 @@ $("deviceVoiceBtn").onclick=async()=>{
  $("startDeviceVoice").disabled=true;$("stopDeviceVoice").disabled=true;
  if(!localStorage.getItem(DEVICE_TOKEN_KEY)){$("deviceVoiceTranscript").textContent="اربط جهازك أولًا من زر «تفعيل الماوس».";return}
  try{
-  const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);let response;
-  try{response=await fetch(DEVICE_AGENT_URL+"/health",{mode:"cors",cache:"no-store",signal:c.signal})}finally{clearTimeout(t)}
-  if(!response.ok)throw Error("HTTP "+response.status);
-  const state=await response.json();if(!state.paired)throw Error("not_paired");
-  $("deviceVoiceTranscript").textContent="الجهاز متصل. اضغط «ابدأ الاستماع» وقل أمرًا واحدًا.";
+  const response=await deviceAgentRequest("/health",{},7000);
+  if(!response.ok)throw Error("استجابة الوسيط HTTP "+response.status);
+  const state=await response.json();
+  if(!state.ok||state.service!=="ECHO Device Agent")throw Error("الوسيط أعاد استجابة غير معروفة.");
+  if(!state.paired)throw Error("برنامج Windows يعمل، لكن الربط غير مكتمل. افتح «تفعيل الماوس» وأعد ربط الجهاز.");
+  $("deviceVoiceTranscript").textContent="الجهاز متصل وجاهز. اضغط «ابدأ الاستماع» وقل أمرًا واحدًا.";
   $("startDeviceVoice").disabled=false;
- }catch(e){
-  const reason=e.name==="AbortError"?"انتهت مهلة الاتصال.":e.message==="not_paired"?"برنامج Windows يعمل لكن الربط غير مكتمل. أعد ربط الجهاز من «تفعيل الماوس».":"لم أستطع الوصول إلى وسيط Windows.";
-  $("deviceVoiceTranscript").textContent=deviceAgentHelp(reason);
- }
+ }catch(e){$("deviceVoiceTranscript").textContent=deviceAgentHelp(e.message)}
 };
 $("closeDeviceVoice").onclick=()=>{stopDeviceRecognition();clearPendingDeviceAction();deviceVoiceModal.classList.remove("show");lockDeviceModalScroll()};
 deviceVoiceModal.addEventListener("click",e=>{if(e.target===deviceVoiceModal)$("closeDeviceVoice").click()});
