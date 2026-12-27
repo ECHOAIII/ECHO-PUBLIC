@@ -167,4 +167,5 @@ const failedTeam = await runBoundedSpecialistAgents({
 assert.equal(failedTeam.used, false);
 assert.equal(failedTeam.findings.length, 0);
 
-\nconsole.log("ECHO specialist agent orchestration tests passed.");
+
+console.log("ECHO specialist agent orchestration tests passed.");
