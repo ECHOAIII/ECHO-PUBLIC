@@ -2365,7 +2365,10 @@ async function compressImage(file){
  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
  let q=.82,result=c.toDataURL("image/jpeg",q);
  while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){q-=.1;result=c.toDataURL("image/jpeg",q)}
- if(result.leasync function extractZipText(file,ext){
+ if(result.length*.75>MAX_IMAGE_BYTES)throw Error("تعذر ضغط الصورة إلى الحجم المسموح.");
+ return result;
+}
+async function extractZipText(file,ext){
  if(!window.JSZip)throw Error("تعذر تحميل مكتبة قراءة ملفات Office.");
  const zip=await JSZip.loadAsync(await file.arrayBuffer());
  const paths=Object.keys(zip.files).filter(p=>!zip.files[p].dir);
