@@ -1976,7 +1976,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
   <button class="side-action sidebar-search" id="focusSearch"><span class="ico">⌕</span>بحث في المحادثات <span class="search-shortcut">Ctrl K</span></button>
   <div class="profile" id="profileButton">
    <div class="profile-avatar">E</div>
-   <div class="profile-info"><strong>ECHO</strong><small id="accountStatus">جارٍ التحقق من الحساب...</small></div>
+   <div class="profile-info"><strong>ECHO</strong><small id="accountStatus"></small></div>
    <span style="color:#999">•••</span>
   </div>
  </div>
@@ -2927,22 +2927,26 @@ async function initializeEchoAccount(){
  $("recoveryCreated").style.display="none";
  $("accountHeading").textContent="إعداد حساب ECHO";
  $("accountIntro").textContent="يتم التحقق من حسابك وتأمين جلستك.";
- showAccountModal();
+ setAccountStatus("");
 
  if(sessionToken){
+  // لا تعرض نافذة أو رسالة التحقق في كل إعادة تحميل؛ افحص الجلسة بصمت.
+  hideAccountModal();
   try{
    const valid=await checkEchoSession();
-   if(valid){hideAccountModal();return}
+   if(valid)return;
    showRecoveryForm("انتهت صلاحية الجلسة أو لم تعد صالحة. استخدم رمز الاسترداد.");
    return;
   }catch(e){
    $("accountLoading").style.display="none";
    $("accountIntro").textContent="تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.";
    $("retryAccountBtn").style.display="inline-block";
+   showAccountModal();
    return;
   }
  }
 
+ showAccountModal();
  try{
   const data=await accountRequest("/auth/bootstrap",{});
   if(data.sessionToken)saveSession(data.sessionToken);
@@ -2965,7 +2969,7 @@ async function initializeEchoAccount(){
   $("accountLoading").style.display="none";
   showRecoveryForm("تعذر إنشاء الحساب تلقائيًا. أعد المحاولة أو استرد حسابًا موجودًا.");
   accountError(e.message);
- }
+ } 
 }
 $("copyRecoveryBtn").onclick=async()=>{
  try{await navigator.clipboard.writeText(echoAccount.recoveryCode);$("copyRecoveryBtn").textContent="تم النسخ"}
