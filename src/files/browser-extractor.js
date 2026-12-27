@@ -19,11 +19,17 @@ async function loadEchoOcr(){
 }
 export async function createEchoOcrWorker(){
  const T=await loadEchoOcr();
- return T.createWorker("ara+eng",1,{
+ const options={
   langPath:"https://tessdata.projectnaptha.com/4.0.0",
   workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
   corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1"
- });
+ };
+ // Mobile Safari and stricter browser privacy modes may block Blob-backed workers.
+ try{return await T.createWorker("ara+eng",1,{...options,workerBlobURL:true});}
+ catch(firstError){
+  try{return await T.createWorker("ara+eng",1,{...options,workerBlobURL:false});}
+  catch(secondError){throw Error("تعذر تشغيل OCR على هذا المتصفح. حدّث المتصفح أو جرّب صورة أصغر. "+String(secondError?.message||firstError?.message||"").slice(0,140));}
+ }
 }
 export async function ocrImageSource(source, sharedWorker = null){
  let worker=sharedWorker, ownsWorker=false;
