@@ -1,12 +1,12 @@
 import { runDependencyProposal } from "./dependency-manager.js";
 import { readBoundedJsonBody } from "./request-guard.js";
-import { inspectDatabase, queryDatabase, executeDatabase, applyDatabaseMigration, configuredDatabaseTargets } from "./database-admin.js";
+import { inspectDatabase, queryDatabase, executeDatabase, applyDatabaseMigration, runDatabaseAgent, configuredDatabaseTargets } from "./database-admin.js";
 import { runAutonomousExtensionEdit } from "./extension-editor.js";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
 import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const MAX_BODY_BYTES = 12 * 1024;
 const MAX_CLOCK_SKEW_SECONDS = 300;
 const ALLOWED_ORIGINS = new Set([
@@ -223,10 +223,10 @@ export default {
         dependencies: { proposals: true, automaticInstallation: false, pullRequests: true, automaticMerge: false },
         databaseAccess: databaseTargets.length === 10,
         databaseMutation: databaseAdminConfigured && databaseTargets.length === 10,
-        databaseOperations: ["inspect", "select", "parameterized_crud", "additive_schema_migrations"],
+        databaseOperations: ["inspect", "select", "parameterized_crud", "additive_schema_migrations", "ai_agent"],
         databaseDestructivePolicy: "DELETE and DROP INDEX require explicit confirmation; DROP TABLE and destructive ALTER are blocked",
         productionAppDeployment: false,
-        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/dependencies", "/database/inspect", "/database/query", "/database/execute", "/database/migrate"] }
+        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/dependencies", "/database/inspect", "/database/query", "/database/execute", "/database/migrate", "/database/agent"] }
       });
     }
 
@@ -260,6 +260,7 @@ export default {
         else if (url.pathname === "/database/query") result = await queryDatabase(env, input);
         else if (url.pathname === "/database/execute") result = await executeDatabase(env, input, requestId);
         else if (url.pathname === "/database/migrate") result = await applyDatabaseMigration(env, input, requestId);
+        else if (url.pathname === "/database/agent") result = await runDatabaseAgent(env, input, requestId);
         else return send({ error: "Not found" }, 404);
         return send({ service: "ECHO Evolution", version: VERSION, ...result }, 200);
       } catch (error) {

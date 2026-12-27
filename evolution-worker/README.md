@@ -30,6 +30,7 @@ Routes:
 - `POST /database/query`: bounded read-only SELECT (maximum 100 returned rows).
 - `POST /database/execute`: parameterized CRUD and additive schema operations.
 - `POST /database/migrate`: apply up to 20 statements as one D1 batch and record the migration ID in `__echo_evolution_migrations`.
+- `POST /database/agent`: ask the Workers AI database agent to inspect the schema and perform up to five bounded query/repair steps. Set `allowWrites: true` to permit safe writes. Set `allowDataToModel: true` only when query rows may be sent to Workers AI. Destructive SQL still requires the explicit confirmation string.
 
 Safety boundaries:
 - SQL comments and multiple statements per operation are rejected.
