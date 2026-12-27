@@ -103,4 +103,75 @@ assert.equal(
   null
 );
 
+
+function mockSessionDatabase(row) {
+  const calls = { prepare: 0, first: 0, batch: 0, sql: "" };
+  const db = {
+    prepare(sql) {
+      calls.prepare++;
+      calls.sql = sql;
+      return {
+        bind(...values) {
+          return {
+            async first() {
+              calls.first++;
+              calls.values = values;
+              return row;
+            }
+          };
+        }
+      };
+    },
+    async batch() {
+      calls.batch++;
+      throw new Error("Authentication must never write to D1.");
+    }
+  };
+  return { db, calls };
+}
+
+const validRow = {
+  visitor_id: "visitor-auth-test",
+  device_id: "device-auth-test",
+  expires_at: new Date(Date.now() + 60_000).toISOString(),
+  session_revoked: null,
+  device_revoked: null
+};
+const { db: validDb, calls: validCalls } = mockSessionDatabase(validRow);
+const validAuth = await authenticate({ DB: validDb }, "legacy-shaped-session-token-123456");
+assert.equal(validAuth.visitorId, validRow.visitor_id);
+assert.equal(validAuth.deviceId, validRow.device_id);
+assert.equal(validAuth.db, validDb);
+assert.equal(validCalls.first, 1);
+assert.equal(validCalls.batch, 0);
+assert.match(validCalls.sql, /session_hash/);
+assert.match(validCalls.sql, /INNER JOIN devices/);
+
+for (const invalidRow of [
+  { ...validRow, session_revoked: "2026-01-01T00:00:00.000Z" },
+  { ...validRow, device_revoked: "2026-01-01T00:00:00.000Z" },
+  { ...validRow, expires_at: new Date(Date.now() - 60_000).toISOString() },
+  { ...validRow, expires_at: null },
+  null
+]) {
+  const { db: invalidDb } = mockSessionDatabase(invalidRow);
+  assert.equal(await authenticate({ DB: invalidDb }, "legacy-shaped-session-token-123456"), null);
+}
+
+const { db: unusedDb, calls: unusedCalls } = mockSessionDatabase(validRow);
+assert.equal(await authenticate({ DB: unusedDb }, "short"), null);
+assert.equal(unusedCalls.prepare, 0);
+
+const shardOneDb = mockSessionDatabase(validRow).db;
+const shardEnvForAuth = { DB: mockSessionDatabase(validRow).db, DB_SHARD_01: shardOneDb };
+const shardedAuth = await authenticate(shardEnvForAuth, "s1.sharded-session-token-123456789");
+assert.equal(shardedAuth.shardIndex, 0);
+assert.equal(shardedAuth.db, shardOneDb);
+
+assert.throws(
+  () => makeDatabaseEnv({}, null),
+  /قاعدة بيانات الحساب غير متاحة/
+);
+assert.equal(makeDatabaseEnv({ marker: true }, shardOneDb).DB, shardOneDb);
+
 console.log("ECHO authentication and session regression tests passed.");
