@@ -116,6 +116,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .composer-area{position:absolute;bottom:0;left:0;right:0;padding:22px 18px 12px;background:linear-gradient(transparent,var(--bg) 25%);z-index:4}
 .composer-inner{max-width:800px;margin:auto}
 .file-preview{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.cloud-save-row{display:flex;align-items:center;gap:8px;color:#aaa;font-size:12px;margin:0 0 9px}.cloud-save-row input{accent-color:var(--green)}
+.cloud-files-modal{position:fixed;inset:0;z-index:210;display:none;align-items:center;justify-content:center;background:#000b;padding:18px}.cloud-files-modal.show{display:flex}.cloud-files-panel{width:min(680px,100%);max-height:82vh;overflow:auto;background:#222;border:1px solid #444;border-radius:18px;padding:18px}.cloud-files-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.cloud-files-head h2{font-size:17px;margin:0}.cloud-files-close{border:0;background:#383838;color:#eee;border-radius:9px;padding:8px 12px}.cloud-file-row{display:flex;align-items:center;gap:10px;padding:11px 8px;border-bottom:1px solid #3a3a3a}.cloud-file-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}.cloud-file-meta{color:#999;font-size:11px;margin-top:4px}.cloud-file-row button{border:1px solid #555;background:#333;color:#eee;border-radius:8px;padding:6px 9px;font-size:11px}.cloud-file-row button.delete{color:#ffaaaa;border-color:#754343}.cloud-files-empty{padding:22px;text-align:center;color:#999;font-size:13px}
 .file-chip{background:#303030;border:1px solid #4b4b4b;padding:7px 9px;border-radius:10px;display:flex;align-items:center;gap:8px;max-width:220px;font-size:12px}
 .file-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file-chip button{border:0;background:transparent;color:#bbb}
@@ -1869,6 +1871,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
   <button class="side-action primary-nav" id="newChat"><span class="ico">＋</span>محادثة جديدة</button>
   <button class="side-action" id="mouseControlBtn" type="button" title="إعداد التحكم في جهازك"><span class="ico">⌖</span>تفعيل الماوس</button>
   <button class="side-action" id="deviceVoiceBtn" type="button" title="تحدث واطلب تنفيذ أمر على جهازك"><span class="ico">🎙</span>تحكم صوتي بالجهاز</button>
+  <button class="side-action" id="cloudFilesBtn" type="button"><span class="ico">☁</span>ملفاتي السحابية</button>
  </div>
  <div class="section-label sidebar-section-title">المثبتة</div>
  <div class="sidebar-hint">ثبّت محادثاتك المهمة لتظهر هنا</div>
@@ -1915,6 +1918,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  <section class="composer-area">
   <div class="composer-inner">
    <div class="file-preview" id="filePreview"></div>
+   <label class="cloud-save-row"><input type="checkbox" id="saveFilesToCloud"> حفظ نسخة من الملفات في سحابة ECHO (حتى 5MB لكل ملف)</label>
    <div class="turnstile-box" id="turnstileBox"></div>
    <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
    <div class="voice-status" id="voiceStatus">🎙️ أستمع إليك الآن...</div>
@@ -2035,6 +2039,13 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
   <div id="accountLoading">
    <p>جارٍ الاتصال بخادم ECHO والتحقق من الجلسة...</p>
   </div>
+ </div>
+</div>
+
+<div class="cloud-files-modal" id="cloudFilesModal" role="dialog" aria-modal="true" aria-labelledby="cloudFilesTitle">
+ <div class="cloud-files-panel">
+  <div class="cloud-files-head"><h2 id="cloudFilesTitle">ملفاتي السحابية</h2><button class="cloud-files-close" id="cloudFilesClose" type="button">إغلاق</button></div>
+  <div id="cloudFilesList"><div class="cloud-files-empty">جارٍ تحميل الملفات...</div></div>
  </div>
 </div>
 
@@ -2303,6 +2314,9 @@ function createMessage(m,index){
   (m.files||[]).forEach(name=>{
    const tag=document.createElement("div");tag.className="file-label";tag.textContent="📄 "+name;bubble.append(tag);
   });
+  (m.cloudFiles||[]).forEach(file=>{
+   const tag=document.createElement("div");tag.className="file-label";tag.textContent="☁ محفوظ سحابيًا: "+(file.fileName||file.file_name||"ملف");bubble.append(tag);
+  });
   row.append(bubble);
   const tools=document.createElement("div");tools.className="message-tools";
   const edit=document.createElement("button");edit.textContent="✎ تعديل";edit.onclick=()=>editMessage(index);
@@ -2348,6 +2362,73 @@ function exportChat(id){
  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
  a.download=(chat.title||"ECHO")+".txt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
+
+/* PRIVATE CLOUD FILES */
+function formatCloudSize(value){
+ const n=Number(value)||0;
+ return n<1024*1024?(n/1024).toFixed(1)+" KB":(n/1024/1024).toFixed(2)+" MB";
+}
+async function cloudPost(path,payload){
+ const token=await waitForTurnstile();
+ if(!token)throw Error("أكمل التحقق الأمني أولًا.");
+ try{
+  const response=await fetch(API_URL+path,{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({...payload,sessionToken,turnstileToken:token})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||"فشل طلب التخزين السحابي.");
+  return data;
+ }finally{resetTurnstile()}
+}
+async function uploadFileToCloud(file){
+ if(file.size>5*1024*1024)throw Error("الملف "+file.name+" أكبر من 5 ميجابايت.");
+ const dataUrl=await dataURL(file);
+ const encoded=String(dataUrl).split(",")[1]||"";
+ if(!encoded)throw Error("تعذر قراءة الملف "+file.name);
+ return cloudPost("/files/upload",{fileName:file.name,contentType:file.type||"application/octet-stream",data:encoded});
+}
+async function listCloudFiles(){
+ const response=await fetch(API_URL+"/files/list",{method:"GET",headers:{Authorization:"Bearer "+sessionToken},cache:"no-store"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw Error(data.error||"تعذر تحميل الملفات السحابية.");
+ return Array.isArray(data.files)?data.files:[];
+}
+async function downloadCloudFile(fileId){
+ const response=await fetch(API_URL+"/files/download?id="+encodeURIComponent(fileId),{method:"GET",headers:{Authorization:"Bearer "+sessionToken},cache:"no-store"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||!data.downloadUrl)throw Error(data.error||"تعذر إنشاء رابط التنزيل.");
+ window.location.assign(data.downloadUrl);
+}
+async function deleteCloudFile(fileId){
+ if(!confirm("هل تريد حذف هذا الملف من سحابة ECHO؟"))return;
+ await cloudPost("/files/delete",{fileId});
+ await renderCloudFiles();
+}
+async function renderCloudFiles(){
+ const box=$("cloudFilesList");box.innerHTML='<div class="cloud-files-empty">جارٍ تحميل الملفات...</div>';
+ try{
+  const items=await listCloudFiles();box.innerHTML="";
+  if(!items.length){box.innerHTML='<div class="cloud-files-empty">لا توجد ملفات محفوظة في السحابة حتى الآن.</div>';return}
+  items.forEach(file=>{
+   const row=document.createElement("div");row.className="cloud-file-row";
+   const info=document.createElement("div");info.className="cloud-file-name";
+   const name=document.createElement("strong");name.textContent=file.file_name||"ملف بدون اسم";
+   const meta=document.createElement("div");meta.className="cloud-file-meta";meta.textContent=formatCloudSize(file.size_bytes)+" · "+(file.content_type||"ملف");
+   info.append(name,meta);
+   const download=document.createElement("button");download.type="button";download.textContent="تنزيل";download.onclick=()=>downloadCloudFile(file.file_id).catch(e=>alert(e.message));
+   const remove=document.createElement("button");remove.type="button";remove.className="delete";remove.textContent="حذف";remove.onclick=()=>deleteCloudFile(file.file_id).catch(e=>alert(e.message));
+   row.append(info,download,remove);box.append(row);
+  });
+ }catch(error){box.innerHTML="";const msg=document.createElement("div");msg.className="cloud-files-empty";msg.textContent=error.message||"تعذر تحميل الملفات.";box.append(msg)}
+}
+function openCloudFiles(){
+ if(!echoAccount.authenticated){showAccountModal();return}
+ $("cloudFilesModal").classList.add("show");void renderCloudFiles();
+}
+$("cloudFilesBtn").onclick=openCloudFiles;
+$("cloudFilesClose").onclick=()=>$("cloudFilesModal").classList.remove("show");
+$("cloudFilesModal").addEventListener("click",e=>{if(e.target===$("cloudFilesModal"))$("cloudFilesModal").classList.remove("show")});
 
 /* FILES */
 $("attachBtn").onclick=()=>$("fileInput").click();
@@ -2812,7 +2893,8 @@ function addUserMessage(text,prepared){
  chat.messages.push({
   role:"user",content:text,
   previews:Array.isArray(prepared.previews)?prepared.previews:[],
-  files:Array.isArray(prepared.names)?prepared.names:[]
+  files:Array.isArray(prepared.names)?prepared.names:[],
+  cloudFiles:Array.isArray(prepared.cloudFiles)?prepared.cloudFiles:[]
  });
  if(chat.messages.length===1)chat.title=text.slice(0,42)||"محادثة جديدة";
  chat.time=Date.now();save();renderAll();
@@ -2860,6 +2942,13 @@ async function sendMessage(){
 
  try{
   const prepared=await prepareFiles(chosen);
+  if($("saveFilesToCloud").checked&&chosen.length){
+   prepared.cloudFiles=[];
+   for(const file of chosen){
+    const saved=await uploadFileToCloud(file);
+    prepared.cloudFiles.push({fileId:saved.fileId,fileName:saved.fileName,sizeBytes:saved.sizeBytes});
+   }
+  }
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
   addUserMessage(userText,prepared);
   userMessageAdded=true;
