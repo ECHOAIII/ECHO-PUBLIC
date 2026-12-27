@@ -1,6 +1,7 @@
 import { createB2PresignedUrl } from "./b2-storage.js";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const GEMINI_MODEL = "gemini-3.8-flash";
+const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
 const VERSION = "10.7";
 
@@ -1091,6 +1092,61 @@ function buildAttachmentContext(attachments) {
 ${file.text}
 `).join("\n");
 }
+// =====================================
+// GEMINI IMAGE GENERATION AND EDITING
+// =====================================
+async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1") {
+  if (!env.GEMINI_API_KEY) throw new EchoError("إنشاء الصور غير متاح لأن إعداد Gemini غير مكتمل.", 503);
+  const cleanPrompt = typeof prompt === "string" ? prompt.trim().slice(0, 5000) : "";
+  if (!cleanPrompt) throw new EchoError("اكتب وصف الصورة التي تريد إنشاءها.", 400);
+  const parts = [{ text: "أنشئ صورة عالية الجودة وفق طلب المستخدم التالي. إذا أرفق المستخدم صوراً، استخدمها كمرجع للتحرير أو الدمج مع الحفاظ على العناصر التي طلب الاحتفاظ بها. لا تكتفِ بوصف الصورة؛ أخرج صورة فعلية.\nطلب المستخدم: " + cleanPrompt }];
+  for (const data of images) {
+    const match = data.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
+    if (!match) throw new EchoError("صيغة إحدى الصور المرجعية غير مدعومة.", 400);
+    parts.push({ inline_data: { mime_type: match[1].toLowerCase(), data: match[2] } });
+  }
+  const ratios = new Set(["1:1","3:2","2:3","3:4","4:3","4:5","5:4","9:16","16:9","21:9"]);
+  const ratio = ratios.has(aspectRatio) ? aspectRatio : "1:1";
+  let response;
+  try {
+    response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_IMAGE_MODEL + ":generateContent",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts }],
+          generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: ratio, imageSize: "1K" } }
+        }),
+        signal: AbortSignal.timeout(120000)
+      }
+    );
+  } catch (error) {
+    console.error("Gemini image network:", error?.message || error);
+    throw new EchoError("تعذر الاتصال بخدمة إنشاء الصور. حاول مرة أخرى.", 502);
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.error("Gemini image HTTP:", response.status, result?.error?.message || "unknown");
+    const status = response.status === 429 ? 429 : response.status >= 500 ? 502 : 400;
+    throw new EchoError(response.status === 429 ? "وصلنا إلى حد الاستخدام المؤقت لإنشاء الصور. حاول لاحقاً." : "فشل إنشاء الصورة (HTTP " + response.status + "). تحقق من تفعيل النموذج وحصة Gemini.", status);
+  }
+  const responseParts = result?.candidates?.[0]?.content?.parts || [];
+  const imagePart = responseParts.find(part => part?.inlineData?.data || part?.inline_data?.data);
+  const imageData = imagePart?.inlineData || imagePart?.inline_data;
+  if (!imageData?.data || !/^image\\/(png|jpeg|webp)$/i.test(imageData.mimeType || imageData.mime_type || "")) {
+    const note = responseParts.map(part => part?.text || "").join("\\n").trim();
+    console.error("Gemini image response contained no image:", note.slice(0, 300));
+    throw new EchoError("لم يُرجع نموذج Gemini صورة فعلية. حاول بوصف أوضح.", 502);
+  }
+  if (imageData.data.length > 8 * 1024 * 1024) throw new EchoError("الصورة الناتجة أكبر من الحد المسموح للإرسال.", 502);
+  return {
+    mimeType: imageData.mimeType || imageData.mime_type,
+    data: imageData.data,
+    text: responseParts.map(part => part?.text || "").join("\\n").trim().slice(0, 1200)
+  };
+}
+
 // =====================================
 // GEMINI IMAGE ANALYSIS
 // =====================================
@@ -2627,6 +2683,7 @@ export default {
       path === "/auth/me" ||
       path === "/auth/revoke-device" ||
       path === "/chat" ||
+      path === "/images/generate" ||
       path === "/voice/session" ||
       path === "/voice/turn" ||
       path === "/voice/providers" ||
@@ -3167,6 +3224,25 @@ export default {
         return json({
           service: "ECHO",
           deleted: true
+        }, 200, origin);
+      }
+
+      // =================================
+      // IMAGE GENERATION / EDITING
+      // =================================
+      if (path === "/images/generate") {
+        const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+        const images = validateImages(body.images);
+        if (!prompt) throw new EchoError("اكتب وصف الصورة التي تريد إنشاءها.", 400);
+        if (prompt.length > 5000) throw new EchoError("وصف الصورة طويل جداً.", 400);
+        const generated = await generateImageWithGemini(images, prompt, env, body.aspectRatio);
+        return json({
+          service: "ECHO",
+          version: VERSION,
+          generated: true,
+          image: "data:" + generated.mimeType + ";base64," + generated.data,
+          mimeType: generated.mimeType,
+          description: generated.text || "تم إنشاء الصورة بناءً على طلبك."
         }, 200, origin);
       }
 
