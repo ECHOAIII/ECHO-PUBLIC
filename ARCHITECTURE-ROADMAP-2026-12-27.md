@@ -334,3 +334,12 @@ Track active source lines separately from tests and documentation. Do not count 
 - Frontend cloud extraction now includes .pptx; existing local browser extraction remains as fallback if cloud saving is disabled or the cloud route fails.
 - Limitations: legacy .ppt, embedded media pixels, animations, chart-rendered visuals, and SmartArt geometry are not interpreted. Image alt text is extracted, not the image itself. Large files above 5 MiB remain outside cloud extraction.
 - No database changes, no data deletion, and no new paid provider.
+
+
+## PowerPoint chart and SmartArt extraction — 2026-12-27
+
+- Extended PPTX parsing to read chart cache labels and values from embedded chart XML, plus text stored in SmartArt data parts.
+- Chart and SmartArt extraction is bounded (up to 100 parts of each kind), with existing archive entry, expanded-size, and output limits still applied.
+- Added Arabic test fixtures for chart categories/values and SmartArt labels.
+- This extracts embedded chart/diagram text and cached values, not chart appearance, geometry, or rasterized visuals; those still require image understanding.
+- No schema changes, no external provider, and no data deletion.
