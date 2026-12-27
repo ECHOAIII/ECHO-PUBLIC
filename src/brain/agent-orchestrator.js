@@ -45,3 +45,24 @@ export function buildAgentInstruction(agentPlan) {
     "لا تزعم أن وكلاء مستقلين أو أدوات خارجية نُفذت؛ هذا الطلب عولج باستدعاء نموذج واحد."
   ].join("\n");
 }
+
+
+export function shouldRunAgentReview({ voiceMode = false, cognitionPlan = {}, agentPlan = {} } = {}) {
+  return voiceMode !== true &&
+    cognitionPlan.complexity === "high" &&
+    Array.isArray(agentPlan.roles) &&
+    agentPlan.roles.includes("reviewer");
+}
+
+export function buildAgentReviewConversation(conversation, draft, maxDraftChars = 10000) {
+  const safeConversation = Array.isArray(conversation) ? conversation.slice() : [];
+  const boundedDraft = String(draft || "").slice(0, Math.max(1000, Math.min(12000, maxDraftChars)));
+  safeConversation.push(
+    { role: "assistant", content: boundedDraft },
+    {
+      role: "user",
+      content: "أنت الآن مراجع مستقل للجودة. راجع مسودة الإجابة السابقة مقابل طلب المستخدم والسياق المتاح. صحح الأخطاء والتناقضات والادعاءات غير المدعومة، واحذف التكرار. لا تضف حقائق أو مصادر غير موجودة. إذا كانت المسودة سليمة فأعدها كما هي. أخرج الإجابة النهائية للمستخدم فقط دون ذكر أنك مراجع أو شرح عملية المراجعة."
+    }
+  );
+  return safeConversation;
+}
