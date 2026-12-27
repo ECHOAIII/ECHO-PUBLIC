@@ -35,10 +35,16 @@ jobs:
           const required = [
             'const MODEL = "@cf/zai-org/glm-4.7-flash";',
             'const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";',
+            'const MODEL_REGISTRY = [',
+            'function classifyModelTask(userText)',
+            'function isGlobalQuotaError(error)',
+            'manager: true',
+            'freeTierOnly: true',
             'function selectModelRoute(userText)',
             'function getModelRequestOptions(model, conversation, reasoningEffort)',
             'automaticFallback: true',
-            'if (route.fallback && route.fallback !== route.primary)'
+            'const candidates = route.models;',
+            'isGlobalQuotaError(error)'
           ];
           for (const token of required) {
             if (!source.includes(token)) throw new Error("Missing router requirement: " + token);
@@ -46,7 +52,7 @@ jobs:
           if (/env\.AI\.run\(MODEL,\s*\{/.test(source)) {
             throw new Error("Legacy single-model direct call remains in the response path.");
           }
-          if (!source.includes('const VERSION = "10.9";')) {
+          if (!source.includes('const VERSION = "11.0";')) {
             throw new Error("Worker version was not incremented.");
           }
           console.log("Model router safeguards verified.");
