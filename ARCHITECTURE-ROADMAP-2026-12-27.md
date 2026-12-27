@@ -486,3 +486,8 @@ Track active source lines separately from tests and documentation. Do not count 
 - No database schema, migration, table, column, index, or paid service was added. Matching runs only on the authenticated account's own records.
 - Added CI regression cases for normalized duplicates, possible contradictions, possible updates, unrelated facts, and archived-record exclusion. Worker source version is 11.8.
 - GitHub source and CI artifact do not deploy the Cloudflare dashboard Worker automatically.
+
+
+## 15. Engineering baseline audit — 2026-12-27
+
+See [ENGINEERING-BASELINE-AUDIT-2026-12-27.md](./ENGINEERING-BASELINE-AUDIT-2026-12-27.md) for the verified inventory, runtime/test/deployment distinctions, priority gaps, and safety invariants. The audit corrected the README's stale Worker version and added candidate-matcher syntax/regression tests to the broad Evolution CI. This is a source/CI/documentation change only; it does not deploy the Cloudflare dashboard Worker or modify production data.
