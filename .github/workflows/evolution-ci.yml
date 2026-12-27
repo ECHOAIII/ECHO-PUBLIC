@@ -93,6 +93,12 @@ jobs:
       - name: Test central cognition planning and consent boundaries
         run: node scripts/test-brain-orchestrator.mjs
 
+      - name: Check specialist agent orchestrator syntax
+        run: node --check src/brain/agent-orchestrator.js
+
+      - name: Test specialist agent role assignment
+        run: node scripts/test-agent-orchestrator.mjs
+
       - name: Test model routing and voice fast path
         run: node scripts/test-model-router.mjs
 
