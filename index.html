@@ -1857,6 +1857,28 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 .device-voice-hint{font-size:11px;line-height:1.8;color:var(--muted,#aaa);margin-top:10px}
 .device-voice-hint strong{color:var(--text,#eee)}
 @media(max-width:480px){.device-panel{padding:16px}.device-voice-controls{grid-template-columns:1fr}}
+
+/* ChatGPT-style attachment menu and instant attachment visibility */
+.attach-plus{font-size:24px!important;font-weight:400;position:relative}
+.attach-menu{display:none;position:absolute;z-index:120;bottom:calc(100% + 12px);left:0;width:min(285px,calc(100vw - 34px));padding:7px;background:var(--surface,#242424);border:1px solid var(--border,#454545);border-radius:16px;box-shadow:0 16px 48px #0005;backdrop-filter:blur(18px)}
+.attach-menu.show{display:block;animation:attachMenuIn .14s ease-out}
+@keyframes attachMenuIn{from{opacity:0;transform:translateY(5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.attach-menu button{width:100%;display:flex;align-items:center;gap:12px;padding:10px 11px;border:0;border-radius:10px;background:transparent;color:var(--text,#eee);text-align:right;cursor:pointer}
+.attach-menu button:hover{background:var(--hover,#3a3a3a)}
+.attach-menu-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:var(--surface-2,#393939);font-size:18px;flex:0 0 34px}
+.attach-menu button span:last-child{display:flex;flex-direction:column;gap:2px}
+.attach-menu strong{font-size:13px;font-weight:600}
+.attach-menu small{font-size:11px;color:var(--muted,#999)}
+.composer{position:relative}
+.file-preview.has-files{padding:8px 0 2px}
+.file-chip{max-width:min(280px,100%);min-height:34px}
+.file-chip span{max-width:220px}
+.attachment-status{color:var(--muted,#aaa);font-size:11px}
+#imageInput,#cameraInput{display:none}
+:root[data-theme="claude-light"] .attach-menu{background:#fffefa;border-color:#ded8cd;color:#292722}
+:root[data-theme="claude-light"] .attach-menu button{color:#292722}
+:root[data-theme="claude-light"] .attach-menu button:hover{background:#f0ece4}
+:root[data-theme="claude-light"] .attach-menu-icon{background:#f0ece4}
 </style>
 </head>
 
@@ -1923,8 +1945,16 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
    <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
    <div class="voice-status" id="voiceStatus">🎙️ أستمع إليك الآن...</div>
    <div class="composer">
-    <button class="tool-btn" id="attachBtn">＋</button>
-    <input type="file" id="fileInput" multiple accept="image/*,.pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.xlsb,.xlsm,.ods,.odt,.odp,.csv,.txt,.md,.json,.jsonl,.rtf,.epub,.zip,.log,.yaml,.yml,.xml,.html,.htm,.svg,.js,.ts,.py,.java,.c,.cpp,.cs,.css,.sql,.sh,.ps1,.bat,.toml,.env,.properties,.eml,.ics">
+    <button class="tool-btn attach-plus" id="attachBtn" type="button" aria-label="إضافة مرفق" aria-haspopup="menu" aria-expanded="false">＋</button>
+    <div class="attach-menu" id="attachMenu" role="menu" aria-label="إضافة إلى المحادثة">
+     <button type="button" role="menuitem" data-attach="photos"><span class="attach-menu-icon">▧</span><span><strong>الصور</strong><small>اختيار صورة أو أكثر</small></span></button>
+     <button type="button" role="menuitem" data-attach="files"><span class="attach-menu-icon">▤</span><span><strong>الملفات</strong><small>PDF وWord وExcel وغيرها</small></span></button>
+     <button type="button" role="menuitem" data-attach="camera"><span class="attach-menu-icon">◎</span><span><strong>الكاميرا</strong><small>التقاط صورة الآن</small></span></button>
+     <button type="button" role="menuitem" data-attach="cloud"><span class="attach-menu-icon">☁</span><span><strong>ملفاتي السحابية</strong><small>استعراض الملفات المحفوظة</small></span></button>
+    </div>
+    <input type="file" id="fileInput" multiple accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.xlsb,.xlsm,.ods,.odt,.odp,.csv,.txt,.md,.json,.jsonl,.rtf,.epub,.zip,.log,.yaml,.yml,.xml,.html,.htm,.svg,.js,.ts,.py,.java,.c,.cpp,.cs,.css,.sql,.sh,.ps1,.bat,.toml,.env,.properties,.eml,.ics">
+    <input type="file" id="imageInput" multiple accept="image/*">
+    <input type="file" id="cameraInput" accept="image/*" capture="environment">
     <textarea id="prompt" rows="1" placeholder="اسأل ECHO أي شيء"></textarea>
     <button class="tool-btn" id="micBtn" title="إملاء صوتي" aria-label="إملاء صوتي">🎙</button>
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
@@ -2312,8 +2342,16 @@ function createMessage(m,index){
    const img=document.createElement("img");img.src=src;img.className="message-image";img.alt="صورة مرفقة";bubble.append(img);
   });
   (m.files||[]).forEach(name=>{
-   const tag=document.createElement("div");tag.className="file-label";tag.textContent="📄 "+name;bubble.append(tag);
+   const item=(m.attachments||[]).find(file=>file.name===name);
+   const tag=document.createElement("div");tag.className="file-label";
+   const icon=/\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(name)?"🖼 ":"📄 ";
+   const status=item?.status==="extraction_failed"||item?.status==="image_preparation_failed"?" · تعذر القراءة":item?" · جاهز":m.fileStatus==="جارٍ تجهيز المرفقات..."?" · جارٍ التجهيز":"";
+   tag.textContent=icon+name+status;bubble.append(tag);
   });
+  if(m.fileStatus){
+   const status=document.createElement("div");status.className="file-label attachment-status";
+   status.textContent=m.fileStatus;bubble.append(status);
+  }
   (m.cloudFiles||[]).forEach(file=>{
    const tag=document.createElement("div");tag.className="file-label";tag.textContent="☁ محفوظ سحابيًا: "+(file.fileName||file.file_name||"ملف");bubble.append(tag);
   });
@@ -2430,22 +2468,51 @@ $("cloudFilesBtn").onclick=openCloudFiles;
 $("cloudFilesClose").onclick=()=>$("cloudFilesModal").classList.remove("show");
 $("cloudFilesModal").addEventListener("click",e=>{if(e.target===$("cloudFilesModal"))$("cloudFilesModal").classList.remove("show")});
 
-/* FILES */
-$("attachBtn").onclick=()=>$("fileInput").click();
-$("fileInput").onchange=e=>{
- const incoming=Array.from(e.target.files||[]);
- if(files.length+incoming.length>MAX_FILES){alert("الحد الأقصى 5 ملفات.");e.target.value="";return}
- files.push(...incoming);renderFiles();e.target.value="";
+/* FILES + CHATGPT-LIKE ATTACHMENT MENU */
+const attachMenu=$("attachMenu");
+function closeAttachMenu(){
+ attachMenu?.classList.remove("show");
+ $("attachBtn").setAttribute("aria-expanded","false");
+}
+$("attachBtn").onclick=()=>{
+ const open=attachMenu.classList.toggle("show");
+ $("attachBtn").setAttribute("aria-expanded",String(open));
 };
+document.addEventListener("click",event=>{
+ if(!attachMenu?.contains(event.target)&&event.target!==$("attachBtn"))closeAttachMenu();
+});
+function chooseAttachment(kind){
+ closeAttachMenu();
+ if(kind==="photos")$("imageInput").click();
+ else if(kind==="files")$("fileInput").click();
+ else if(kind==="camera")$("cameraInput").click();
+ else if(kind==="cloud")openCloudFiles();
+}
+attachMenu.querySelectorAll("[data-attach]").forEach(button=>{
+ button.addEventListener("click",()=>chooseAttachment(button.dataset.attach));
+});
+function acceptIncomingFiles(input){
+ const incoming=Array.from(input.files||[]);
+ if(files.length+incoming.length>MAX_FILES){alert("الحد الأقصى 5 ملفات في الرسالة.");input.value="";return}
+ const known=new Set(files.map(f=>f.name+"|"+f.size+"|"+f.lastModified));
+ const fresh=incoming.filter(f=>!known.has(f.name+"|"+f.size+"|"+f.lastModified));
+ files.push(...fresh);renderFiles();input.value="";
+}
+["fileInput","imageInput","cameraInput"].forEach(id=>{
+ $(id).addEventListener("change",event=>acceptIncomingFiles(event.currentTarget));
+});
 function renderFiles(){
  const box=$("filePreview");box.innerHTML="";
  files.forEach((f,i)=>{
   const chip=document.createElement("div");chip.className="file-chip";
-  const name=document.createElement("span");name.textContent=(f.type.startsWith("image/")?"🖼 ":"📄 ")+f.name;
-  const x=document.createElement("button");x.textContent="×";
+  const name=document.createElement("span");
+  name.textContent=((f.type||"").startsWith("image/")?"🖼 ":"📄 ")+f.name+" · "+(f.size<1024*1024?(f.size/1024).toFixed(0)+" KB":(f.size/1024/1024).toFixed(1)+" MB");
+  name.title=f.name;
+  const x=document.createElement("button");x.type="button";x.setAttribute("aria-label","إزالة "+f.name);x.textContent="×";
   x.onclick=()=>{files.splice(i,1);renderFiles()};
   chip.append(name,x);box.append(chip);
  });
+ box.classList.toggle("has-files",files.length>0);
 }
 function dataURL(file){
  return new Promise((resolve,reject)=>{
@@ -2888,16 +2955,19 @@ function openAccountSettings(){
 
 /* CHAT API */
 function setSending(v){sending=v;$("sendBtn").disabled=v;$("sendBtn").textContent=v?"…":"↑"}
-function addUserMessage(text,prepared){
- const chat=current();if(!chat)return;
- chat.messages.push({
+function addUserMessage(text,prepared={}){
+ const chat=current();if(!chat)return null;
+ const message={
   role:"user",content:text,
   previews:Array.isArray(prepared.previews)?prepared.previews:[],
   files:Array.isArray(prepared.names)?prepared.names:[],
-  cloudFiles:Array.isArray(prepared.cloudFiles)?prepared.cloudFiles:[]
- });
+  cloudFiles:Array.isArray(prepared.cloudFiles)?prepared.cloudFiles:[],
+  fileStatus:prepared.pending?"جارٍ تجهيز المرفقات...":""
+ };
+ chat.messages.push(message);
  if(chat.messages.length===1)chat.title=text.slice(0,42)||"محادثة جديدة";
  chat.time=Date.now();save();renderAll();
+ return message;
 }
 function showTyping(){
  const row=document.createElement("div");row.id="typing";row.className="assistant-message message";
@@ -2937,21 +3007,27 @@ async function sendMessage(){
  const text=$("prompt").value.trim(),chosen=[...files];
  if(!text&&!chosen.length)return;
  const saveToCloud=$("saveFilesToCloud").checked&&chosen.length>0;
-
  $("prompt").value="";resizePrompt();files=[];renderFiles();setSending(true);
  let userMessageAdded=false;
-
  try{
-  const prepared=await prepareFiles(chosen);
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
-  addUserMessage(userText,prepared);
+  // Put the user's message and visible file labels in the chat immediately.
+  const visibleMessage=addUserMessage(userText,{names:chosen.map(file=>file.name),pending:chosen.length>0});
   userMessageAdded=true;
+  const prepared=await prepareFiles(chosen);
+  if(visibleMessage){
+   visibleMessage.previews=prepared.previews||[];
+   visibleMessage.files=prepared.names||chosen.map(file=>file.name);
+   visibleMessage.fileStatus=(prepared.attachments||[]).some(item=>item.status==="extraction_failed"||item.status==="image_preparation_failed")
+    ?"تعذر استخراج محتوى ملف واحد أو أكثر. راجع تفاصيل المرفق."
+    :"تم تجهيز المرفقات وإرفاقها بالرسالة.";
+   visibleMessage.attachments=(prepared.attachments||[]).map(item=>({name:item.name,status:item.status,method:item.method}));
+   save();renderMessages();
+  }
   const reply=shouldGenerateImage(userText,prepared)
    ? await requestImageGeneration(prepared,userText)
    : await requestReply(prepared);
-
   if(saveToCloud){
-   // Cloud backup runs after the answer; B2 failures cannot block chat or analysis.
    void (async()=>{
     const savedFiles=[],failedFiles=[];
     for(const file of chosen){
@@ -2961,9 +3037,7 @@ async function sendMessage(){
      }catch(error){failedFiles.push(file.name+": "+(error.message||"فشل الرفع"))}
     }
     const activeChat=current();
-    const userEntry=[...(activeChat?.messages||[])].reverse().find(m=>
-     m.role==="user"&&Array.isArray(m.files)&&m.files.some(name=>chosen.some(file=>file.name===name))
-    );
+    const userEntry=[...(activeChat?.messages||[])].reverse().find(m=>m.role==="user"&&m.files?.some(name=>chosen.some(file=>file.name===name)));
     if(userEntry&&savedFiles.length)userEntry.cloudFiles=savedFiles;
     save();renderAll();
     if(failedFiles.length)alert("تم إرسال رسالتك وتحليل الملفات، لكن تعذر حفظ بعض النسخ السحابية:\n"+failedFiles.join("\n"));
@@ -2973,12 +3047,13 @@ async function sendMessage(){
    if(voiceFallbackMode==="server")void speakTextWithProvider(reply,()=>{if(voiceMode)startVoiceFallback()});
    else speakText(reply,()=>{if(voiceMode)startListening()});
   }
- }catch(e){
-  if(!userMessageAdded){files=chosen;renderFiles();alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");}
-  else alert("تعذر إرسال الرسالة: "+(e.message||"خطأ غير معروف"));
- }finally{
-  setSending(false);$("prompt").focus();
- }
+ }catch(error){
+  if(userMessageAdded){
+   const chat=current(),entry=[...(chat?.messages||[])].reverse().find(m=>m.role==="user"&&m.fileStatus==="جارٍ تجهيز المرفقات...");
+   if(entry){entry.fileStatus="تعذر تجهيز المرفقات: "+(error.message||"خطأ غير معروف");save();renderMessages()}
+   else alert("تعذر إرسال الرسالة: "+(error.message||"خطأ غير معروف"));
+  }else{files=chosen;renderFiles();alert(error.message||"حدث خطأ أثناء تجهيز الرسالة.");}
+ }finally{setSending(false);$("prompt").focus()}
 }
 async function sendExistingConversation(){
  if(sending)return;
