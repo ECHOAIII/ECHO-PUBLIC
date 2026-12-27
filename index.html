@@ -3604,6 +3604,20 @@ async function sendMessage(){
    for(const file of chosen){
     const saved=await uploadFileToCloud(file);
     prepared.cloudFiles.push({fileId:saved.fileId,fileName:saved.fileName,sizeBytes:saved.sizeBytes});
+    if(/\\.(txt|md|csv|tsv|json|jsonl|log|ya?ml|ini|cfg|xml|html?|svg|m?js|cjs|tsx?|jsx|py|java|c|cpp|cs|css|sql|sh|ps1|bat|toml|env|properties|eml|ics)$/i.test(file.name)){
+     try{
+      const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
+      if(cloudText.supported){
+       const attachment=prepared.attachments.find(item=>item.name===file.name);
+       if(attachment){
+        attachment.text=cloudText.text||"لم يتم العثور على نص قابل للاستخراج.";
+        attachment.status="cloud_extracted";
+        attachment.method="cloud-text-v1";
+        attachment.truncated=Boolean(cloudText.truncated);
+       }
+      }
+     }catch(extractionError){console.warn("ECHO cloud text extraction fallback:",extractionError)}
+    }
    }
   }
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
