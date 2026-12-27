@@ -3442,17 +3442,29 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&voiceMode)closeVoic
 const DEVICE_AGENT_URL="http://127.0.0.1:8765";
 const DEVICE_TOKEN_KEY="echo_device_agent_token";
 function setDeviceStatus(message){$("deviceStatus").textContent=message}
+async function deviceAgentRequest(path,options={},timeoutMs=7000){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+ try{return await fetch(DEVICE_AGENT_URL+path,{...options,mode:"cors",cache:"no-store",credentials:"omit",signal:controller.signal})}
+ catch(error){
+  if(error.name==="AbortError")throw new Error("انتهت مهلة الاتصال بالوسيط المحلي.");
+  if(error instanceof TypeError)throw new Error("رفض المتصفح الاتصال المحلي. تحقق من إذن الشبكة المحلية للموقع ومن تشغيل ECHO Device Agent على Windows.");
+  throw error;
+ }finally{clearTimeout(timer)}
+}
+function deviceAgentHelp(error){
+ const text=String(error||"تعذر الاتصال.");
+ const browser=text.includes("رفض المتصفح")?" في Chrome: إعدادات الموقع ← الشبكة المحلية (Local network) ← سماح، ثم أعد تحميل الصفحة.":" تأكد من تشغيل ECHO-Device-Agent.exe وعدم إغلاق نافذته.";
+ return text+browser+(window.isSecureContext?"":" افتح الموقع عبر HTTPS.");
+}
 async function checkDeviceAgent(){
  try{
-  const response=await fetch(DEVICE_AGENT_URL+"/health",{method:"GET",mode:"cors"});
-  if(!response.ok)throw new Error("HTTP "+response.status);
+  const response=await deviceAgentRequest("/health");
+  if(!response.ok)throw new Error("استجابة الوسيط HTTP "+response.status);
   const data=await response.json();
-  setDeviceStatus(data.paired?"البرنامج المحلي يعمل والجهاز مربوط داخل البرنامج.":"البرنامج المحلي يعمل. أدخل رمز الربط الظاهر في نافذة Windows.");
+  if(!data.ok||data.service!=="ECHO Device Agent")throw new Error("استجابة غير متوقعة من الوسيط.");
+  setDeviceStatus(data.paired?"الوسيط يعمل والجهاز مربوط.":"الوسيط يعمل. أدخل رمز الربط الظاهر في نافذة Windows.");
   return data;
- }catch(e){
-  setDeviceStatus("لم يتم العثور على البرنامج المحلي. شغّل ECHO-Device-Agent.exe ثم حاول مرة أخرى.");
-  return null;
- }
+ }catch(e){setDeviceStatus(deviceAgentHelp(e.message));return null}
 }
 $("mouseControlBtn").onclick=async()=>{
  $("deviceModal").classList.add("show");
@@ -3493,7 +3505,7 @@ $("pairDeviceBtn").onclick=async()=>{
  $("pairDeviceBtn").disabled=true;
  setDeviceStatus("جارٍ ربط الجهاز...");
  try{
-  const response=await fetch(DEVICE_AGENT_URL+"/pair",{method:"POST",mode:"cors",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})});
+  const response=await deviceAgentRequest("/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})},12000);
   const data=await response.json();
   if(!response.ok||!data.ok)throw new Error(data.error||"فشل الربط.");
   localStorage.setItem(DEVICE_TOKEN_KEY,data.token);
@@ -3530,7 +3542,7 @@ $("deviceVoiceBtn").onclick=async()=>{
   $("startDeviceVoice").disabled=false;
  }catch(e){
   const reason=e.name==="AbortError"?"انتهت مهلة الاتصال.":e.message==="not_paired"?"برنامج Windows يعمل لكن الربط غير مكتمل. أعد ربط الجهاز من «تفعيل الماوس».":"لم أستطع الوصول إلى وسيط Windows.";
-  $("deviceVoiceTranscript").textContent=reason+" إذا ظهر طلب Chrome للوصول إلى الشبكة المحلية أو Loopback فاختر «السماح»، وتأكد أن ECHO Device Agent يعمل.";
+  $("deviceVoiceTranscript").textContent=deviceAgentHelp(reason);
  }
 };
 $("closeDeviceVoice").onclick=()=>{stopDeviceRecognition();clearPendingDeviceAction();deviceVoiceModal.classList.remove("show");lockDeviceModalScroll()};
@@ -3579,7 +3591,7 @@ $("confirmDeviceVoice").onclick=async()=>{
  pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="تم إرسال الأمر. انتظر نافذة موافقة Windows...";
  const c=new AbortController(),t=setTimeout(()=>c.abort(),55000);
  try{
-  const response=await fetch(DEVICE_AGENT_URL+"/command",{method:"POST",mode:"cors",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action}),signal:c.signal});
+  const response=await deviceAgentRequest("/command",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action})},52000);
   const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||"رفض الوسيط الأمر أو تعذر تنفيذه.");
   $("deviceVoiceAction").textContent="تم التنفيذ: "+(data.message||"اكتمل الأمر.");
  }catch(e){$("deviceVoiceAction").textContent=e.name==="AbortError"?"انتهت مهلة انتظار موافقة Windows.":"لم ينفذ الأمر: "+e.message}
