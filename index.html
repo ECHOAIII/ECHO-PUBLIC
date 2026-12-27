@@ -10,6 +10,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.9.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
 
@@ -2337,33 +2338,28 @@ async function compressImage(file){
  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
  let q=.82,result=c.toDataURL("image/jpeg",q);
  while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){q-=.1;result=c.toDataURL("image/jpeg",q)}
- if(result.length*.75>MAX_IMAGE_BYTES)throw Error("الصورة أكبر من الحجم المسموح.");
- return result;
-}
-async function renderScannedPdf(file){
- if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF اللازم لقراءة الصفحات المصورة.");
- pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
- const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
- const count=Math.min(pdf.numPages,3),pages=[];
- let width=0,height=0;
- for(let n=1;n<=count;n++){
-  const page=await pdf.getPage(n);
-  const base=page.getViewport({scale:1});
-  const scale=Math.min(1.15,1000/base.width);
-  const viewport=page.getViewport({scale});
-  const canvas=document.createElement("canvas");
-  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-  await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
-  pages.push(canvas);width=Math.max(width,canvas.width);height+=canvas.height+18;
+ if(result.leasync function extractZipText(file,ext){
+ if(!window.JSZip)throw Error("تعذر تحميل مكتبة قراءة ملفات Office.");
+ const zip=await JSZip.loadAsync(await file.arrayBuffer());
+ const paths=Object.keys(zip.files).filter(p=>!zip.files[p].dir);
+ if(paths.length>250)throw Error("الأرشيف يحتوي أكثر من 250 ملفاً.");
+ let total=0;const read=async p=>{const e=zip.file(p);if(!e)return "";const t=await e.async("string");total+=t.length;if(total>8*1024*1024)throw Error("المحتوى النصي داخل الأرشيف أكبر من 8MB.");return t};
+ const xml=raw=>{const d=new DOMParser().parseFromString(raw,"text/xml");return [...d.getElementsByTagName("*")].filter(n=>["t","p","h","title"].includes(n.localName)).map(n=>n.textContent||"").filter(Boolean).join(" ")};
+ const out=[];
+ if(ext==="pptx"){
+  const slides=paths.filter(p=>/^ppt\/slides\/slide\d+\.xml$/i.test(p)).sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));
+  for(const p of slides)out.push("الشريحة "+p.match(/slide(\d+)/i)[1]+": "+xml(await read(p)));
+ }else if(ext==="odt"||ext==="odp")out.push(xml(await read("content.xml")));
+ else if(ext==="epub"){
+  for(const p of paths.filter(p=>/\.(xhtml|html|htm)$/i.test(p)).sort())out.push(new DOMParser().parseFromString(await read(p),"text/html").body?.textContent||"");
+ }else if(ext==="zip"){
+  const list=paths.filter(p=>/\.(txt|md|csv|json|xml|html|htm|rtf|log|yaml|yml|ini|cfg|sql|js|ts|py|java|c|cpp|cs|css|sh|ps1)$/i.test(p)).slice(0,80);
+  for(const p of list)out.push("\n--- "+p+" ---\n"+await read(p));
  }
- const sheet=document.createElement("canvas");sheet.width=width;sheet.height=height;
- const ctx=sheet.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,width,height);
- let y=0;
- pages.forEach(page=>{ctx.drawImage(page,0,y);y+=page.height+18});
- let quality=.82,data=sheet.toDataURL("image/jpeg",quality);
- while(data.length*.75>MAX_IMAGE_BYTES&&quality>.35){quality-=.1;data=sheet.toDataURL("image/jpeg",quality)}
- if(data.length*.75>MAX_IMAGE_BYTES)throw Error("تعذر تجهيز صفحات PDF المصورة بسبب حجمها. قسّم الملف إلى ملفات أصغر.");
- return {data,pages:count,total:pdf.numPages};
+ return out.join("\n").replace(/\u0000/g," ").trim();
+}
+function decodeRtf(v){
+ return v.replace(/\\'[0-9a-f]{2}/gi,m=>String.fromCharCode(parseInt(m.slice(2),16))).replace(/\\par[d]?|\\line/g,"\n").replace(/\\tab/g,"\t").replace(/\\u(-?\d+)\??/g,(_,n)=>String.fromCharCode((+n+65536)%65536)).replace(/\\[a-zA-Z]+-?\d* ?/g,"").replace(/[{}]/g,"").trim();
 }
 async function extractFile(file){
  const ext=file.name.split(".").pop().toLowerCase();
@@ -2371,44 +2367,50 @@ async function extractFile(file){
  if(ext==="pdf"){
   if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
-  let out="";
-  for(let n=1;n<=pdf.numPages;n++){
-   const page=await pdf.getPage(n),data=await page.getTextContent();
-   out+=data.items.map(x=>x.str).join(" ")+"\n";
-  }
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let out="";
+  for(let n=1;n<=pdf.numPages;n++){const p=await pdf.getPage(n),d=await p.getTextContent();out+="\n[صفحة "+n+"]\n"+d.items.map(x=>x.str).join(" ")}
   return out;
  }
- if(ext==="docx"){
-  if(!window.mammoth)throw Error("تعذر تحميل قارئ Word");
-  return (await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value;
+ if(ext==="docx"){if(!window.mammoth)throw Error("تعذر تحميل قارئ Word");return (await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value}
+ if(["xlsx","xls"].includes(ext)){if(!window.XLSX)throw Error("تعذر تحميل قارئ Excel");const w=XLSX.read(await file.arrayBuffer(),{type:"array"});return w.SheetNames.map(n=>"الورقة: "+n+"\n"+XLSX.utils.sheet_to_csv(w.Sheets[n])).join("\n")}
+ if(["pptx","odt","odp","epub","zip"].includes(ext))return await extractZipText(file,ext);
+ if(ext==="rtf")return decodeRtf(await file.text());
+ if(["txt","md","csv","json","log","yaml","yml","ini","cfg","xml","html","htm","js","ts","py","java","c","cpp","cs","css","sql","sh","ps1","bat","toml","env","properties"].includes(ext)){const t=await file.text();return ["html","htm","xml"].includes(ext)?(new DOMParser().parseFromString(t,"text/html").body?.textContent||t):t}
+ if(["doc","ppt","xlsb"].includes(ext))throw Error("هذا تنسيق قديم أو ثنائي. احفظه بصيغة DOCX أو PPTX أو XLSX ثم ارفعه.");
+ throw Error("صيغة الملف غير مدعومة حالياً: "+ext+". جرّب PDF أو DOCX أو PPTX أو XLSX أو TXT.");
+}
+async function renderScannedPdf(file){
+ if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF.");
+ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+ const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,processed=Math.min(pdf.numPages,9),sheets=[];
+ for(let first=1;first<=processed;first+=3){
+  const cs=[];let w=0,h=0;
+  for(let n=first;n<=Math.min(first+2,processed);n++){const p=await pdf.getPage(n),base=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(1.1,1000/base.width)}),c=document.createElement("canvas");c.width=Math.ceil(v.width);c.height=Math.ceil(v.height);await p.render({canvasContext:c.getContext("2d"),viewport:v}).promise;cs.push(c);w=Math.max(w,c.width);h+=c.height+14}
+  const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);let y=0;cs.forEach(p=>{x.drawImage(p,0,y);y+=p.height+14});
+  let q=.75,data=c.toDataURL("image/jpeg",q);while(data.length*.75>MAX_IMAGE_BYTES&&q>.3){q-=.1;data=c.toDataURL("image/jpeg",q)}
+  if(data.length*.75>MAX_IMAGE_BYTES)throw Error("قسّم ملف PDF إلى أجزاء أصغر.");
+  sheets.push({data,first,last:Math.min(first+2,processed)});
  }
- if(["xlsx","xls"].includes(ext)){
-  if(!window.XLSX)throw Error("تعذر تحميل قارئ Excel");
-  const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});
-  return wb.SheetNames.map(n=>"الورقة: "+n+"\n"+XLSX.utils.sheet_to_csv(wb.Sheets[n])).join("\n");
- }
- if(["txt","md","csv","json"].includes(ext))return await file.text();
- if(ext==="doc")throw Error("حوّل ملف DOC إلى DOCX أولًا.");
- throw Error("نوع الملف غير مدعوم حالياً: "+file.name+" — الصيغ المدعومة: PDF وDOCX وXLSX وXLS وTXT وMD وCSV وJSON.");
+ return {sheets,total:pdf.numPages,processed};
 }
 async function prepareFiles(input){
- const attachments=[],images=[],previews=[],names=[];
- const imageFiles=input.filter(f=>f.type.startsWith("image/"));
+ const attachments=[],images=[],previews=[],names=[],imageFiles=input.filter(f=>f.type.startsWith("image/"));
  if(imageFiles.length>MAX_IMAGES)throw Error("يمكن إرسال 3 صور كحد أقصى.");
- for(const f of imageFiles){
-  const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data);names.push(f.name);
- }
+ for(const f of imageFiles){const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data);names.push(f.name)}
  for(const f of input.filter(x=>!x.type.startsWith("image/"))){
   let text=(await extractFile(f)).slice(0,20000);
-  if(f.name.toLowerCase().endsWith(".pdf")&&text.trim().length<80){
-   if(images.length>=MAX_IMAGES)throw Error("هذا PDF ممسوح ضوئياً ويحتاج تحليل الصفحات كصور. أرسل الملف وحده أو قلّل الصور المرفقة إلى صورتين.");
-   const scanned=await renderScannedPdf(f);
-   images.push({data:scanned.data,type:"image/jpeg"});
-   previews.push(scanned.data);
-   text="ملف PDF ممسوح ضوئياً. أُرسلت الصفحات المصورة الأولى إلى محرك تحليل الصور/OCR لقراءتها. الصفحات المرسلة: "+scanned.pages+" من إجمالي "+scanned.total+". إذا كانت الأسئلة في صفحات أخرى، اطلب من المستخدم تقسيم الملف أو إرسال الصفحات المطلوبة.";
+  if(f.name.toLowerCase().endsWith(".pdf")&&text.replace(/\[صفحة \d+\]/g,"").trim().length<80){
+   const scan=await renderScannedPdf(f);
+   if(images.length+scan.sheets.length>MAX_IMAGES)throw Error("هذا PDF ممسوح ضوئياً. أرسله وحده دون صور أخرى لقراءته.");
+   scan.sheets.forEach(z=>{images.push({data:z.data,type:"image/jpeg"});previews.push(z.data)});
+   text="PDF ممسوح ضوئياً؛ أُرسلت الصفحات "+scan.sheets.map(z=>z.first+"-"+z.last).join("، ")+" للتحليل المصوّر. تمت معالجة "+scan.processed+" من "+scan.total+" صفحة؛ بقية الصفحات تحتاج تقسيم الملف.";
   }
-  attachments.push({name:f.name,text:text||"لم يتم استخراج نص من الملف."});names.push(f.name);
+  attachments.push({name:f.name,text:(text.trim()?text:"لم يتم العثور على نص قابل للاستخراج.").slice(0,20000)});names.push(f.name);
+ }
+ return {attachments,images,previews,names};
+}
+
+ج نص من الملف."});names.push(f.name);
  }
  return {attachments,images,previews,names};
 }
