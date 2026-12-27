@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { analyzeImagesWithMoondream, MOONDREAM_MODEL_ID } from "../src/vision/moondream.js";
+import { analyzeImagesWithMoondream, MOONDREAM_MODEL_ID, selectMoondreamTask } from "../src/vision/moondream.js";
 
 const imageA = "data:image/jpeg;base64,AAAA";
 const imageB = "data:image/png;base64,BBBB";
@@ -49,4 +49,43 @@ assert.doesNotMatch(quota.warning, /Gemini/i);
 const empty = await analyzeImagesWithMoondream([], "", env);
 assert.deepEqual(empty, { description: "", warning: "" });
 
-console.log("ECHO Moondream visual analysis tests passed.");
+
+assert.deepEqual(selectMoondreamTask("حدد مكان الهاتف في الصورة"), { task: "point", target: "الهاتف في الصورة" });
+assert.deepEqual(selectMoondreamTask("اكتشف كل الأشخاص"), { task: "detect", target: "كل الأشخاص" });
+assert.deepEqual(selectMoondreamTask("ما الذي يظهر في الصورة؟"), { task: "query", target: "" });
+
+const detectionCalls = [];
+const detection = await analyzeImagesWithMoondream([imageA], "اكتشف السيارات", {
+  AI: { async run(model, input) {
+    detectionCalls.push({ model, input });
+    return { objects: [{ label: "car", x_min: 0.1, y_min: 0.2, x_max: 0.8, y_max: 0.9 }] };
+  } }
+});
+assert.equal(detection.warning, "");
+assert.equal(detectionCalls[0].input.task, "detect");
+assert.equal(detectionCalls[0].input.target, "السيارات");
+assert.equal(detectionCalls[0].input.max_objects, 40);
+assert.match(detection.description, /"count":1/);
+assert.match(detection.description, /"label":"car"/);
+
+const pointCalls = [];
+const pointing = await analyzeImagesWithMoondream([imageA], "حدد مكان القطة", {
+  AI: { async run(model, input) {
+    pointCalls.push({ model, input });
+    return { points: [{ x: 0.45, y: 0.62 }] };
+  } }
+});
+assert.equal(pointCalls[0].input.task, "point");
+assert.equal(pointCalls[0].input.target, "القطة");
+assert.match(pointing.description, /"x":0.45/);
+
+const noObjects = await analyzeImagesWithMoondream([imageA], "اكتشف السيارات", {
+  AI: { async run() { return { objects: [] }; } }
+});
+assert.match(noObjects.description, /لم يعثر النموذج/);
+
+const noPoints = await analyzeImagesWithMoondream([imageA], "حدد مكان القطة", {
+  AI: { async run() { return { points: [] }; } }
+});
+assert.match(noPoints.description, /لم يتمكن النموذج/);
+\nconsole.log("ECHO Moondream visual analysis tests passed.");
