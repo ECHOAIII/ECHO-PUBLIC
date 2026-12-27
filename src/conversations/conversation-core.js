@@ -183,7 +183,7 @@ export async function listConversations(env, visitorId, url, pageSize = 50) {
 
   return {
     conversations: result.results || [],
-    limit: PAGE_SIZE,
+    limit: pageSize,
     offset,
     hasMore: (result.results || []).length === pageSize
   };
