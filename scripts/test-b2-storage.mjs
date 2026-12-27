@@ -20,7 +20,7 @@ const parsed = new URL(url);
 assert.equal(parsed.protocol, "https:");
 assert.equal(parsed.hostname, "s3.us-east-005.backblazeb2.com");
 assert.match(parsed.pathname, /echo-test-bucket/);
-assert.match(parsed.pathname, /report%25202026\.pdf$/);
+assert.match(parsed.pathname, /report%202026\.pdf$/);
 assert.equal(parsed.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA256");
 assert.equal(parsed.searchParams.get("X-Amz-Expires"), "300");
 assert.equal(parsed.searchParams.get("X-Amz-SignedHeaders"), "host");
