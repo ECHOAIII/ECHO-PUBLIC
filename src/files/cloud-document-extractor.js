@@ -313,6 +313,43 @@ async function extractPdf(bytes) {
   }
   return boundedText(pieces.join("\n").replace(/\n{3,}/g, "\n\n"), "pdf-basic");
 }
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
+  return btoa(binary);
+}
+export async function extractPptxImages(bytes, options = {}) {
+  if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes || 0);
+  const maxImages = Math.max(1, Math.min(3, Number(options.maxImages) || 3));
+  const maxImageBytes = Math.max(16384, Math.min(1500 * 1024, Number(options.maxImageBytes) || 1500 * 1024));
+  const files = await readZip(bytes), images = [], seen = new Set();
+  let skipped = 0;
+  const slides = [...files.entries()].map(([path, data]) => ({ path, data, match: path.match(/^ppt\/slides\/slide(\d+)\.xml$/i) })).filter(x => x.match).sort((a,b) => Number(a.match[1])-Number(b.match[1]));
+  for (const slide of slides.slice(0, 200)) {
+    if (images.length >= maxImages) break;
+    const relBytes = files.get(slide.path.replace(/^ppt\/slides\//i, "ppt/slides/_rels/") + ".rels");
+    if (!relBytes) continue;
+    const rels = new Map();
+    for (const m of decodeUtf8(relBytes).matchAll(/<(?:[A-Za-z0-9_]+:)?Relationship\b([^>]*)\/?\s*>/g)) {
+      const id=m[1].match(/\bId="([^"]+)"/)?.[1], target=m[1].match(/\bTarget="([^"]+)"/)?.[1], mode=m[1].match(/\bTargetMode="([^"]+)"/)?.[1];
+      if(id&&target&&mode!=="External") rels.set(id,target);
+    }
+    for (const m of decodeUtf8(slide.data).matchAll(/<(?:[A-Za-z0-9_]+:)?blip\b([^>]*)\/?\s*>/g)) {
+      if(images.length>=maxImages) break;
+      const id=m[1].match(/(?:r:)?embed="([^"]+)"/)?.[1], target=rels.get(id);
+      if(!target){skipped++;continue;}
+      const path=normalizeZipTarget("ppt/slides/"+target);
+      if(seen.has(path))continue; seen.add(path);
+      const data=files.get(path), ext=path.split(".").pop()?.toLowerCase();
+      const mime=ext==="jpg"||ext==="jpeg"?"image/jpeg":ext==="png"?"image/png":ext==="webp"?"image/webp":"";
+      if(!data||!mime||data.length<16||data.length>maxImageBytes){skipped++;continue;}
+      images.push("data:"+mime+";base64,"+bytesToBase64(data));
+    }
+  }
+  return {images,skipped,totalReferenced:seen.size};
+}
+
 export function isCloudDocumentFile(fileName, contentType = "") {
   const ext = extOf(fileName);
   return ["pdf", "docx", "xlsx", "pptx"].includes(ext) ||
