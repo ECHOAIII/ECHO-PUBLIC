@@ -73,7 +73,7 @@ const MODEL_ROUTER_VERSION = "1.0.0";
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "10.8";
+const VERSION = "10.9";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -2691,7 +2691,12 @@ export default {
         imageGeneration: Boolean(env.GEMINI_API_KEY),
         webSearch: Boolean(env.GEMINI_API_KEY),
         deepReasoning: true,
-        reasoningModel: MODEL,
+        modelRouter: {
+          version: MODEL_ROUTER_VERSION,
+          defaultModel: MODEL,
+          complexTaskModel: REASONING_MODEL,
+          automaticFallback: true
+        },
         memory: Boolean(env.DB),
         anonymousAccounts: Boolean(env.DB),
         deviceSessions: Boolean(env.DB),
