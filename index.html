@@ -2630,7 +2630,7 @@ button{
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
-   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label><label class="memory-consent-inline vision-consent-inline" title="عند التفعيل تُرسل الصور إلى Moondream على Cloudflare Workers AI. لا يوجد تحويل تلقائي إلى مزود آخر."><input id="visionConsent" type="checkbox"> السماح بتحليل الصور عبر Cloudflare AI</label><label class="memory-consent-inline vision-consent-inline" title="هذا خيار منفصل ومدفوع محتملًا: يرسل الصورة أو وصف الإنشاء إلى Gemini. يظل مغلقًا افتراضيًا."><input id="imageGenerationConsent" type="checkbox"> السماح بإرسال الصور إلى Gemini لإنشاء/تعديل الصور (قد توجد رسوم)</label></div>
+   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label><label class="memory-consent-inline vision-consent-inline" title="عند التفعيل تُرسل الصور المرفقة والصور المستخرجة من عروض PPTX إلى Moondream على Cloudflare Workers AI. لا يوجد تحويل تلقائي إلى مزود آخر."><input id="visionConsent" type="checkbox"> السماح بتحليل الصور عبر Cloudflare AI</label><label class="memory-consent-inline vision-consent-inline" title="هذا خيار منفصل ومدفوع محتملًا: يرسل الصورة أو وصف الإنشاء إلى Gemini. يظل مغلقًا افتراضيًا."><input id="imageGenerationConsent" type="checkbox"> السماح بإرسال الصور إلى Gemini لإنشاء/تعديل الصور (قد توجد رسوم)</label></div>
   </div>
  </section>
 </main>
@@ -3656,6 +3656,15 @@ async function sendMessage(){
     if(/\.(txt|md|csv|tsv|json|jsonl|log|ya?ml|ini|cfg|xml|html?|svg|m?js|cjs|tsx?|jsx|py|java|c|cpp|cs|css|sql|sh|ps1|bat|toml|env|properties|eml|ics|pdf|docx|xlsx|pptx)$/i.test(file.name)){
      try{
       const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
+
+      if(/\.pptx$/i.test(file.name)&&$("visionConsent")?.checked){
+       try{
+        const visual=await cloudPost("/files/analyze-visuals",{fileId:saved.fileId,imageAnalysisConsent:true,prompt:text||"حلل الصور المضمنة في عرض PowerPoint واربطها بمحتوى الشرائح."});
+        const attachment=prepared.attachments.find(item=>item.name===file.name);
+        if(attachment){attachment.text=[attachment.text,visual.description||"",visual.warning?"تنبيه تحليل الصور: "+visual.warning:""].filter(Boolean).join("\n\n");attachment.method=(attachment.method||"cloud-text-v1")+"+moondream-pptx";attachment.status=visual.warning?"cloud_extracted_with_vision_warning":"cloud_extracted";}
+       }catch(error){console.warn("ECHO PPTX visual analysis:",error);const attachment=prepared.attachments.find(item=>item.name===file.name);if(attachment)attachment.text=(attachment.text||"")+"\n\nتعذر تحليل الصور المضمنة: "+String(error.message||error);}
+      }
+
       if(cloudText.supported){
        const attachment=prepared.attachments.find(item=>item.name===file.name);
        if(attachment){
