@@ -2157,8 +2157,12 @@ function classifyModelTask(userContent) {
   return tags;
 }
 
-function selectModelRoute(userContent) {
+function selectModelRoute(userContent, voiceMode = false) {
   const userText = getModelRoutingText(userContent);
+  if (voiceMode) {
+    const remainingIds = MODEL_REGISTRY.slice().sort((a, b) => b.priority - a.priority).map(model => model.id).filter(id => id !== MODEL);
+    return { primary: MODEL, fallback: remainingIds[0] || REASONING_MODEL, models: [MODEL, ...remainingIds], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
+  }
   const reasoningEffort = getReasoningEffort(userText);
   const taskTags = classifyModelTask(userContent);
   if (reasoningEffort === "high") taskTags.add("reasoning");
@@ -2231,14 +2235,14 @@ function selectModelRoute(userContent) {
   };
 }
 
-function getModelRequestOptions(model, conversation, reasoningEffort) {
+function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode = false) {
   if (model === MODEL) {
     return {
       messages: conversation,
-      max_completion_tokens: reasoningEffort === "high" ? 4096 : 3072,
-      reasoning_effort: reasoningEffort,
+      max_completion_tokens: voiceMode ? 1024 : (reasoningEffort === "high" ? 4096 : 3072),
+      reasoning_effort: voiceMode ? "low" : reasoningEffort,
       chat_template_kwargs: {
-        enable_thinking: true,
+        enable_thinking: !voiceMode,
         clear_thinking: true
       }
     };
@@ -2251,7 +2255,7 @@ function getModelRequestOptions(model, conversation, reasoningEffort) {
   }
   return {
     messages: conversation,
-    max_tokens: 4096
+    max_tokens: voiceMode ? 1024 : 4096
   };
 }
 
@@ -2267,9 +2271,10 @@ function extractModelReply(result) {
     "";
 }
 
-async function generateReply(env, messages, context) {
+async function generateReply(env, messages, context, options = {}) {
+  const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find(message => message.role === "user");
-  const route = selectModelRoute(lastUserMessage?.content || "");
+  const route = selectModelRoute(lastUserMessage?.content || "", voiceMode);
   const conversation = [
     {
       role: "system",
@@ -2312,7 +2317,7 @@ async function generateReply(env, messages, context) {
     try {
       const result = await env.AI.run(
         model,
-        getModelRequestOptions(model, conversation, route.reasoningEffort)
+        getModelRequestOptions(model, conversation, route.reasoningEffort, voiceMode)
       );
       reply = extractModelReply(result);
       if (typeof reply === "string" && reply.trim()) break;
@@ -3597,8 +3602,10 @@ export default {
         const memoryConsent =
           body.memoryConsent === true;
 
-        const webSearchEnabled =
-          body.webSearch === false
+        const explicitVoiceSearch = /(?:ابحث|دور(?:لي)?|هات\s+مصادر|مصادر\s+موثوقة|بحث\s+على\s+الإنترنت|على\s+الإنترنت|آخر\s+الأخبار|الأخبار\s+الحديثة|السعر\s+الحالي|search\s+the\s+web|look\s+up|find\s+sources)/i.test(userText);
+        const webSearchEnabled = body.voiceMode === true
+          ? body.webSearch === true || explicitVoiceSearch
+          : body.webSearch === false
             ? false
             : body.webSearch === true || shouldSearchWeb(userText);
 
@@ -3718,7 +3725,7 @@ export default {
             context += "\n\nتعليمات المحادثة الصوتية: أجب بلغة المستخدم المكتشفة (" +
               (voiceLanguage || "غير محددة") + ") وباللهجة (" +
               (voiceDialect || voiceLanguage || "المناسبة لسياق كلامه") +
-              "). حافظ على اللهجة الطبيعية دون مبالغة أو تقليد مصطنع، ولا تفرض لهجة مصرية أو فصحى إذا كان المستخدم يتحدث بلهجة أخرى. إذا كانت الثقة في اللهجة منخفضة فاستخدم لغة المستخدم الطبيعية دون تخمين لهجة محددة.";
+              "). حافظ على اللهجة الطبيعية دون مبالغة أو تقليد مصطنع، ولا تفرض لهجة مصرية أو فصحى إذا كان المستخدم يتحدث بلهجة أخرى. إذا كانت الثقة في اللهجة منخفضة فاستخدم لغة المستخدم الطبيعية دون تخمين لهجة محددة. اجعل الرد الصوتي مباشرًا وموجزًا في البداية (نحو 2 إلى 5 جمل)، ولا تدخل في تحليل مطوّل إلا إذا طلب المستخدم ذلك صراحةً.";
           }
         }
 
@@ -3726,7 +3733,8 @@ export default {
         const reply = await generateReply(
           env,
           trustedMessages,
-          context
+          context,
+          { voiceMode: body.voiceMode === true }
         );
 
         let finalReply = reply;
