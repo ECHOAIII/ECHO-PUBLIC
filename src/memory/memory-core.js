@@ -57,7 +57,9 @@ export async function loadMemoryCandidates(env, visitorId, limit = 100) {
     const result = await env.DB.prepare(`
       SELECT
         m.id, m.content, m.category, m.created_at,
-        mm.embedding_model, mm.metadata_json, mm.status
+        mm.embedding_model, mm.metadata_json, mm.status,
+        mm.confidence, mm.importance, mm.valid_from, mm.valid_until,
+        mm.last_confirmed_at, mm.access_count
       FROM memories AS m
       LEFT JOIN memory_metadata AS mm
         ON mm.memory_id = m.id
@@ -76,7 +78,16 @@ export async function loadMemoryCandidates(env, visitorId, limit = 100) {
         category: row.category || "general",
         created_at: row.created_at,
         embedding: readStoredEmbedding(row.metadata_json, row.content),
-        embeddingModel: row.embedding_model || null
+        embeddingModel: row.embedding_model || null,
+        status: row.status || "active",
+        confidence: row.confidence,
+        importance: row.importance,
+        valid_from: row.valid_from || null,
+        valid_until: row.valid_until || null,
+        last_confirmed_at: row.last_confirmed_at || null,
+        access_count: row.access_count || 0,
+        sourceType: (() => { try { return JSON.parse(row.metadata_json || "{}").sourceType || "legacy_unknown"; } catch { return "legacy_unknown"; } })(),
+        sourceRecordedAt: (() => { try { return JSON.parse(row.metadata_json || "{}").recordedAt || row.created_at; } catch { return row.created_at; } })()
       }));
   } catch (error) {
     console.warn("Semantic memory metadata unavailable; using owner-scoped keyword fallback:", error?.message || error);
@@ -175,7 +186,7 @@ export async function saveMemory(
       return false;
     }
 
-    await env.DB.prepare(`
+    const inserted = await env.DB.prepare(`
       INSERT INTO memories
       (visitor_id, content, category, source)
       VALUES (?, ?, ?, ?)
@@ -185,6 +196,40 @@ export async function saveMemory(
       safeCategory,
       "chat"
     ).run();
+
+    const memoryId = inserted?.meta?.last_row_id ?? inserted?.last_row_id ?? null;
+    if (memoryId !== null && memoryId !== undefined) {
+      const memoryType = safeCategory === "preference" ? "preference"
+        : safeCategory === "goal" ? "goal"
+        : ["project", "work", "education"].includes(safeCategory) ? "experience"
+        : "fact";
+      const importance = safeCategory === "goal" || safeCategory === "project" ? 0.75
+        : safeCategory === "preference" ? 0.65 : 0.5;
+      const provenance = {
+        sourceType: "user_message",
+        captureMethod: "model_extracted_candidate",
+        category: safeCategory,
+        recordedAt: new Date().toISOString(),
+        reviewRequired: true
+      };
+      try {
+        await env.DB.prepare(`
+          INSERT OR IGNORE INTO memory_metadata
+            (memory_id, visitor_id, memory_type, confidence, importance, status,
+             valid_from, metadata_json)
+          VALUES (?, ?, ?, ?, ?, 'active', CURRENT_TIMESTAMP, ?)
+        `).bind(
+          memoryId,
+          visitorId,
+          memoryType,
+          0.65,
+          importance,
+          JSON.stringify(provenance)
+        ).run();
+      } catch (metadataError) {
+        console.warn("Memory provenance metadata unavailable; memory content remains saved:", metadataError?.message || metadataError);
+      }
+    }
 
     return true;
 
