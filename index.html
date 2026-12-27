@@ -1856,6 +1856,35 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 .device-voice-controls button:disabled{opacity:.45;cursor:not-allowed}
 .device-voice-hint{font-size:11px;line-height:1.8;color:var(--muted,#aaa);margin-top:10px}
 .device-voice-hint strong{color:var(--text,#eee)}
+/* Compact animated ECHO device assistant */
+.device-voice-panel{width:min(430px,100%);padding:18px}
+.device-live-stage{position:relative;display:flex;flex-direction:column;align-items:center;min-height:252px;margin:14px 0 8px;padding:12px;border:1px solid var(--border);border-radius:18px;background:radial-gradient(ellipse at 50% 28%,#8882,transparent 48%),var(--surface2);overflow:hidden}
+.device-orb-wrap{position:relative;width:108px;height:108px;display:grid;place-items:center}
+.device-orb{position:relative;width:72px;height:72px;border-radius:50%;background:radial-gradient(circle at 34% 25%,#fff 0 5%,#d7d7d7 16%,#777 38%,#171717 70%,#050505 100%);box-shadow:inset -8px -9px 18px #0009,inset 5px 5px 14px #fff9,0 0 28px #7777;animation:echoOrbFloat 4s ease-in-out infinite}
+.device-orb span,.device-orb i,.device-orb b{position:absolute;display:block;border-radius:50%;background:#fff8;filter:blur(3px)}
+.device-orb span{width:23px;height:11px;top:12px;left:15px;transform:rotate(-32deg)}
+.device-orb i{width:8px;height:8px;right:13px;bottom:15px;background:#0008}
+.device-orb b{width:44px;height:44px;inset:14px;border:1px solid #fff4;background:transparent}
+.device-orb-rings{position:absolute;width:100px;height:100px;border:1px solid #8888;border-radius:50%;animation:echoRing 5s linear infinite}
+.device-wave{height:25px;display:flex;align-items:center;justify-content:center;gap:4px;margin:3px 0 5px}
+.device-wave i{width:3px;height:5px;border-radius:5px;background:var(--text);opacity:.6;transform:scaleY(.7)}
+.device-live-stage[data-state="listening"] .device-wave i{animation:echoWave .72s ease-in-out infinite alternate}
+.device-wave i:nth-child(2n){animation-delay:.12s}.device-wave i:nth-child(3n){animation-delay:.25s}.device-wave i:nth-child(4n){animation-delay:.36s}
+.device-live-stage[data-state="working"] .device-orb{animation:echoOrbPulse .8s ease-in-out infinite alternate}
+.device-live-label{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px}
+.device-pointer-pad{position:relative;width:100%;height:76px;border:1px solid var(--border);border-radius:11px;background:repeating-linear-gradient(0deg,transparent 0 18px,#8882 19px),repeating-linear-gradient(90deg,transparent 0 18px,#8882 19px);overflow:hidden}
+.device-pointer-grid{position:absolute;inset:0;background:radial-gradient(circle at center,#8882,transparent 60%)}
+.device-black-pointer{position:absolute;left:50%;top:50%;width:23px;height:30px;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #0007);transition:left .65s cubic-bezier(.2,.8,.2,1),top .65s cubic-bezier(.2,.8,.2,1)}
+.device-pointer-pad.is-clicking .device-black-pointer{animation:echoPointerClick .25s ease}
+.device-pointer-caption{position:absolute;right:8px;bottom:5px;font-size:9px;color:var(--muted);background:var(--surface);padding:2px 5px;border-radius:5px}
+.device-command-preview{min-height:48px;overflow-wrap:anywhere}
+@keyframes echoOrbFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.035)}}
+@keyframes echoRing{to{transform:rotate(360deg)}}
+@keyframes echoWave{to{transform:scaleY(3.1);opacity:1}}
+@keyframes echoOrbPulse{to{transform:scale(1.09);filter:brightness(1.3)}}
+@keyframes echoPointerClick{50%{transform:translate(-50%,-50%) scale(.75)}}
+@media(prefers-reduced-motion:reduce){.device-orb,.device-orb-rings,.device-live-stage[data-state="listening"] .device-wave i{animation:none!important}.device-black-pointer{transition:none}}
+
 @media(max-width:480px){.device-panel{padding:16px}.device-voice-controls{grid-template-columns:1fr}}
 
 /* ECHO MONOCHROME DESIGN SYSTEM — clean black, white and grayscale only */
@@ -2038,14 +2067,24 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 </div>
 
 <div class="device-modal" id="deviceVoiceModal" role="dialog" aria-modal="true" aria-labelledby="deviceVoiceHeading">
- <section class="device-panel">
-  <header><div><h2 id="deviceVoiceHeading">التحكم الصوتي بالجهاز</h2><p>تحدث بالعربية، وسأعرض الأمر قبل إرساله للوسيط.</p></div><button id="closeDeviceVoice" type="button" aria-label="إغلاق">×</button></header>
-  <div class="device-voice-controls"><button id="startDeviceVoice" type="button">🎙 ابدأ الاستماع</button><button id="stopDeviceVoice" class="stop" type="button" disabled>■ إيقاف الاستماع</button></div>
+ <section class="device-panel device-voice-panel">
+  <header><div><h2 id="deviceVoiceHeading">ECHO · التحكم بالجهاز</h2><p>مساعد صوتي مباشر — تحدث وسأحوّل كلامك إلى حركة.</p></div><button id="closeDeviceVoice" type="button" aria-label="إغلاق">×</button></header>
+  <div class="device-live-stage" id="deviceLiveStage" data-state="idle">
+   <div class="device-orb-wrap"><div class="device-orb"><span></span><i></i><b></b></div><div class="device-orb-rings"></div></div>
+   <div class="device-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+   <div class="device-live-label" id="deviceLiveLabel">جاهز للاستماع</div>
+   <div class="device-pointer-pad" id="devicePointerPad" aria-label="معاينة حركة مؤشر الماوس">
+    <span class="device-pointer-grid"></span>
+    <svg id="deviceBlackPointer" class="device-black-pointer" viewBox="0 0 28 36" aria-hidden="true"><path d="M2 2v27l7-7 5 11 5-2-5-11h10L2 2z" fill="#050505" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <span class="device-pointer-caption">معاينة مؤشر الماوس</span>
+   </div>
+  </div>
+  <div class="device-voice-controls"><button id="startDeviceVoice" type="button">🎙 ابدأ الاستماع</button><button id="stopDeviceVoice" class="stop" type="button" disabled>■ إيقاف</button></div>
   <div class="device-status" id="deviceVoiceTranscript" role="status" aria-live="polite">لم يبدأ الاستماع بعد.</div>
-  <div class="device-status" id="deviceVoiceAction" aria-live="polite">الأوامر المتاحة: «انقر هنا»، «اكتب ثم النص»، «حرّك الماوس إلى 500 300»، «مرّر لأعلى» أو «مرّر لأسفل».</div>
-  <button id="confirmDeviceVoice" type="button" disabled style="width:100%;padding:11px;border:0;border-radius:10px;background:#167a62;color:white;font-weight:700;margin-top:10px">موافقة وإرسال الأمر إلى Windows</button>
-  <p class="device-voice-hint">إذا طلب Chrome إذن <strong>الشبكة المحلية / Loopback</strong> فاختر «السماح». هذا الإذن مطلوب لاتصال الموقع ببرنامج Windows على جهازك.</p>
-  <p class="device-note">لن يُنفّذ أي أمر بمجرد سماعه؛ يجب أن تضغط «موافقة وإرسال»، ثم توافق مرة ثانية من نافذة Windows.</p>
+  <div class="device-status device-command-preview" id="deviceVoiceAction" aria-live="polite">قل: «انقر هنا»، «اكتب مرحبًا»، «حرّك الماوس إلى 500 300»، أو «مرّر لأسفل».</div>
+  <button id="confirmDeviceVoice" type="button" disabled style="width:100%;padding:11px;border:0;border-radius:10px;background:var(--echo-ink,#111);color:var(--echo-paper,#fff);font-weight:700;margin-top:10px">موافقة وإرسال إلى Windows</button>
+  <p class="device-voice-hint">إذا طلب Chrome إذن <strong>الشبكة المحلية / Loopback</strong> فاختر «السماح».</p>
+  <p class="device-note">لن ينفّذ ECHO أي أمر تلقائيًا: موافقتك هنا، ثم موافقة Windows، مطلوبتان لكل أمر.</p>
  </section>
 </div>
 <div class="voice-modal" id="voiceModal">
@@ -3521,16 +3560,28 @@ $("disconnectDeviceBtn").onclick=()=>{
 let pendingDeviceAction=null,deviceRecognition=null,deviceRecognitionActive=false,deviceRecognitionEpoch=0;
 const deviceVoiceModal=$("deviceVoiceModal");
 function lockDeviceModalScroll(){document.body.style.overflow=($("deviceModal").classList.contains("show")||deviceVoiceModal.classList.contains("show"))?"hidden":""}
-function clearPendingDeviceAction(){pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="لم يتم تجهيز أي أمر بعد."}
+function setDeviceVisual(state,label){
+ const stage=$("deviceLiveStage");if(!stage)return;
+ stage.dataset.state=state;
+ $("deviceLiveLabel").textContent=label||({idle:"جاهز للاستماع",listening:"أستمع إليك",working:"بانتظار الموافقة",done:"اكتمل الأمر",error:"تعذر التنفيذ"}[state]||"جاهز");
+}
+function animateDevicePointer(action){
+ const pad=$("devicePointerPad"),pointer=$("deviceBlackPointer");if(!pad||!pointer)return;
+ let x=50,y=50;
+ if(action&&(action.type==="move"||action.type==="click")){x=Math.max(4,Math.min(96,Number(action.x)/1920*100));y=Math.max(8,Math.min(82,Number(action.y)/1080*100))}
+ pointer.style.left=x+"%";pointer.style.top=y+"%";
+ if(action&&(action.type==="click"||action.type==="click_here")){pad.classList.remove("is-clicking");void pad.offsetWidth;pad.classList.add("is-clicking")}
+}
+function clearPendingDeviceAction(){pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="لم يتم تجهيز أي أمر بعد.";setDeviceVisual("idle","جاهز للاستماع")}
 function stopDeviceRecognition(message){
  const old=deviceRecognition;deviceRecognitionEpoch++;deviceRecognition=null;deviceRecognitionActive=false;
  $("startDeviceVoice").disabled=false;$("stopDeviceVoice").disabled=true;
  if(old){try{old.stop()}catch(e){}}
- if(message)$("deviceVoiceTranscript").textContent=message;
+ if(message)$("deviceVoiceTranscript").textContent=message;if(!$("confirmDeviceVoice").disabled)setDeviceVisual("idle","الأمر جاهز للمراجعة");else setDeviceVisual("idle","توقف الاستماع");
 }
 $("deviceVoiceBtn").onclick=async()=>{
  deviceVoiceModal.classList.add("show");lockDeviceModalScroll();clearPendingDeviceAction();
- $("deviceVoiceTranscript").textContent="جارٍ التحقق من اتصال وسيط Windows...";
+ $("deviceVoiceTranscript").textContent="جارٍ التحقق من اتصال وسيط Windows...";setDeviceVisual("working","أتحقق من الجهاز");
  $("startDeviceVoice").disabled=true;$("stopDeviceVoice").disabled=true;
  if(!localStorage.getItem(DEVICE_TOKEN_KEY)){$("deviceVoiceTranscript").textContent="اربط جهازك أولًا من زر «تفعيل الماوس».";return}
  try{
@@ -3565,14 +3616,14 @@ $("startDeviceVoice").onclick=()=>{
  let rec;try{rec=new SR()}catch(e){$("deviceVoiceTranscript").textContent="تعذر تهيئة الميكروفون: "+e.message;return}
  clearPendingDeviceAction();const epoch=++deviceRecognitionEpoch;deviceRecognition=rec;deviceRecognitionActive=true;
  rec.lang="ar-EG";rec.continuous=false;rec.interimResults=true;rec.maxAlternatives=3;
- $("deviceVoiceTranscript").textContent="جارٍ تشغيل الميكروفون...";$("startDeviceVoice").disabled=true;$("stopDeviceVoice").disabled=false;
+ $("deviceVoiceTranscript").textContent="جارٍ تشغيل الميكروفون...";$("startDeviceVoice").disabled=true;$("stopDeviceVoice").disabled=false;setDeviceVisual("listening","أجهّز الميكروفون");
  let finalText="";
- rec.onstart=()=>{if(epoch===deviceRecognitionEpoch)$("deviceVoiceTranscript").textContent="أستمع إليك الآن... قل أمرًا واحدًا ثم توقف."};
+ rec.onstart=()=>{if(epoch===deviceRecognitionEpoch){$("deviceVoiceTranscript").textContent="أستمع إليك الآن... قل أمرًا واحدًا ثم توقف.";setDeviceVisual("listening","أستمع إليك الآن")}};
  rec.onresult=e=>{
   if(epoch!==deviceRecognitionEpoch)return;let interim="";
   for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i],v=r[0]?.transcript||"";if(r.isFinal)finalText=(finalText+" "+v).trim();else interim=(interim+" "+v).trim()}
   $("deviceVoiceTranscript").textContent="أسمع: "+(finalText||interim||"...");
-  if(finalText){pendingDeviceAction=parseDeviceVoice(finalText);$("deviceVoiceTranscript").textContent="سمعت: "+finalText;$("deviceVoiceAction").textContent=pendingDeviceAction?"الأمر الذي فهمته: "+JSON.stringify(pendingDeviceAction):"لم أفهم الأمر أو أنه غير مدعوم. لم يُرسل أي أمر إلى الجهاز.";$("confirmDeviceVoice").disabled=!pendingDeviceAction}
+  if(finalText){pendingDeviceAction=parseDeviceVoice(finalText);$("deviceVoiceTranscript").textContent="سمعت: "+finalText;$("deviceVoiceAction").textContent=pendingDeviceAction?"الأمر الذي فهمته: "+JSON.stringify(pendingDeviceAction):"لم أفهم الأمر أو أنه غير مدعوم. لم يُرسل أي أمر إلى الجهاز.";$("confirmDeviceVoice").disabled=!pendingDeviceAction;if(pendingDeviceAction){animateDevicePointer(pendingDeviceAction);setDeviceVisual("idle","الأمر جاهز للمراجعة")}else setDeviceVisual("error","لم أفهم الأمر")}
  };
  rec.onerror=e=>{
   if(epoch!==deviceRecognitionEpoch)return;
@@ -3586,13 +3637,13 @@ $("stopDeviceVoice").onclick=()=>stopDeviceRecognition("تم إيقاف الاس
 $("confirmDeviceVoice").onclick=async()=>{
  const token=localStorage.getItem(DEVICE_TOKEN_KEY),action=pendingDeviceAction;if(!token||!action)return;
  stopDeviceRecognition();
- pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="تم إرسال الأمر. انتظر نافذة موافقة Windows...";
+ pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="تم إرسال الأمر. انتظر نافذة موافقة Windows...";setDeviceVisual("working","بانتظار موافقتك في Windows");
  const c=new AbortController(),t=setTimeout(()=>c.abort(),55000);
  try{
   const response=await deviceAgentRequest("/command",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action})},52000);
   const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||"رفض الوسيط الأمر أو تعذر تنفيذه.");
-  $("deviceVoiceAction").textContent="تم التنفيذ: "+(data.message||"اكتمل الأمر.");
- }catch(e){$("deviceVoiceAction").textContent=e.name==="AbortError"?"انتهت مهلة انتظار موافقة Windows.":"لم ينفذ الأمر: "+e.message}
+  $("deviceVoiceAction").textContent="تم التنفيذ: "+(data.message||"اكتمل الأمر.");setDeviceVisual("done","اكتمل تنفيذ الأمر");
+ }catch(e){$("deviceVoiceAction").textContent=e.name==="AbortError"?"انتهت مهلة انتظار موافقة Windows.":"لم ينفذ الأمر: "+e.message;setDeviceVisual("error","لم يتم التنفيذ")}
  finally{clearTimeout(t);$("confirmDeviceVoice").disabled=true}
 };
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&deviceVoiceModal.classList.contains("show"))$("closeDeviceVoice").click();if(e.key==="Escape"&&$("deviceModal").classList.contains("show"))$("closeDeviceModal").click()});
