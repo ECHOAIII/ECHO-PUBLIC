@@ -54,7 +54,7 @@ globalThis.window={
  }
 };
 try{
- const {createEchoOcrWorker,ocrImageSource}=await import("../src/files/browser-extractor.js?mobile-ocr-test");
+ const {createEchoOcrWorker,ocrImageSource,ocrImageSourceDetailed}=await import("../src/files/browser-extractor.js?mobile-ocr-test");
  const worker=await createEchoOcrWorker();
  assert.equal(worker,fakeWorker);
  assert.equal(workerCalls.length,2);
@@ -65,6 +65,12 @@ try{
  assert.equal(workerCalls[1].options.workerBlobURL,false);
  assert.match(workerCalls[1].options.langPath,/tessdata/);
  assert.equal(await ocrImageSource("image-data",worker),"مرحبا ECHO");
+ const qualityWorker={async recognize(){return {data:{text:"نص غير واضح",confidence:38.4}}},async terminate(){this.terminated=true}};
+ const quality=await ocrImageSourceDetailed("low-quality-image",qualityWorker);
+ assert.equal(quality.text,"نص غير واضح");
+ assert.equal(quality.confidence,38.4);
+ assert.equal(quality.lowConfidence,true,"low OCR confidence must be explicitly flagged");
+ assert.equal(qualityWorker.terminated,true,"a worker created inside detailed OCR must be terminated");
  assert.equal(fakeWorker.terminated,undefined,"shared OCR worker must remain alive until caller finishes");
  shouldFailBlobWorker=false;
  workerCalls.length=0;
