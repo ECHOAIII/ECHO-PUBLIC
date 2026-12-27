@@ -17,7 +17,7 @@ export function planCognition(input = {}) {
   const imageCount = Math.max(0, Math.min(10, Number(input.imageCount) || 0));
   const memoryConsent = input.memoryConsent === true;
   const webSearchRequested = input.webSearchRequested === true;
-  const imageAnalysisRequested = input.imageAnalysisRequested === true && input.imageAnalysisConsent === true;
+  const imageAnalysisRequested = imageCount > 0 && input.imageAnalysisRequested === true && input.imageAnalysisConsent === true;
   const tags = new Set(["general"]);
   const tools = [];
 
@@ -34,8 +34,8 @@ export function planCognition(input = {}) {
   else if (hasAny(text, /(?:خطة|خطط|رتب|جدول|مراحل|roadmap|plan|schedule)/i)) intent = "planning";
   else if (tags.has("code")) intent = "software_development";
   else if (tags.has("research")) intent = "research";
-  else if (tags.has("reasoning")) intent = "deep_reasoning";
   else if (imageCount && imageAnalysisRequested) intent = "image_understanding";
+  else if (tags.has("reasoning")) intent = "deep_reasoning";
   else if (attachmentCount) intent = "file_analysis";
   else if (hasAny(text, /(?:احسب|حساب|معادلة|رياضيات|نسبة|كم يساوي|calculate|equation|math)/i)) intent = "calculation";
 
