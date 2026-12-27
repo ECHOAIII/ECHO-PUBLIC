@@ -51,6 +51,12 @@ jobs:
       - name: Test browser file extraction core
         run: node scripts/test-browser-extractor.mjs
 
+      - name: Check cloud text extraction module syntax
+        run: node --check src/files/cloud-text-extractor.js
+
+      - name: Test bounded cloud text extraction
+        run: node scripts/test-cloud-text-extractor.mjs
+
       - name: Check extracted authentication core module syntax
         run: node --check src/auth/session-core.js
 
