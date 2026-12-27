@@ -305,3 +305,13 @@ Track active source lines separately from tests and documentation. Do not count 
 - The image model is separate from local Tesseract OCR. OCR remains browser-local; visual understanding runs on Cloudflare only after per-message opt-in.
 - Added isolated tests for model selection, image validation, multiple-image handling, no-binding behavior, and quota exhaustion. CI is configured to run them.
 - No database, memory, file storage, secrets, account data, or Cloudflare deployment settings were changed. GitHub source changes do not deploy the Cloudflare dashboard Worker automatically.
+
+
+## Object detection and pointing milestone — 2026-12-27
+
+- Extended `src/vision/moondream.js` to select Moondream `detect` and `point` tasks from explicit Arabic/English requests while keeping ambiguous requests on `query`.
+- Detection returns bounded structured object data (up to 40 results); pointing returns bounded point data (up to 40). These outputs are passed into ECHO's normal answer context as model-produced structured data, not rendered as pixel overlays.
+- Added tests for task selection, detection, pointing, and empty-result handling.
+- Updated the image-consent disclosure: Workers Free includes 10,000 Neurons/day and rejects further operations after the daily limit; Workers Paid bills usage above the free allocation. No paid provider fallback is configured. Users who require no overage should remain on Workers Free and monitor the account's AI usage.
+- No D1 schema, database rows, memory, file objects, or secrets were changed.
+- GitHub source and CI artifact are not a Cloudflare deployment. The dashboard Worker still needs a controlled deployment and live model smoke test.
