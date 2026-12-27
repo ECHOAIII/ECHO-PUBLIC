@@ -2,7 +2,7 @@ import { createB2PresignedUrl } from "./b2-storage.js";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "10.5";
+const VERSION = "10.6";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
