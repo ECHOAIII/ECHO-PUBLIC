@@ -24,7 +24,7 @@ Never commit B2 credentials to GitHub or expose them to the browser.
 
 ## Database migration
 
-Apply `migrations/002_b2_file_objects.sql` to the primary D1 database and each of the nine shard databases. It is additive and only creates `file_objects` and its indexes. Verify each target database name before applying. Existing account, memory, conversation, and message tables are untouched.
+Apply `migrations/002_b2_file_objects.sql` to the primary D1 database and each of the nine shard databases. It is additive and only creates `file_objects` and its indexes. From the repository root, use `powershell -ExecutionPolicy Bypass -File .\\scripts\\apply-b2-migration.ps1`; the script lists all ten targets and requires typing `APPLY` before changing anything. Existing account, memory, conversation, and message tables are untouched.
 
 ## Backblaze B2 CORS
 
