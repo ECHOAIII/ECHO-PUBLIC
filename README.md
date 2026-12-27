@@ -6,7 +6,7 @@ ECHO - Public AI Assistant
 - Architecture baseline and modular roadmap: [ARCHITECTURE-ROADMAP-2026-12-27.md](./ARCHITECTURE-ROADMAP-2026-12-27.md)
 
 - Frontend: [index.html](./index.html)
-- Current Cloudflare Dashboard Worker source: [worker-cloudflare-editor.js](./worker-cloudflare-editor.js) — source version **11.8**
+- Current Cloudflare Dashboard Worker source: [worker-cloudflare-editor.js](./worker-cloudflare-editor.js) — source version **11.9**
 - Legacy Worker snapshot: [worker-v10.4.js](./worker-v10.4.js) — not the current dashboard source
 - Voice deployment notes: [VOICE-V10-DEPLOY.md](./VOICE-V10-DEPLOY.md)
 - Scalability architecture and load-test plan: [SCALING-ARCHITECTURE-V10.1.md](./SCALING-ARCHITECTURE-V10.1.md)
@@ -47,3 +47,5 @@ The Worker source imports maintained modules from `src/`. Run `node scripts/buil
 - Memory candidate matching is heuristic and owner-scoped. It supplies review hints; it does not prove duplicate identity or contradiction.
 - Evolution CI now explicitly syntax-checks and tests the candidate matcher so changes to that module cannot silently bypass its dedicated regression test.
 - Deployment truth remains separate: Pages workflow status does not deploy the dashboard Worker. Verify both targets independently.
+
+- Worker 11.9 adds a bounded task runtime with explicit step states, registered-capability execution, and approval gates; the chat route exposes task plans without claiming unperformed steps are complete.
