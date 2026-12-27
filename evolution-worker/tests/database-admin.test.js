@@ -44,3 +44,29 @@ test("rejects multiple statements and comments", () => {
   assert.throws(() => classifyMutation("DELETE FROM notes WHERE id = 1; DROP TABLE notes", "ECHO_CONFIRM_DESTRUCTIVE"), /one SQL statement/);
   assert.throws(() => classifyMutation("DELETE FROM notes WHERE id = 1 -- comment", "ECHO_CONFIRM_DESTRUCTIVE"), /comments/);
 });
+
+import { runDatabaseAgent } from "../src/database-admin.js";
+
+test("AI database agent can complete a read-only schema review", async () => {
+  const env = {
+    DB_MAIN: { prepare() { return { all: async () => ({ results: [] }) }; } },
+    AI: { run: async () => ({ response: JSON.stringify({ done: true, summary: "المخطط متاح ولا توجد جداول." }) }) }
+  };
+  const result = await runDatabaseAgent(env, { target: "primary", goal: "افحص مخطط قاعدة البيانات" }, "test-request");
+  assert.equal(result.completed, true);
+  assert.equal(result.outcomes[0].status, "complete");
+});
+
+test("AI database agent does not execute writes without allowWrites", async () => {
+  const env = {
+    DB_MAIN: { prepare() { return { all: async () => ({ results: [] }), run: async () => { throw new Error("must not execute"); } }; } },
+    AI: { run: async () => ({ response: JSON.stringify({
+      done: false,
+      summary: "يوجد إجراء مطلوب.",
+      action: { type: "execute", sql: "UPDATE sample SET value = 2 WHERE id = 1", params: [] }
+    }) }) }
+  };
+  const result = await runDatabaseAgent(env, { target: "primary", goal: "حدّث السجل" }, "test-request");
+  assert.equal(result.pendingApproval, true);
+  assert.equal(result.proposedAction.type, "execute");
+});
