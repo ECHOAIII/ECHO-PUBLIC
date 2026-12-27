@@ -14,7 +14,7 @@ function encodePath(path) {
 function canonicalQuery(params) {
   return [...params.entries()]
     .map(([k, v]) => [enc(k), enc(v)])
-    .sort((a, b) => a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0]))
+    .sort((a, b) => a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .map(([k, v]) => k + "=" + v).join("&");
 }
 async function sha256Hex(value) {
