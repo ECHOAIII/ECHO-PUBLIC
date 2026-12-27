@@ -69,12 +69,34 @@ async function github(path, options = {}) {
 function decodeBase64(value) {
   return Buffer.from(String(value || "").replace(/\s/g, ""), "base64").toString("utf8");
 }
+function extractModelText(result) {
+  const candidates = [
+    result?.response,
+    result?.choices?.[0]?.message?.content,
+    result?.result?.response,
+    result?.output_text,
+    result?.content
+  ];
+  for (const value of candidates) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (Array.isArray(value)) {
+      const joined = value.map(part => typeof part === "string" ? part : part?.text || part?.content || "").filter(Boolean).join("\\n").trim();
+      if (joined) return joined;
+    }
+  }
+  return "";
+}
 function parseJson(raw) {
   const text = String(raw || "").trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "");
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("Research model returned no JSON object.");
-  return JSON.parse(text.slice(start, end + 1));
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 function safePatch(candidate, source) {
   if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
@@ -134,9 +156,17 @@ const aiResponse = await fetch("https://api.cloudflare.com/client/v4/accounts/" 
 });
 const aiData = await aiResponse.json().catch(() => ({}));
 if (!aiResponse.ok || aiData.success === false) throw new Error("Cloudflare AI research failed: " + JSON.stringify(aiData.errors || aiData).slice(0, 300));
-const raw = aiData.result?.response || aiData.result?.choices?.[0]?.message?.content || "";
-const candidate = parseJson(raw);
-const researchSummary = String(candidate.researchSummary || "No research summary returned.").slice(0, 6000);
+const raw = extractModelText(aiData.result || aiData);
+if (!raw) throw new Error("Cloudflare AI returned an empty or unsupported response structure: " + JSON.stringify(Object.keys(aiData.result || aiData)).slice(0, 300));
+const parsedCandidate = parseJson(raw);
+const candidate = parsedCandidate || {
+  path: "",
+  before: "",
+  after: "",
+  reason: "The model returned research text without valid JSON; no code change was attempted.",
+  researchSummary: raw
+};
+const researchSummary = String(candidate.researchSummary || raw).slice(0, 6000);
 
 const now = new Date();
 const day = now.toISOString().slice(0, 10);
