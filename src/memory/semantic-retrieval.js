@@ -113,6 +113,7 @@ export async function retrieveRelevantMemories({
   const ranked = rankMemories(source, query, queryVector, limit);
   return {
     memories: ranked,
+    graphMemories: ranked.slice(0, 40),
     method: queryVector ? "hybrid" : "keyword",
     embedded
   };
