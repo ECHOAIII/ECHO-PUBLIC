@@ -3865,5 +3865,15 @@ export {
   selectModelRoute,
   getModelRequestOptions,
   isGlobalQuotaError,
-  extractModelReply
+  extractModelReply,
+  base64url,
+  sha256,
+  sessionHmac,
+  constantTimeEqual,
+  getSessionToken,
+  getShardIndexFromToken,
+  getShardDatabase,
+  chooseShardIndex,
+  configuredShardCount,
+  verifyLegacySession
 };
