@@ -279,5 +279,6 @@ Track active source lines separately from tests and documentation. Do not count 
 - OCR worker startup tries the Blob-backed worker path first and falls back to the regular worker URL when browser privacy settings or mobile Safari block Blob workers.
 - Image preparation uses object URLs rather than duplicating the original image into a base64 data URL. It releases object URLs and canvas backing memory after compression, applies a 15 MiB source-file cap and a 40-megapixel guard, and scales mobile/low-memory devices to 1,100 pixels.
 - OCR workers are terminated in a `finally` block after processing the selected images, including when a later extraction step fails.
+- Scanned PDF OCR is also constrained by device class: up to 10 scanned pages at a lower render scale on phones/tablets, versus up to 40 on desktop. Each page canvas is released even if rendering or recognition fails.
 - The interface gives an explicit processing notice before local extraction starts. This does not guarantee that every mobile browser supports OCR; real-device acceptance is still required.
 - No database changes and no paid OCR/vision API added. Local OCR extracts visible text only; it does not understand the full visual meaning of a photo or guarantee handwriting recognition.
