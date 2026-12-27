@@ -3875,5 +3875,7 @@ export {
   getShardDatabase,
   chooseShardIndex,
   configuredShardCount,
-  verifyLegacySession
+  verifyLegacySession,
+  authenticate,
+  makeDatabaseEnv
 };
