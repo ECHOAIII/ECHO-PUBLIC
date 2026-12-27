@@ -33,6 +33,12 @@ jobs:
       - name: Check main API Worker JavaScript syntax
         run: node --check worker-v10.4.js && node --check b2-storage.js
 
+      - name: Check inline frontend JavaScript
+        run: node scripts/check-frontend.mjs
+
+      - name: Check Windows device agent Python syntax
+        run: python -m py_compile device-agent/agent.py
+
       - name: Check background research automation syntax
         run: node --check scripts/background-evolution.mjs
 
