@@ -30,6 +30,12 @@ for (const id of requiredIds) {
 if (/\bid=["']confirmDeviceVoice["']/.test(html)) {
   throw new Error("Stale confirmDeviceVoice control remains in index.html.");
 }
+if (/\\b(?:confirm|prompt)\\s*\\(/.test(html)) {
+  throw new Error("Native browser confirm/prompt dialogs must be replaced by ECHO dialogs.");
+}
+if (!html.includes("function echoConfirm(") || !html.includes("function echoPrompt(")) {
+  throw new Error("ECHO in-app confirmation and prompt dialogs are missing.");
+}
 const allIds = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map((match) => match[1]);
 const duplicates = allIds.filter((id, index) => allIds.indexOf(id) !== index);
 if (duplicates.length) throw new Error(`Duplicate HTML id(s): ${[...new Set(duplicates)].join(", ")}`);
