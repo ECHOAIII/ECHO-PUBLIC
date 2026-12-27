@@ -75,3 +75,14 @@ This audit deliberately distinguishes source presence, runtime wiring, automated
 ## Current deployment status
 
 This document is a source audit and CI/documentation update. It does not deploy the dashboard Worker, modify Cloudflare bindings, alter D1 schemas/data, or prove production behavior.
+
+ 
+## Task runtime implementation — Worker 11.9
+
+- Added `src/brain/task-runtime.js` with bounded task plans (maximum 8 steps), explicit pending/running/completed/failed/blocked states, guarded transitions, and a registered-handler execution adapter.
+- Added capability allowlisting and explicit approval checks for steps marked as requiring approval. Missing or unregistered handlers are blocked; arbitrary shell commands are not a supported capability.
+- Connected the chat route to create a task plan from the existing cognition intent, include its constraints in the model instruction, and return the structured plan in the `cognition.taskPlan` response field.
+- Added regression tests for state transitions, blocked device action without approval, successful registered capability execution, and denial of an unregistered shell capability.
+- No database, persistent task storage, D1 schema, or device-agent command surface was changed. Task state is request-scoped and is not yet resumable across conversations.
+- The current Worker does not register external task handlers in this release. Therefore the runtime is an executable framework and the chat route provides plans; it does not yet autonomously execute arbitrary user tasks.
+- Worker source version advanced to 11.9. CI validation is pending at the time of this update.
