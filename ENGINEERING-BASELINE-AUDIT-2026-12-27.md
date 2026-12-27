@@ -86,3 +86,14 @@ This document is a source audit and CI/documentation update. It does not deploy 
 - No database, persistent task storage, D1 schema, or device-agent command surface was changed. Task state is request-scoped and is not yet resumable across conversations.
 - The current Worker does not register external task handlers in this release. Therefore the runtime is an executable framework and the chat route provides plans; it does not yet autonomously execute arbitrary user tasks.
 - Worker source version advanced to 11.9. CI validation is pending at the time of this update.
+
+ 
+## Task tools and checkpoints — Worker 12.0
+
+- Added a bounded recursive-descent arithmetic evaluator. It supports Arabic/Persian numerals, decimal values, parentheses, unary signs, and basic arithmetic/percent operations. It never uses eval or Function.
+- The chat route records search completion only when the existing web-search result is present, and records file inspection/extraction only when uploaded text was actually supplied and readable.
+- Calculation intent invokes the deterministic calculator; the expression is evaluated twice and compared before the result is added as trusted context. Unsupported expressions are explicitly blocked rather than guessed.
+- Task checkpoints are stored in the existing `background_jobs` table with `job_type='echo_task_checkpoint'`. The table is present in the primary schema export and shard-01 through shard-09 schema exports. No DDL or migration was run or added.
+- Checkpoint reads are owner-scoped and available through authenticated `GET /tasks` and `GET /tasks?taskId=...`.
+- A checkpoint is saved after a successful chat exchange. This is not yet a background execution queue and does not resume unfinished external side effects. Remaining steps stay pending or blocked and are not falsely marked complete.
+- No new automatic device actions, external writes, or database schema changes were introduced.
