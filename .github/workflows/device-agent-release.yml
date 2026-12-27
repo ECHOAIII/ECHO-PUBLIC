@@ -1,0 +1,35 @@
+name: Build ECHO Windows Device Agent
+on:
+  push:
+    branches: [main]
+    paths:
+      - "device-agent/**"
+      - ".github/workflows/device-agent-release.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        working-directory: device-agent
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Build Windows executable
+        working-directory: device-agent
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name ECHO-Device-Agent agent.py
+      - name: Publish latest device agent
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: device-agent-latest
+          name: ECHO Device Agent (Latest)
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: device-agent/dist/ECHO-Device-Agent.exe
