@@ -39,6 +39,9 @@ Purpose: preserve every existing capability while evolving ECHO into a maintaina
 - Extracted conversation persistence into `src/conversations/conversation-core.js`: create/access, trusted history loading, batched message writes, paginated listing, detail retrieval, and explicit deletion.
 - All conversation and message reads/writes/deletes retain `visitor_id` ownership predicates; deletion removes only messages and the conversation belonging to the authenticated visitor. No schema migration was introduced.
 - Added `scripts/test-conversation-core.mjs` to test ownership isolation, history role filtering/order/limits, batched writes, pagination, detail retrieval, and explicit deletion.
+- Extracted private file metadata persistence into `src/storage/file-core.js`: pending records, owner-scoped lookups, ready-state transitions, listings, pending-record cleanup, and soft-delete state updates.
+- Worker now imports the existing SigV4 signer from `b2-storage.js` instead of maintaining a second inline copy, and delegates metadata SQL to the storage core. B2 object upload/download/delete operations remain in the Worker orchestration layer.
+- Added `scripts/test-file-core.mjs` for owner scoping, status filters, pagination bounds, and lifecycle SQL. Existing 5 MB direct upload and 100 MB presigned upload limits are unchanged.
 - No database schema, records, account sessions, or production secrets were changed.
 
 ## 3. Feature inventory as of 2026-12-27
