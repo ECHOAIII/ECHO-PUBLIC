@@ -2936,32 +2936,45 @@ async function sendMessage(){
  if(!echoAccount.authenticated){showAccountModal();alert("يجب تفعيل الحساب أو استرداده أولًا.");return}
  const text=$("prompt").value.trim(),chosen=[...files];
  if(!text&&!chosen.length)return;
+ const saveToCloud=$("saveFilesToCloud").checked&&chosen.length>0;
 
  $("prompt").value="";resizePrompt();files=[];renderFiles();setSending(true);
  let userMessageAdded=false;
 
  try{
   const prepared=await prepareFiles(chosen);
-  if($("saveFilesToCloud").checked&&chosen.length){
-   prepared.cloudFiles=[];
-   for(const file of chosen){
-    const saved=await uploadFileToCloud(file);
-    prepared.cloudFiles.push({fileId:saved.fileId,fileName:saved.fileName,sizeBytes:saved.sizeBytes});
-   }
-  }
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
   addUserMessage(userText,prepared);
   userMessageAdded=true;
   const reply=shouldGenerateImage(userText,prepared)
    ? await requestImageGeneration(prepared,userText)
    : await requestReply(prepared);
+
+  if(saveToCloud){
+   // Cloud backup runs after the answer; B2 failures cannot block chat or analysis.
+   void (async()=>{
+    const savedFiles=[],failedFiles=[];
+    for(const file of chosen){
+     try{
+      const saved=await uploadFileToCloud(file);
+      savedFiles.push({fileId:saved.fileId,fileName:saved.fileName,sizeBytes:saved.sizeBytes});
+     }catch(error){failedFiles.push(file.name+": "+(error.message||"فشل الرفع"))}
+    }
+    const activeChat=current();
+    const userEntry=[...(activeChat?.messages||[])].reverse().find(m=>
+     m.role==="user"&&Array.isArray(m.files)&&m.files.some(name=>chosen.some(file=>file.name===name))
+    );
+    if(userEntry&&savedFiles.length)userEntry.cloudFiles=savedFiles;
+    save();renderAll();
+    if(failedFiles.length)alert("تم إرسال رسالتك وتحليل الملفات، لكن تعذر حفظ بعض النسخ السحابية:\n"+failedFiles.join("\n"));
+   })();
+  }
   if(voiceMode&&reply){
    if(voiceFallbackMode==="server")void speakTextWithProvider(reply,()=>{if(voiceMode)startVoiceFallback()});
    else speakText(reply,()=>{if(voiceMode)startListening()});
   }
  }catch(e){
-  files=chosen;renderFiles();
-  if(!userMessageAdded)alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");
+  if(!userMessageAdded){files=chosen;renderFiles();alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");}
   else alert("تعذر إرسال الرسالة: "+(e.message||"خطأ غير معروف"));
  }finally{
   setSending(false);$("prompt").focus();
