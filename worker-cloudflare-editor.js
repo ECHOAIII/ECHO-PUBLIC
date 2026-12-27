@@ -1,6 +1,7 @@
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
 import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
+import { createTaskPlan, buildTaskExecutionInstruction } from "./src/brain/task-runtime.js";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
@@ -72,7 +73,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "11.8";
+const VERSION = "11.9";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -1515,7 +1516,7 @@ async function generateReply(env, messages, context, options = {}) {
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan)
+      content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + (options.taskInstruction || "")
     },
 
     ...messages.map(message => ({
@@ -3034,6 +3035,8 @@ export default {
           imageAnalysisConsent: body.imageAnalysisConsent === true
         });
         const agentPlan = planAgentTeam(cognitionPlan);
+        const taskPlan = createTaskPlan({ goal: userText, intent: cognitionPlan.intent });
+        const taskInstruction = buildTaskExecutionInstruction(taskPlan);
 
         // Persist the user's consent choice.
         await env.DB.prepare(`
@@ -3187,7 +3190,7 @@ export default {
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan }
+          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction }
         );
 
         let finalReply = reply;
@@ -3276,7 +3279,8 @@ export default {
             plannedTools: cognitionPlan.plannedTools,
             agentRoles: agentPlan.roles,
             orchestrationMode: agentPlan.mode,
-            evidenceLevel: cognitionPlan.evidenceLevel
+            evidenceLevel: cognitionPlan.evidenceLevel,
+            taskPlan
           }
         }, 200, origin);
       }
