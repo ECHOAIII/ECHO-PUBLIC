@@ -1,6 +1,9 @@
 name: ECHO Evolution CI
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
@@ -31,7 +34,7 @@ jobs:
         run: test -s index.html
 
       - name: Check main API Worker JavaScript syntax
-        run: node --check worker-v10.4.js && node --check b2-storage.js
+        run: node --check worker-v10.4.js && node --check b2-storage.js && node --input-type=module --check < worker-cloudflare-editor.js
 
       - name: Check standalone Cloudflare dashboard Worker syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
