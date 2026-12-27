@@ -995,62 +995,25 @@ function validateMessages(messages) {
 // =====================================
 
 function validateAttachments(attachments) {
-  if (attachments == null) {
-    return [];
-  }
-
-  if (!Array.isArray(attachments)) {
-    throw new EchoError(
-      "بيانات الملفات غير صالحة."
-    );
-  }
-
-  if (attachments.length > MAX_ATTACHMENTS) {
-    throw new EchoError(
-      "الحد الأقصى خمسة ملفات."
-    );
-  }
-
+  if (attachments == null) return [];
+  if (!Array.isArray(attachments)) throw new EchoError("بيانات الملفات غير صالحة.");
+  if (attachments.length > MAX_ATTACHMENTS) throw new EchoError("الحد الأقصى خمسة ملفات.");
   let total = 0;
-
   return attachments.map(file => {
-    if (
-      !file ||
-      typeof file.name !== "string" ||
-      typeof file.text !== "string"
-    ) {
-      throw new EchoError(
-        "بيانات الملف غير صالحة."
-      );
+    if (!file || typeof file.name !== "string" || typeof file.text !== "string") {
+      throw new EchoError("بيانات الملف غير صالحة.");
     }
-
     const name = file.name.trim().slice(0, 160) || "ملف بدون اسم";
     const extractedText = file.text.trim();
-
-    // Empty extraction must not abort the whole chat request.
-    // Keep the attachment name and tell the model honestly that
-    // the browser could not extract its contents (e.g. scanned PDF).
-    const text = extractedText ||
-      "تعذر استخراج نص قابل للقراءة من هذا الملف داخل المتصفح. قد يكون الملف ممسوحاً ضوئياً أو محمياً أو بصيغة لا يدعمها مستخرج النص. لا تفترض محتواه؛ اطلب من المستخدم نسخة قابلة للبحث أو صوراً واضحة للصفحات.";
-
-    if (text.length > MAX_ATTACHMENT_LENGTH) {
-      throw new EchoError(
-        `محتوى الملف ${name} كبير جداً.`
-      );
-    }
-
+    const text = extractedText || "لم يتم استخراج محتوى نصي من الملف. لا تفترض محتواه، واطلب طريقة بديلة عند الحاجة.";
+    if (text.length > MAX_ATTACHMENT_LENGTH) throw new EchoError(`محتوى الملف ${name} كبير جداً.`);
     total += text.length;
-
-    if (total > MAX_TOTAL_ATTACHMENT_LENGTH) {
-      throw new EchoError(
-        "إجمالي محتوى الملفات كبير جداً."
-      );
-    }
-
-    return { name, text };
+    if (total > MAX_TOTAL_ATTACHMENT_LENGTH) throw new EchoError("إجمالي محتوى الملفات كبير جداً.");
+    const status = typeof file.status === "string" ? file.status.slice(0, 40) : "extracted";
+    const method = typeof file.method === "string" ? file.method.slice(0, 40) : "browser_extractor";
+    return { name, text, status, method };
   });
 }
-
 // =====================================
 // IMAGES
 // =====================================
@@ -1120,11 +1083,12 @@ function buildAttachmentContext(attachments) {
   return attachments.map((file, index) => `
 الملف رقم ${index + 1}
 اسم الملف: ${file.name}
-محتوى الملف:
+حالة الاستخراج: ${file.status || "غير محددة"}
+طريقة الاستخراج: ${file.method || "مستخرج المتصفح"}
+المحتوى أو تقرير المحاولة:
 ${file.text}
 `).join("\n");
 }
-
 // =====================================
 // GEMINI IMAGE ANALYSIS
 // =====================================
