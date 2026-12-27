@@ -3638,13 +3638,13 @@ $("confirmDeviceVoice").onclick=async()=>{
  const token=localStorage.getItem(DEVICE_TOKEN_KEY),action=pendingDeviceAction;if(!token||!action)return;
  stopDeviceRecognition();
  pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="تم إرسال الأمر. انتظر نافذة موافقة Windows...";setDeviceVisual("working","بانتظار موافقتك في Windows");
- const c=new AbortController(),t=setTimeout(()=>c.abort(),55000);
+
  try{
   const response=await deviceAgentRequest("/command",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action})},52000);
   const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||"رفض الوسيط الأمر أو تعذر تنفيذه.");
   $("deviceVoiceAction").textContent="تم التنفيذ: "+(data.message||"اكتمل الأمر.");setDeviceVisual("done","اكتمل تنفيذ الأمر");
  }catch(e){$("deviceVoiceAction").textContent=e.name==="AbortError"?"انتهت مهلة انتظار موافقة Windows.":"لم ينفذ الأمر: "+e.message;setDeviceVisual("error","لم يتم التنفيذ")}
- finally{clearTimeout(t);$("confirmDeviceVoice").disabled=true}
+ finally{$("confirmDeviceVoice").disabled=true}
 };
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&deviceVoiceModal.classList.contains("show"))$("closeDeviceVoice").click();if(e.key==="Escape"&&$("deviceModal").classList.contains("show"))$("closeDeviceModal").click()});
 
