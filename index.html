@@ -3644,10 +3644,10 @@ async function requestImageGeneration(prepared, prompt){
 }
 
 async function sendMessage(){
- if(sending)return;
- if(!echoAccount.authenticated){showAccountModal();alert("يجب تفعيل الحساب أو استرداده أولًا.");return}
+ if(sending)return false;
+ if(!echoAccount.authenticated){showAccountModal();alert("يجب تفعيل الحساب أو استرداده أولًا.");return false}
  const text=$("prompt").value.trim(),chosen=[...files];
- if(!text&&!chosen.length)return;
+ if(!text&&!chosen.length)return false;
 
  $("prompt").value="";resizePrompt();files=[];renderFiles();setSending(true);
  let userMessageAdded=false;
@@ -3671,10 +3671,12 @@ async function sendMessage(){
    if(voiceFallbackMode==="server")void speakTextWithProvider(reply,()=>{if(voiceMode)startVoiceFallback()});
    else speakText(reply,()=>{if(voiceMode)startListening()});
   }
+  return true;
  }catch(e){
   files=chosen;renderFiles();
   if(!userMessageAdded){$("prompt").value=text;resizePrompt();alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");}
   else alert("تعذر إرسال الرسالة: "+(e.message||"خطأ غير معروف"));
+  return false;
  }finally{
   setSending(false);$("prompt").focus();
  }
@@ -3823,7 +3825,12 @@ async function processVoiceFallbackBlob(blob){
   voiceLastLanguage=result.language||"und";voiceLastDialect=result.dialect||voiceLastLanguage;
   $("voiceTranscript").textContent="أنت: "+spoken;
   setVoiceState("تم التعرف على الصوت",result.dialectName?("اللهجة: "+result.dialectName+" · المحرك: "+result.provider):("اللغة: "+voiceLastLanguage+" · المحرك: "+result.provider));
-  $("prompt").value=spoken;resizePrompt();await sendMessage();
+  $("prompt").value=spoken;resizePrompt();
+  const sent=await sendMessage();
+  if(!sent&&voiceMode){
+   setVoiceState("لم يتم إرسال الرسالة","احتفظنا بالنص. سنعيد تشغيل الاستماع بعد لحظة.");
+   setTimeout(()=>{if(voiceMode&&!sending){if(voiceFallbackMode==="server")void startVoiceFallback();else startListening()}},900);
+  }
  }catch(e){
   console.warn("Voice transcription:",e);
   setVoiceState("تعذر فهم التسجيل",e.message||"نجرب التعرف الصوتي في المتصفح...");
