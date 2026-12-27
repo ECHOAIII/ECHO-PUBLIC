@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { analyzeImagesWithMoondream, MOONDREAM_MODEL_ID, selectMoondreamTask } from "../src/vision/moondream.js";
 
 const imageA = "data:image/jpeg;base64,AAAA";
@@ -89,3 +90,13 @@ const noPoints = await analyzeImagesWithMoondream([imageA], "حدد مكان ا�
 });
 assert.match(noPoints.description, /لم يتمكن النموذج/);
 console.log("ECHO Moondream visual analysis tests passed.");
+
+// Static privacy regressions: no image generation/editing reaches Gemini without a separate opt-in.
+const workerSource = readFileSync(new URL("../worker-cloudflare-editor.js", import.meta.url), "utf8");
+const frontendSource = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+assert.match(workerSource, /body\\.imageGenerationConsent !== true/);
+assert.match(workerSource, /imageAnalysis: Boolean\\(env\\.AI && typeof env\\.AI\\.run === "function"\\)/);
+assert.match(frontendSource, /id="imageGenerationConsent" type="checkbox"/);
+assert.match(frontendSource, /generateIntent&&!\\$\\("imageGenerationConsent"\\)\\?\\.checked/);
+assert.match(frontendSource, /imageGenerationConsent:true/);
+console.log("Image privacy and health capability regression checks passed.");
