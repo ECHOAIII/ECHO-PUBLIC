@@ -2926,7 +2926,7 @@ let voiceMode=false,recognition=null,listening=false;
 let finalTranscript="",shouldSendVoice=false,popupChatId=null;
 let voiceFallbackMode="";
 let voiceRecorder=null,voiceRecorderStream=null,voiceRecorderChunks=[];
-let voiceLastLanguage="und",voiceLastDialect="und",voiceProviders=null;
+let voiceLastLanguage="ar",voiceLastDialect="ar-EG",voiceProviders=null;
 
 let echoAccount={
  authenticated:false,
@@ -3890,7 +3890,7 @@ async function startVoiceFallback(){
  try{
   const providers=await loadVoiceProviders();
   const hasServerStt=providers.some(p=>p.id==="cloudflare_whisper"&&p.configured);
-  if(!hasServerStt){voiceFallbackMode="browser";if(!SR){setVoiceState("لا يوجد محرك صوت متاح","أضف مفتاح أحد محركات الصوت إلى Cloudflare.");return}if(!recognition)setupVoice();if(recognition)recognition.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG");startListening();return}
+  if(!hasServerStt){voiceFallbackMode="browser";if(!SR){setVoiceState("لا يوجد محرك صوت متاح","أضف مفتاح أحد محركات الصوت إلى Cloudflare.");return}if(!recognition)setupVoice();if(recognition)recognition.lang=getVoiceRecognitionLanguage();startListening();return}
   voiceFallbackMode="server";
   voiceRecorderStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x));
@@ -4046,6 +4046,10 @@ async function stopGeminiVoice(){
 
 /* VOICE */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function getVoiceRecognitionLanguage(){
+ const candidate=String(voiceLastDialect||voiceLastLanguage||"ar-EG");
+ return /^ar(?:-|$)/i.test(candidate) ? (candidate.toLowerCase()==="ar" ? "ar-EG" : candidate) : "ar-EG";
+}
 function setVoiceState(state,description,orbClass=""){
  $("voiceState").textContent=state;$("voiceDescription").textContent=description;
  $("voiceOrb").className="voice-orb"+(orbClass?" "+orbClass:"");
