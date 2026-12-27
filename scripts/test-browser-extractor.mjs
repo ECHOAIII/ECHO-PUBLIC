@@ -11,7 +11,8 @@ assert.equal(getFileExtension("REPORT.PDF"), "pdf");
 assert.equal(getFileExtension("archive.tar.gz"), "gz");
 assert.equal(getFileExtension("README"), "readme");
 assert.equal(truncateExtractedText("abcdef", 3), "abc");
-assert.equal(truncateExtractedText("abcdef", 999999).length, 30000);
+assert.equal(truncateExtractedText("abcdef", 999999), "abcdef");
+assert.equal(truncateExtractedText("x".repeat(40000), 999999).length, 30000);
 assert.equal(decodeRtf("{\\rtf1 Hello\\par World}"), "Hello\nWorld");
 assert.equal(decodeRtf("caf\\'e9"), "café");
 
