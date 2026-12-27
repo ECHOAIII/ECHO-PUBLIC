@@ -87,6 +87,12 @@ jobs:
       - name: Check generated Cloudflare Worker bundle syntax
         run: node --check dist/worker-cloudflare-dashboard.mjs
 
+      - name: Check central cognition orchestrator syntax
+        run: node --check src/brain/orchestrator.js
+
+      - name: Test central cognition planning and consent boundaries
+        run: node scripts/test-brain-orchestrator.mjs
+
       - name: Test model routing and voice fast path
         run: node scripts/test-model-router.mjs
 
