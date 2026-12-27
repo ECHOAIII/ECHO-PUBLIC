@@ -39,6 +39,9 @@ jobs:
       - name: Test B2 presigned URL signing and input validation
         run: node scripts/test-b2-storage.mjs
 
+      - name: Check extracted authentication core module syntax
+        run: node --check src/auth/session-core.js
+
       - name: Check standalone Cloudflare dashboard Worker syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
 
