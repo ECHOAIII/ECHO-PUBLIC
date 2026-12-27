@@ -191,7 +191,7 @@ const sharedPacket = buildSharedAgentContext([
 ]);
 assert.equal(sharedPacket.used, true);
 assert.deepEqual(sharedPacket.roles, ["analyst", "programmer", "reviewer"]);
-assert.ok(sharedPacket.text.includes("احتفظ بنقاط الاختلاف"));
+assert.ok(sharedPacket.text.includes("احتفظ بالخلافات"));
 assert.ok(sharedPacket.text.includes("حالة حدية"));
 assert.ok(!sharedPacket.text.includes("\u0000"));
 assert.ok(sharedPacket.characters <= 6000);
