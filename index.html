@@ -1930,7 +1930,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 :root[data-theme^="mono"] .voice-live-dot{background:var(--echo-ink)!important;box-shadow:0 0 0 3px var(--echo-soft)!important}
 :root[data-theme^="mono"] .voice-wave i{background:var(--echo-ink)!important}
 :root[data-theme^="mono"] .voice-control,:root[data-theme^="mono"] .device-actions button,:root[data-theme^="mono"] .account-actions button{background:var(--surface2)!important;color:var(--text)!important;border:1px solid var(--border)!important}
-:root[data-theme^="mono"] .voice-control.primary,:root[data-theme^="mono"] #confirmDeviceVoice,:root[data-theme^="mono"] #pairDeviceBtn{background:var(--echo-ink)!important;color:var(--echo-paper)!important;border-color:var(--border)!important}
+:root[data-theme^="mono"] .voice-control.primary,:root[data-theme^="mono"] #deviceActionExecutionStatus,:root[data-theme^="mono"] #pairDeviceBtn{background:var(--echo-ink)!important;color:var(--echo-paper)!important;border-color:var(--border)!important}
 :root[data-theme^="mono"] .voice-state,:root[data-theme^="mono"] .voice-description,:root[data-theme^="mono"] .voice-modal-note,:root[data-theme^="mono"] .voice-memory-hint{color:var(--muted)!important}
 :root[data-theme^="mono"] .account-success,:root[data-theme^="mono"] .account-error{color:var(--text)!important}
 :root[data-theme^="mono"] .file-type-popup{background:var(--surface)!important;border-color:var(--border)!important}
@@ -2062,7 +2062,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
    <button id="downloadDeviceAgent" type="button" style="width:100%;padding:10px;border:0;border-radius:9px;background:var(--green,#10a37f);color:white;font-weight:700">فتح تنزيل وسيط Windows</button>
   </div>
   <div class="device-status" id="deviceStatus" role="status">لم يتم فحص البرنامج المحلي بعد.</div>
-  <p class="device-note">كل حركة أو نقرة أو كتابة ستحتاج موافقتك من نافذة Windows. هذا الربط المحلي لا يعني بعد أن أوامر الذكاء السحابي أصبحت متصلة.</p>
+  <p class="device-note">بعد ربط الجهاز، ينفّذ الوسيط تلقائيًا الأوامر الموجودة في قائمته المسموح بها. يمكنك إيقافه فورًا من نافذته. يلزم تسجيل الدخول إلى ECHO لاستخدام فهم الشاشة السحابي.</p>
  </section>
 </div>
 
@@ -2084,13 +2084,13 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
   <input id="deviceVisionGoal" type="text" maxlength="1000" placeholder="مثال: افتح المتصفح وابحث عن دورات Java" style="width:100%;box-sizing:border-box;margin-top:6px;padding:11px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)">
   <button id="captureDeviceScreen" type="button" style="width:100%;margin-top:9px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)">▣ عرض شاشة Windows الحالية</button>
   <button id="analyzeDeviceScreen" type="button" style="width:100%;margin-top:8px;padding:11px;border:0;border-radius:10px;background:var(--echo-ink,#111);color:var(--echo-paper,#fff);font-weight:700">✦ افهم الشاشة واقترح الخطوة التالية</button>
-  <p class="device-note">عند التحدث، يرسل ECHO طلبك ولقطة الشاشة إلى Gemini لفهم السياق. يُرسل الإجراء تلقائيًا إلى وسيط Windows، ويظهر تأكيد Windows قبل التنفيذ. لقطة الشاشة تُرسل سحابيًا عند التحليل.</p>
+  <p class="device-note">يفهم ECHO كلامك بالعربية ويراجع لقطة الشاشة، ثم يرسل خطوة واحدة تلقائيًا إلى Windows دون نافذة موافقة لكل أمر. لقطة الشاشة تُرسل إلى خدمة التحليل السحابية عند التحليل.</p>
   <img id="deviceScreenPreview" alt="لقطة شاشة Windows" style="display:none;width:100%;max-height:310px;object-fit:contain;background:#111;border:1px solid var(--border);border-radius:10px;margin-top:9px">
   <div class="device-status" id="deviceVoiceTranscript" role="status" aria-live="polite">لم يبدأ الاستماع بعد.</div>
   <div class="device-status device-command-preview" id="deviceVoiceAction" aria-live="polite">تحدث بطريقتك الطبيعية: مثل «افتح المتصفح وابحث عن…» أو «افتح الملف الذي أعمل عليه».</div>
-  <button id="confirmDeviceVoice" type="button" disabled style="width:100%;padding:11px;border:0;border-radius:10px;background:var(--echo-ink,#111);color:var(--echo-paper,#fff);font-weight:700;margin-top:10px">موافقة وإرسال إلى Windows</button>
+  <div class="device-status device-command-preview" id="deviceActionExecutionStatus" role="status" aria-live="polite">سيظهر هنا ما فهمه ECHO وحالة التنفيذ التلقائي.</div>
   <p class="device-voice-hint">إذا طلب Chrome إذن <strong>الشبكة المحلية / Loopback</strong> فاختر «السماح».</p>
-  <p class="device-note">الأوامر الصوتية تُحلّل وتُنفّذ تلقائيًا على Windows دون نوافذ تأكيد متكررة. يمكنك إيقاف الوسيط فورًا من نافذته.</p>
+  <p class="device-note">ينفّذ ECHO خطوة واحدة في كل مرة، ثم يمكنك قول الخطوة التالية. الأوامر الحساسة أو غير الواضحة قد يرفضها النظام. يمكنك إيقاف الوسيط فورًا من نافذته.</p>
  </section>
 </div>
 <div class="voice-modal" id="voiceModal">
@@ -3564,13 +3564,13 @@ $("disconnectDeviceBtn").onclick=()=>{
  setDeviceStatus("تم حذف رمز الربط من هذا التبويب. أغلق برنامج الوسيط لإيقاف التحكم المحلي بالكامل.");
 };
 let pendingDeviceAction=null,deviceRecognition=null,deviceRecognitionActive=false,deviceRecognitionEpoch=0;
-let autoExecuteDeviceAction=false;
+
 const deviceVoiceModal=$("deviceVoiceModal");
 function lockDeviceModalScroll(){document.body.style.overflow=($("deviceModal").classList.contains("show")||deviceVoiceModal.classList.contains("show"))?"hidden":""}
 function setDeviceVisual(state,label){
  const stage=$("deviceLiveStage");if(!stage)return;
  stage.dataset.state=state;
- $("deviceLiveLabel").textContent=label||({idle:"جاهز للاستماع",listening:"أستمع إليك",working:"بانتظار الموافقة",done:"اكتمل الأمر",error:"تعذر التنفيذ"}[state]||"جاهز");
+ $("deviceLiveLabel").textContent=label||({idle:"جاهز للاستماع",listening:"أستمع إليك",working:"جارٍ التنفيذ",done:"اكتمل الأمر",error:"تعذر التنفيذ"}[state]||"جاهز");
 }
 function animateDevicePointer(action){
  const pad=$("devicePointerPad"),pointer=$("deviceBlackPointer");if(!pad||!pointer)return;
@@ -3579,12 +3579,12 @@ function animateDevicePointer(action){
  pointer.style.left=x+"%";pointer.style.top=y+"%";
  if(action&&(action.type==="click"||action.type==="click_here")){pad.classList.remove("is-clicking");void pad.offsetWidth;pad.classList.add("is-clicking")}
 }
-function clearPendingDeviceAction(){pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="لم يتم تجهيز أي أمر بعد.";setDeviceVisual("idle","جاهز للاستماع")}
+function clearPendingDeviceAction(){pendingDeviceAction=null;$("deviceVoiceAction").textContent="لم يتم تجهيز أي أمر بعد.";$("deviceActionExecutionStatus").textContent="سيظهر هنا ما فهمه ECHO وحالة التنفيذ التلقائي.";setDeviceVisual("idle","جاهز للاستماع")}
 function stopDeviceRecognition(message){
  const old=deviceRecognition;deviceRecognitionEpoch++;deviceRecognition=null;deviceRecognitionActive=false;
  $("startDeviceVoice").disabled=false;$("stopDeviceVoice").disabled=true;
  if(old){try{old.stop()}catch(e){}}
- if(message)$("deviceVoiceTranscript").textContent=message;if(!$("confirmDeviceVoice").disabled)setDeviceVisual("idle","الأمر جاهز للمراجعة");else setDeviceVisual("idle","توقف الاستماع");
+ if(message)$("deviceVoiceTranscript").textContent=message;setDeviceVisual("idle","توقف الاستماع");
 }
 $("deviceVoiceBtn").onclick=async()=>{
  deviceVoiceModal.classList.add("show");lockDeviceModalScroll();clearPendingDeviceAction();
@@ -3648,7 +3648,7 @@ $("startDeviceVoice").onclick=()=>{
    $("deviceVisionGoal").value=finalText;
    $("deviceVoiceTranscript").textContent="فهمت طلبك: "+finalText+" — أحلل الشاشة وأحوّل كلامك إلى إجراء مناسب...";
    $("deviceVoiceAction").textContent="ECHO يفسّر طلبك باللغة الطبيعية ويراجع ما يظهر على الشاشة. لن ينفّذ خطوة غير واضحة.";
-   autoExecuteDeviceAction=true;
+   
    setDeviceVisual("working","أفهم طلبك وأراجع الشاشة");
    $("analyzeDeviceScreen").click();
   }
@@ -3664,7 +3664,7 @@ $("startDeviceVoice").onclick=()=>{
 $("stopDeviceVoice").onclick=()=>stopDeviceRecognition("تم إيقاف الاستماع.");
 $("captureDeviceScreen").onclick=async()=>{
  const token=localStorage.getItem(DEVICE_TOKEN_KEY),button=$("captureDeviceScreen"),preview=$("deviceScreenPreview");
- if(!token){autoExecuteDeviceAction=false;$("deviceVoiceTranscript").textContent="اربط جهاز Windows أولًا.";return}
+ if(!token){$("deviceVoiceTranscript").textContent="اربط جهاز Windows أولًا.";return}
  button.disabled=true;button.textContent="جارٍ التقاط الشاشة...";
  try{
   const response=await deviceAgentRequest("/screen",{headers:{"Authorization":"Bearer "+token}},12000);
@@ -3677,8 +3677,8 @@ $("captureDeviceScreen").onclick=async()=>{
 $("analyzeDeviceScreen").onclick=async()=>{
  const token=localStorage.getItem(DEVICE_TOKEN_KEY),goal=$("deviceVisionGoal").value.trim(),button=$("analyzeDeviceScreen");
  if(!token){$("deviceVoiceTranscript").textContent="اربط جهاز Windows أولًا.";return}
- if(!echoAccount.authenticated||!sessionToken){autoExecuteDeviceAction=false;showAccountModal();$("deviceVoiceTranscript").textContent="سجّل الدخول إلى ECHO أولًا.";return}
- if(!goal){autoExecuteDeviceAction=false;$("deviceVoiceTranscript").textContent="اكتب المهمة التي تريد تنفيذها أولًا.";return}
+ if(!echoAccount.authenticated||!sessionToken){showAccountModal();$("deviceVoiceTranscript").textContent="سجّل الدخول إلى ECHO أولًا.";return}
+ if(!goal){$("deviceVoiceTranscript").textContent="اكتب المهمة التي تريد تنفيذها أولًا.";return}
  button.disabled=true;button.textContent="✦ ECHO يحلل الشاشة...";
  clearPendingDeviceAction();setDeviceVisual("working","أحلل الشاشة وأحدد خطوة واحدة");
  try{
@@ -3692,7 +3692,7 @@ $("analyzeDeviceScreen").onclick=async()=>{
   });
   $("deviceVoiceTranscript").textContent=result.observation||"تم تحليل الشاشة.";
   if(!result.action){
-   autoExecuteDeviceAction=false;
+   
    $("deviceVoiceAction").textContent=(result.reason||"لم أجد خطوة آمنة وواضحة للتنفيذ.")+" يمكنك تعديل المهمة أو التقاط شاشة جديدة.";
    setDeviceVisual("idle","بانتظار توجيهك");return;
   }
@@ -3702,33 +3702,35 @@ $("analyzeDeviceScreen").onclick=async()=>{
    action.y=Math.round(action.y*(result.screenHeight||screen.height)/(result.imageHeight||screen.height));
   }
   pendingDeviceAction=action;animateDevicePointer(action);
-  $("confirmDeviceVoice").disabled=false;
-  $("deviceVoiceAction").textContent=(result.reason?result.reason+" — ":"")+"الإجراء الذي فهمه ECHO: "+JSON.stringify(action)+"\nسيظهر تأكيد Windows قبل التنفيذ. بعد التنفيذ يراجع ECHO الشاشة من جديد عند طلبك.";
-  setDeviceVisual("done","تم تحديد الإجراء المناسب");
-  if(autoExecuteDeviceAction){
-   autoExecuteDeviceAction=false;
-   $("deviceVoiceAction").textContent+="\nجارٍ إرسال الإجراء إلى وسيط Windows لعرض تأكيد التنفيذ.";
-   setTimeout(()=>$("confirmDeviceVoice").click(),120);
-  }
+  $("deviceVoiceAction").textContent=(result.reason?result.reason+" — ":"")+"الإجراء الذي فهمه ECHO: "+JSON.stringify(action);
+  $("deviceActionExecutionStatus").textContent="تم فهم طلبك. جارٍ تنفيذ الخطوة تلقائيًا على Windows...";
+  setDeviceVisual("working","أنفّذ الخطوة على Windows");
+  await executePendingDeviceAction();
  }catch(e){
-  autoExecuteDeviceAction=false;
+  
   $("deviceVoiceTranscript").textContent="تعذر تحليل طلبك أو الشاشة: "+e.message;
   $("deviceVoiceAction").textContent="لم يتم تنفيذ أي أمر. راجع اتصال الإنترنت وربط Windows ثم حاول مرة أخرى.";
   setDeviceVisual("error","تعذر فهم الطلب أو تحليل الشاشة");
  }finally{button.disabled=false;button.textContent="✦ افهم الطلب وحلل الشاشة"}
 };
-$("confirmDeviceVoice").onclick=async()=>{
- const token=localStorage.getItem(DEVICE_TOKEN_KEY),action=pendingDeviceAction;if(!token||!action)return;
+async function executePendingDeviceAction(){
+ const token=localStorage.getItem(DEVICE_TOKEN_KEY),action=pendingDeviceAction;
+ if(!token||!action){$("deviceActionExecutionStatus").textContent="لا يوجد أمر جاهز للتنفيذ أو أن الجهاز غير مربوط.";return}
  stopDeviceRecognition();
- pendingDeviceAction=null;$("confirmDeviceVoice").disabled=true;$("deviceVoiceAction").textContent="جارٍ تنفيذ الأمر مباشرة على Windows...";setDeviceVisual("working","أنفّذ الأمر على Windows");
-
+ pendingDeviceAction=null;
+ $("deviceActionExecutionStatus").textContent="جارٍ إرسال الأمر إلى وسيط Windows...";
+ setDeviceVisual("working","أنفّذ الأمر على Windows");
  try{
   const response=await deviceAgentRequest("/command",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({action})},20000);
-  const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||"رفض الوسيط الأمر أو تعذر تنفيذه.");
-  $("deviceVoiceAction").textContent="تم التنفيذ: "+(data.message||"اكتمل الأمر.");setDeviceVisual("done","اكتمل تنفيذ الأمر");
- }catch(e){$("deviceVoiceAction").textContent=e.name==="AbortError"?"انتهت مهلة انتظار موافقة Windows.":"لم ينفذ الأمر: "+e.message;setDeviceVisual("error","لم يتم التنفيذ")}
- finally{$("confirmDeviceVoice").disabled=true}
-};
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.ok)throw Error(data.error||"رفض الوسيط الأمر أو تعذر تنفيذه.");
+  $("deviceActionExecutionStatus").textContent="تم التنفيذ: "+(data.message||"اكتمل الأمر.")+" قل الخطوة التالية لمتابعة المهمة.";
+  setDeviceVisual("done","اكتمل تنفيذ الخطوة");
+ }catch(e){
+  $("deviceActionExecutionStatus").textContent=e.name==="AbortError"?"انتهت مهلة الاتصال بوسيط Windows.":"تعذر تنفيذ الأمر: "+e.message;
+  setDeviceVisual("error","تعذر التنفيذ");
+ }
+}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&deviceVoiceModal.classList.contains("show"))$("closeDeviceVoice").click();if(e.key==="Escape"&&$("deviceModal").classList.contains("show"))$("closeDeviceModal").click()});
 
 /* SHARE */
