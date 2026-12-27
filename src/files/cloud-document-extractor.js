@@ -256,6 +256,12 @@ async function extractPdf(bytes) {
   }
   return boundedText(pieces.join("\n").replace(/\n{3,}/g, "\n\n"), "pdf-basic");
 }
+export function isCloudDocumentFile(fileName, contentType = "") {
+  const ext = extOf(fileName);
+  return ["pdf", "docx", "xlsx"].includes(ext) ||
+    contentType === "application/pdf" ||
+    /wordprocessingml\\.document|spreadsheetml\\.sheet/i.test(String(contentType || ""));
+}
 export async function extractCloudDocument(bytes, fileName, contentType = "") {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes || 0);
   if (!bytes.byteLength || bytes.byteLength > MAX_DOCUMENT_BYTES) throw new Error("Document size is outside the cloud extraction limit.");
