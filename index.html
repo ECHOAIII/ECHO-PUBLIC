@@ -3615,6 +3615,7 @@ async function sendMessage(){
  if(!text&&!chosen.length)return false;
 
  $("prompt").value="";resizePrompt();files=[];renderFiles();setSending(true);
+ echoNotify("جارٍ تجهيز الملفات والصور محليًا. قد يستغرق التعرف على النص وقتًا أطول على الهاتف.");
  let userMessageAdded=false;
 
  try{
