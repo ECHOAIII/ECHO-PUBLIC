@@ -2042,7 +2042,7 @@ function getReasoningEffort(userText) {
 function getModelRoutingText(userContent) {
   if (typeof userContent === "string") return userContent;
   if (Array.isArray(userContent)) {
-    return userContent.map(part => typeof part === "string" ? part : String(part?.text || "")).join("\\n");
+    return userContent.map(part => typeof part === "string" ? part : String(part?.text || "")).join(" ");
   }
   return String(userContent || "");
 }
@@ -2071,11 +2071,65 @@ function selectModelRoute(userContent) {
   const reasoningEffort = getReasoningEffort(userText);
   const taskTags = classifyModelTask(userContent);
   if (reasoningEffort === "high") taskTags.add("reasoning");
-  const ranked = MODEL_REGISTRY.map(model => ({
-    ...model,
-    score: model.priority + [...taskTags].reduce((score, tag) => score + (model.tags.includes(tag) ? 18 : 0), 0)
-  })).sort((a, b) => b.score - a.score);
-  const models = ranked.map(model => model.id);
+
+  // Explicit task priorities ensure specialist models are tried before the general model.
+  let preferredIds = [];
+  if (taskTags.has("vision")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/qwen/qwen3.8-27b",
+      "@cf/meta/llama-4-scout-17b-16e-instruct",
+      "@cf/mistralai/mistral-small-3.1-24b-instruct"
+    ];
+  } else if (taskTags.has("code")) {
+    preferredIds = [
+      "@cf/qwen/qwen2.5-coder-32b-instruct",
+      "@cf/openai/gpt-oss-120b",
+      MODEL,
+      "@cf/openai/gpt-oss-20b",
+      "@cf/ibm-granite/granite-4.0-h-micro"
+    ];
+  } else if (taskTags.has("research")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-120b",
+      "@cf/qwen/qwen3.8-27b",
+      MODEL
+    ];
+  } else if (taskTags.has("reasoning")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-120b",
+      "@cf/qwen/qwen3.8-27b",
+      MODEL
+    ];
+  } else if (taskTags.has("fast")) {
+    preferredIds = [
+      MODEL,
+      "@cf/openai/gpt-oss-20b",
+      "@cf/ibm-granite/granite-4.0-h-micro"
+    ];
+  } else if (taskTags.has("arabic")) {
+    preferredIds = [
+      MODEL,
+      REASONING_MODEL,
+      "@cf/qwen/qwen3.8-27b",
+      "@cf/mistralai/mistral-small-3.1-24b-instruct"
+    ];
+  } else {
+    preferredIds = [
+      MODEL,
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-20b",
+      "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    ];
+  }
+
+  const remainingIds = MODEL_REGISTRY
+    .slice()
+    .sort((a, b) => b.priority - a.priority)
+    .map(model => model.id);
+  const models = [...new Set([...preferredIds, ...remainingIds])];
   return {
     primary: models[0] || MODEL,
     fallback: models[1] || REASONING_MODEL,
