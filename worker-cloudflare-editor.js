@@ -26,7 +26,11 @@ import {
   saveMemoryEmbedding,
   saveMemory,
   isSensitiveMemoryCandidate,
-  deleteMemories
+  deleteMemories,
+  listOwnedMemoriesForReview,
+  confirmOwnedMemory,
+  archiveOwnedMemory,
+  replaceOwnedMemory
 } from "./src/memory/memory-core.js";
 import { retrieveRelevantMemories } from "./src/memory/semantic-retrieval.js";
 import { buildMemoryKnowledgeGraph, formatMemoryGraphContext } from "./src/memory/knowledge-graph.js";
@@ -67,7 +71,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "11.5";
+const VERSION = "11.6";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -2206,6 +2210,7 @@ export default {
       path === "/voice/transcribe" ||
       path === "/voice/synthesize" ||
       path === "/memory/delete" ||
+      path === "/memory/review" ||
       path === "/conversations" ||
       path === "/conversations/delete" ||
       path === "/files/upload" ||
@@ -2859,6 +2864,67 @@ export default {
       // =================================
       // WINDOWS DEVICE SCREEN VISION
       // =================================
+      // =====================================
+      // PRIVATE MEMORY REVIEW CENTER
+      // =====================================
+      if (path === "/memory/review") {
+        const action = typeof body.action === "string" ? body.action : "list";
+        if (action === "list") {
+          const items = await listOwnedMemoriesForReview(env, visitorId, 100);
+          const activeItems = items.filter(item => item.status === "active");
+          const graph = buildMemoryKnowledgeGraph(activeItems);
+          const lifecycle = assessMemoryLifecycle(items, graph);
+          const lifecycleById = new Map(lifecycle.map(item => [item.id, item]));
+          const reviewItems = selectMemoryReviewCandidates(lifecycle, 8);
+          return json({
+            service: "ECHO",
+            version: VERSION,
+            items: items.map(item => ({
+              ...item,
+              lifecycle: lifecycleById.get(String(item.id)) || null
+            })),
+            reviewItems: reviewItems.map(item => ({
+              ...items.find(memory => String(memory.id) === item.id),
+              lifecycle: item
+            })),
+            total: items.length,
+            reviewCount: reviewItems.length
+          }, 200, origin);
+        }
+
+        const memoryId = Number(body.memoryId);
+        if (!Number.isSafeInteger(memoryId) || memoryId < 1) {
+          throw new EchoError("معرّف الذكرى غير صالح.", 400);
+        }
+        if (action === "confirm") {
+          const updated = await confirmOwnedMemory(env, visitorId, memoryId);
+          if (!updated) throw new EchoError("الذكرى غير موجودة أو لا تخص حسابك.", 404);
+          return json({ service: "ECHO", confirmed: true, memoryId }, 200, origin);
+        }
+        if (action === "archive") {
+          const updated = await archiveOwnedMemory(env, visitorId, memoryId);
+          if (!updated) throw new EchoError("الذكرى غير موجودة أو لا تخص حسابك.", 404);
+          return json({ service: "ECHO", archived: true, memoryId }, 200, origin);
+        }
+        if (action === "replace") {
+          const content = typeof body.content === "string" ? body.content : "";
+          const category = typeof body.category === "string" ? body.category : "general";
+          const result = await replaceOwnedMemory(env, visitorId, memoryId, content, category);
+          if (!result.ok) {
+            const messages = {
+              invalid_content: "اكتب معلومة جديدة لا تقل عن 8 أحرف.",
+              not_found: "الذكرى غير موجودة أو لا تخص حسابك.",
+              unchanged: "المعلومة الجديدة مطابقة للمعلومة الحالية.",
+              insert_failed: "تعذر إنشاء الذكرى الجديدة.",
+              metadata_failed: "تم إنشاء النص الجديد لكن تعذر تسجيل بيانات مراجعته؛ لم نؤرشف الذكرى القديمة."
+            };
+            throw new EchoError(messages[result.reason] || "تعذر تحديث الذكرى.", result.reason === "not_found" ? 404 : 400);
+          }
+          return json({ service: "ECHO", replaced: true, oldMemoryId: memoryId, newMemoryId: result.newMemoryId }, 200, origin);
+        }
+        throw new EchoError("إجراء مراجعة الذاكرة غير معروف.", 400);
+      }
+
       if (path === "/device/vision") {
         const result = await analyzeDeviceScreen(body, env);
         return json(result, 200, origin);
