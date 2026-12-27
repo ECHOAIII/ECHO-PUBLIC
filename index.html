@@ -2814,7 +2814,7 @@ function showTyping(){
 }
 function shouldGenerateImage(prompt, prepared){
  const text=String(prompt||"").toLowerCase();
- const createIntent=/(?:أنشئ|انشئ|اعمل|اصنع|ارسم|ولّد|ولد|صمم|صمّم).{0,35}(?:صورة|صور|رسمة|تصميم)|(?:صورة|رسمة).{0,30}(?:لـ|عن|توضح|تُظهر|تظهر)|\\b(?:generate|create|draw|make)\\s+(?:an?\\s+)?(?:image|picture|illustration|art)\\b/i.test(text);
+ const createIntent=/(?:أنشئ|انشئ|اعمل|اصنع|ارسم|ولّد|ولد|صمم|صمّم).{0,35}(?:صورة|صور|رسمة|تصميم)|(?:صورة|رسمة).{0,30}(?:لـ|عن|توضح|تُظهر|تظهر)|\b(?:generate|create|draw|make)\s+(?:an?\s+)?(?:image|picture|illustration|art)\b/i.test(text);
  const editIntent=prepared.images.length>0&&/(?:عدّل|عدل|غيّر|غير|حوّل|حول|احذف من الصورة|أضف إلى الصورة|edit|transform|change this image)/i.test(text);
  return createIntent||editIntent;
 }
