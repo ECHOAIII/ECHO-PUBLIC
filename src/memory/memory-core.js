@@ -192,7 +192,7 @@ export async function archiveOwnedMemory(env, visitorId, memoryId) {
 }
 
 export async function replaceOwnedMemory(env, visitorId, memoryId, content, category) {
-  const safeContent = String(content || "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 500);
+  const safeContent = String(content || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 500);
   const allowed = new Set(["general", "preference", "goal", "project", "work", "education"]);
   const safeCategory = allowed.has(category) ? category : "general";
   if (safeContent.length < 8) return { ok: false, reason: "invalid_content" };
@@ -242,9 +242,22 @@ export async function replaceOwnedMemory(env, visitorId, memoryId, content, cate
   }
 
   await env.DB.prepare(`
-    UPDATE memory_metadata SET status = 'outdated', updated_at = CURRENT_TIMESTAMP
-    WHERE memory_id = ? AND visitor_id = ?
-  `).bind(memoryId, visitorId).run();
+    INSERT INTO memory_metadata
+      (memory_id, visitor_id, memory_type, confidence, importance, status, valid_from, metadata_json)
+    SELECT m.id, m.visitor_id,
+      CASE
+        WHEN m.category = 'preference' THEN 'preference'
+        WHEN m.category = 'goal' THEN 'goal'
+        WHEN m.category IN ('project','work','education') THEN 'experience'
+        ELSE 'fact'
+      END,
+      0.65, COALESCE(?, 0.5), 'outdated', CURRENT_TIMESTAMP, '{}'
+    FROM memories AS m
+    WHERE m.id = ? AND m.visitor_id = ?
+    ON CONFLICT(memory_id) DO UPDATE SET
+      status = 'outdated', updated_at = CURRENT_TIMESTAMP
+    WHERE memory_metadata.visitor_id = excluded.visitor_id
+  `).bind(Number(old.importance) || 0.5, memoryId, visitorId).run();
   return { ok: true, newMemoryId: newId };
 }
 
