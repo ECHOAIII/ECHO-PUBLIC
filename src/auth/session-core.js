@@ -57,10 +57,10 @@ export function getShardDatabase(env, shardIndex) {
   return env["DB_SHARD_" + String(shardIndex + 1).padStart(2, "0")] || null;
 }
 
-export function chooseShardIndex(visitorId) {
+export function chooseShardIndex(visitorId, ErrorClass = Error) {
   const first = String(visitorId || "").replace(/-/g, "").slice(0, 8);
   const value = Number.parseInt(first, 16);
-  if (!Number.isFinite(value)) throw new Error("Invalid visitor identifier for shard selection.");
+  if (!Number.isFinite(value)) throw new ErrorClass("تعذر تحديد قاعدة بيانات الحساب.");
   return value % 9;
 }
 
