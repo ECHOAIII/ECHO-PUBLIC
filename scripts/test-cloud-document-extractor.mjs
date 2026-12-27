@@ -45,7 +45,7 @@ const pptx=zipStore({
 });
 const pptxImages=await extractPptxImages(pptx,{maxImages:3});
 assert.equal(pptxImages.images.length,1);
-assert.match(pptxImages.images[0],/^data:image\\/png;base64,/);
+assert.match(pptxImages.images[0],/^data:image\/png;base64,/);
 assert.equal(pptxImages.totalReferenced,1);
 const pptxResult=await extractCloudDocument(pptx,"presentation.pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation");
 assert.equal(pptxResult.supported,true);
