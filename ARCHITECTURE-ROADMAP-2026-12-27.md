@@ -385,3 +385,11 @@ Track active source lines separately from tests and documentation. Do not count 
 - Each specialist receives at most the last six conversation messages, each capped at 5,000 characters, and has a 700-token output ceiling. Specialist failures are isolated; successful findings may still be used, and the primary answer proceeds if all specialists fail.
 - Voice and non-high-complexity requests skip specialist calls. The second-pass reviewer is skipped when specialist findings were successfully incorporated, keeping the normal maximum at two specialist calls plus one synthesis call.
 - This uses the existing Workers AI binding and shared allowance; it is not a promise of free unlimited inference. No database schema changes, migrations, or deletion.
+
+
+## Shared in-request specialist context — 2026-12-27
+- Added a bounded context-packet builder that merges successful specialist findings into one request-scoped handoff for the coordinator.
+- The packet sanitizes control characters, removes exact duplicate findings from the same role, caps each finding and the overall packet, and labels the originating role.
+- The coordinator is instructed to validate findings against the original user request, merge only compatible points, and preserve material disagreements instead of inventing consensus.
+- The packet exists only in the current Worker request. It is not written to D1, B2, browser storage, or long-term memory; no schema, migration, account data, or stored conversation data changes.
+- Added unit tests for deduplication, sanitization, size limits, disagreement guidance, and empty input. This is a bounded shared-context handoff, not a persistent cross-user or cross-request agent memory.
