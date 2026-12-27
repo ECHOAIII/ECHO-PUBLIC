@@ -89,9 +89,9 @@ export async function extractPdfText(file){
    if(!ocrDone)throw Error("تعذر تشغيل OCR للـPDF المصوّر: "+String(error.message||error).slice(0,180));
   }finally{if(ocrWorker)await ocrWorker.terminate().catch(()=>{})}
  }
- let out=pages.map(p=>"\n[صفحة "+p.number+(p.ocr?" — OCR":"")+"]\n"+(p.text||"[لم يُستخرج نص من هذه الصفحة]")).join("\n");
+ let out=pages.map(p=>"\n[صفحة "+p.number+(p.ocr?" — OCR"+(Number.isFinite(p.confidence)?" — ثقة تقريبية "+Math.round(p.confidence)+"%":""):"")+"]\n"+(p.text||"[لم يُستخرج نص من هذه الصفحة]")).join("\n");
  if(pdf.numPages>pageLimit)out+="\n[ملاحظة: تمت معالجة أول "+pageLimit+" صفحة فقط من أصل "+pdf.numPages+" صفحة لتجنب استهلاك موارد المتصفح.]";
- if(ocrSkipped)out+="\n[ملاحظة: لم تتم معالجة OCR لعدد "+ocrSkipped+" صفحة بسبب حد المعالجة البالغ 40 صفحة مصوّرة.]";
+ if(ocrSkipped)out+="\n[ملاحظة: لم تتم معالجة OCR لعدد "+ocrSkipped+" صفحة بسبب حد المعالجة البالغ "+maxOcrPages+" صفحة مصوّرة على هذا الجهاز.]";
  if(needsOcr.length&&!ocrDone)out+="\n[ملاحظة: صفحات PDF المصوّرة لم تُقرأ بصرياً؛ النص أعلاه يعكس طبقة النص فقط.]";
  return out;
 }
