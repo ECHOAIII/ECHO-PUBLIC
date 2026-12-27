@@ -69,11 +69,26 @@ async function createB2PresignedUrl(env, method, objectKey, expiresSeconds = 600
 // B2 helpers are inlined below so this file can be pasted into the Cloudflare dashboard editor.
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MODEL_ROUTER_VERSION = "1.0.0";
+const MODEL_ROUTER_VERSION = "2.0.0";
+
+// Curated open-weight chat models not listed by Cloudflare as requiring paid billing.
+// Workers AI's free daily Neuron allowance is shared across all models.
+const MODEL_REGISTRY = [
+  { id: MODEL, role: "fast multilingual default", tags: ["fast", "general", "arabic", "reasoning", "code"], priority: 100 },
+  { id: REASONING_MODEL, role: "deep reasoning and vision", tags: ["reasoning", "research", "vision", "general", "arabic"], priority: 96 },
+  { id: "@cf/openai/gpt-oss-120b", role: "advanced reasoning and agentic tasks", tags: ["reasoning", "research", "code", "agent"], priority: 92 },
+  { id: "@cf/qwen/qwen3.8-27b", role: "multimodal reasoning and long context", tags: ["reasoning", "research", "vision", "arabic", "general"], priority: 90 },
+  { id: "@cf/qwen/qwen2.5-coder-32b-instruct", role: "programming and code review", tags: ["code", "reasoning", "agent"], priority: 89 },
+  { id: "@cf/meta/llama-4-scout-17b-16e-instruct", role: "image understanding and multimodal tasks", tags: ["vision", "reasoning", "general"], priority: 86 },
+  { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", role: "multilingual and vision-capable general tasks", tags: ["arabic", "general", "vision", "research"], priority: 84 },
+  { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
+  { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
+  { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 }
+];
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "10.9";
+const VERSION = "11.0";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -2024,20 +2039,33 @@ function getReasoningEffort(userText) {
   return complexIntent || text.length > 1200 ? "high" : "medium";
 }
 
+function classifyModelTask(userText) {
+  const text = String(userText || "");
+  const tags = new Set(["general"]);
+  if (/(?:صورة|صور|الصورة|حلل الصورة|image|photo|screenshot|vision)/i.test(text)) tags.add("vision");
+  if (/(?:كود|برمجة|برنامج|برمج|بايثون|جافا|جافاسكريبت|تصحيح|debug|code|coding|refactor|implement|software|api)/i.test(text)) tags.add("code");
+  if (/(?:حلل|تحليل عميق|استدلال|برهن|أثبت|اشتق|رياضيات|معادلة|منطق|خطوة بخطوة|reasoning|proof|derive|deep analysis|complex)/i.test(text)) tags.add("reasoning");
+  if (/(?:بحث|مصادر|دراسة|بحث علمي|مراجع|ورقة علمية|research|citations|literature review)/i.test(text)) tags.add("research");
+  if (/(?:بسرعة|باختصار|سريع|quick|brief|short answer)/i.test(text)) tags.add("fast");
+  if (/[\u0600-\u06FF]/.test(text)) tags.add("arabic");
+  return tags;
+}
+
 function selectModelRoute(userText) {
   const reasoningEffort = getReasoningEffort(userText);
-  if (reasoningEffort === "high") {
-    return {
-      primary: REASONING_MODEL,
-      fallback: MODEL,
-      tier: "deep_reasoning",
-      reasoningEffort
-    };
-  }
+  const taskTags = classifyModelTask(userText);
+  if (reasoningEffort === "high") taskTags.add("reasoning");
+  const ranked = MODEL_REGISTRY.map(model => ({
+    ...model,
+    score: model.priority + [...taskTags].reduce((score, tag) => score + (model.tags.includes(tag) ? 18 : 0), 0)
+  })).sort((a, b) => b.score - a.score);
+  const models = ranked.map(model => model.id);
   return {
-    primary: MODEL,
-    fallback: REASONING_MODEL,
-    tier: "fast",
+    primary: models[0] || MODEL,
+    fallback: models[1] || REASONING_MODEL,
+    models,
+    task: [...taskTags].filter(tag => tag !== "general").join(",") || "general",
+    tier: reasoningEffort === "high" ? "deep_reasoning" : "adaptive",
     reasoningEffort
   };
 }
@@ -2054,13 +2082,21 @@ function getModelRequestOptions(model, conversation, reasoningEffort) {
       }
     };
   }
-
-  // Gemma 4 has native reasoning support; keep its request schema minimal
-  // and let the model use its documented built-in thinking behavior.
+  if (model === REASONING_MODEL || model === "@cf/openai/gpt-oss-120b") {
+    return {
+      messages: conversation,
+      max_completion_tokens: 4096
+    };
+  }
   return {
     messages: conversation,
-    max_completion_tokens: 4096
+    max_tokens: 4096
   };
+}
+
+function isGlobalQuotaError(error) {
+  const message = String(error?.message || error || "").toLowerCase();
+  return /daily.{0,30}(?:limit|quota|neuron)|(?:limit|quota).{0,30}(?:exceeded|daily|neuron)|free allocation|insufficient.{0,20}credits|billing.{0,20}required/.test(message);
 }
 
 function extractModelReply(result) {
@@ -2107,10 +2143,7 @@ async function generateReply(env, messages, context) {
     }
   }
 
-  const candidates = [route.primary];
-  if (route.fallback && route.fallback !== route.primary) {
-    candidates.push(route.fallback);
-  }
+  const candidates = route.models;
 
   let reply = "";
   for (let index = 0; index < candidates.length; index++) {
@@ -2124,8 +2157,12 @@ async function generateReply(env, messages, context) {
       if (typeof reply === "string" && reply.trim()) break;
       throw new Error("Model returned an empty response.");
     } catch (error) {
+      if (isGlobalQuotaError(error)) {
+        console.warn("ECHO Workers AI shared daily allowance appears exhausted; stopping model attempts.");
+        break;
+      }
       if (index < candidates.length - 1) {
-        console.warn("ECHO primary model unavailable; switching to the configured fallback.");
+        console.warn("ECHO model unavailable; manager is switching to the next eligible model.");
         continue;
       }
       console.error("Cloudflare AI request failed for configured model route.");
@@ -2694,9 +2731,14 @@ export default {
         reasoningModel: REASONING_MODEL,
         modelRouter: {
           version: MODEL_ROUTER_VERSION,
+          strategy: "task-aware-ranked-fallback",
           defaultModel: MODEL,
           complexTaskModel: REASONING_MODEL,
-          automaticFallback: true
+          automaticFallback: true,
+          manager: true,
+          freeTierOnly: true,
+          modelCount: MODEL_REGISTRY.length,
+          models: MODEL_REGISTRY.map(({ id, role, tags }) => ({ id, role, tags }))
         },
         memory: Boolean(env.DB),
         anonymousAccounts: Boolean(env.DB),
