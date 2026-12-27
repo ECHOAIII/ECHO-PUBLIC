@@ -475,3 +475,14 @@ Track active source lines separately from tests and documentation. Do not count 
 - No schema migration, new table, column, index, bulk rewrite, or deletion was introduced. All SQL reads and writes include visitor ownership constraints.
 - Added regression coverage for owner scoping, confirmation metadata, archive status, replacement provenance, and invalid update rejection. The Worker source version is 11.6.
 - GitHub CI/Pages does not automatically deploy the Cloudflare Dashboard Worker. The UI reaches the new API only after Worker 11.6 is deployed.
+
+
+## 14. Memory candidate deduplication and relationship hints — 2026-12-27
+
+- Added a pure Arabic/English-aware candidate matcher that compares each newly extracted memory against up to 100 owner-scoped active and pending review records.
+- Exact/near-exact normalized matches are skipped as duplicate suggestions. Similar records may be tagged as `possible_update`, `possible_conflict`, or `related`; these are heuristic review hints, not factual conclusions.
+- New pending candidates store only a bounded relationship type, related memory ID, and similarity score in the existing `memory_metadata.metadata_json` field. The review center displays the related record's content using safe text nodes.
+- No old memory is changed, confirmed, merged, replaced, archived, or deleted by the matcher. Existing pending/active retrieval rules remain in force.
+- No database schema, migration, table, column, index, or paid service was added. Matching runs only on the authenticated account's own records.
+- Added CI regression cases for normalized duplicates, possible contradictions, possible updates, unrelated facts, and archived-record exclusion. Worker source version is 11.8.
+- GitHub source and CI artifact do not deploy the Cloudflare dashboard Worker automatically.
