@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { extractCloudDocument } from "../src/files/cloud-document-extractor.js";
+import { extractCloudDocument, extractPptxImages } from "../src/files/cloud-document-extractor.js";
 
 function u16(n){return [n&255,(n>>>8)&255]}
 function u32(n){return [n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]}
 function zipStore(entries){
  const enc=new TextEncoder(), locals=[], centrals=[]; let offset=0;
  for(const [name,value] of Object.entries(entries)){
-  const n=enc.encode(name),d=enc.encode(value);
+  const n=enc.encode(name),d=value instanceof Uint8Array?value:enc.encode(value);
   const local=[...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(d.length),...u32(d.length),...u16(n.length),...u16(0),...n,...d];
   locals.push(...local);
   const central=[...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(d.length),...u32(d.length),...u16(n.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...n];
@@ -39,8 +39,14 @@ const pptx=zipStore({
  "ppt/slides/slide1.xml":'<p:sld xmlns:p="p" xmlns:a="a"><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>مقدمة العرض</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:sld>',
  "ppt/notesSlides/notesSlide1.xml":'<p:notes xmlns:p="p" xmlns:a="a"><p:sp><p:txBody><a:p><a:r><a:t>ملاحظات المتحدث</a:t></a:r></a:p></p:txBody></p:sp></p:notes>',
  "ppt/charts/chart1.xml":'<c:chart xmlns:c="c"><c:ser><c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>يناير</c:v></c:pt><c:pt idx="1"><c:v>فبراير</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>100</c:v></c:pt><c:pt idx="1"><c:v>200</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser></c:chart>',
- "ppt/diagrams/data1.xml":'<d:dataModel xmlns:d="d" xmlns:a="a"><d:ptLst><d:pt><d:t><a:p><a:r><a:t>التخطيط</a:t></a:r></a:p></d:t></d:pt></d:ptLst></d:dataModel>'
+ "ppt/diagrams/data1.xml":'<d:dataModel xmlns:d="d" xmlns:a="a"><d:ptLst><d:pt><d:t><a:p><a:r><a:t>التخطيط</a:t></a:r></a:p></d:t></d:pt></d:ptLst></d:dataModel>',
+ "ppt/slides/_rels/slide1.xml.rels":'<Relationships><Relationship Id="rId1" Type="image" Target="../media/image1.png"/></Relationships>',
+ "ppt/media/image1.png":new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0,0,0,0,0,0,0,0,0])
 });
+const pptxImages=await extractPptxImages(pptx,{maxImages:3});
+assert.equal(pptxImages.images.length,1);
+assert.match(pptxImages.images[0],/^data:image\\/png;base64,/);
+assert.equal(pptxImages.totalReferenced,1);
 const pptxResult=await extractCloudDocument(pptx,"presentation.pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation");
 assert.equal(pptxResult.supported,true);
 assert.match(pptxResult.text,/مقدمة العرض/);
