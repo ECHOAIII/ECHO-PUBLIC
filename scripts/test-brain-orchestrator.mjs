@@ -27,6 +27,11 @@ const noImageConsent = planCognition({ text: "حلل الصورة", imageCount: 
 assert.ok(!noImageConsent.plannedTools.includes("image_analysis"));
 assert.ok(allowedImage.plannedTools.includes("image_analysis"));
 
+const arithmetic = planCognition({ text: "احسب المعادلة 25 + 17" });
+assert.equal(arithmetic.intent, "calculation");
+assert.ok(arithmetic.tags.includes("calculation"));
+assert.ok(!arithmetic.tags.includes("reasoning"));
+
 const voice = planCognition({ text: "اشرح الموضوع", voiceMode: true });
 assert.equal(voice.reasoningEffort, "low");
 assert.ok(voice.tags.includes("fast"));
