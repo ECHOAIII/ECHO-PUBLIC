@@ -293,3 +293,15 @@ Track active source lines separately from tests and documentation. Do not count 
 - Regression tests cover confidence clamping/reporting, worker cleanup, mobile page caps, and confidence labels.
 - This remains free, local OCR: it extracts text, not scene semantics, object identification, chart interpretation, or general visual understanding. Ordinary chat intentionally sends no image bytes to a paid vision endpoint. Full visual understanding requires a separately chosen local vision model or explicit approval for a remote vision provider; neither is silently enabled.
 - No Worker, database, or secret changes in this milestone.
+
+
+## Consent-based visual understanding milestone — 2026-12-27
+
+- Added `src/vision/moondream.js` using Cloudflare Workers AI model `@cf/moondream/moondream3.1-9B-A2B` for image-grounded questions and descriptions. It processes at most three images sequentially and returns bounded Arabic descriptions.
+- The regular chat path sends image bytes only when the user explicitly checks the per-message visual-analysis consent control. The control is unchecked by default; without consent, the existing local OCR text remains the only image-derived context.
+- The Worker independently enforces the consent flag. A client cannot cause image analysis merely by attaching image bytes without that flag.
+- No Gemini fallback exists for visual analysis. Quota, rate-limit, capacity, and model errors produce a clear warning and stop processing further images; they do not trigger another provider.
+- The UI discloses that consent sends the image to Cloudflare AI. The feature uses the existing Workers AI binding and its shared free daily allocation; the free allocation is limited, not unlimited. On the Free Workers plan, requests stop when the daily allocation is exhausted.
+- The image model is separate from local Tesseract OCR. OCR remains browser-local; visual understanding runs on Cloudflare only after per-message opt-in.
+- Added isolated tests for model selection, image validation, multiple-image handling, no-binding behavior, and quota exhaustion. CI is configured to run them.
+- No database, memory, file storage, secrets, account data, or Cloudflare deployment settings were changed. GitHub source changes do not deploy the Cloudflare dashboard Worker automatically.
