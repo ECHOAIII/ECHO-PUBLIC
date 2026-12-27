@@ -491,3 +491,12 @@ Track active source lines separately from tests and documentation. Do not count 
 ## 15. Engineering baseline audit — 2026-12-27
 
 See [ENGINEERING-BASELINE-AUDIT-2026-12-27.md](./ENGINEERING-BASELINE-AUDIT-2026-12-27.md) for the verified inventory, runtime/test/deployment distinctions, priority gaps, and safety invariants. The audit corrected the README's stale Worker version and added candidate-matcher syntax/regression tests to the broad Evolution CI. This is a source/CI/documentation change only; it does not deploy the Cloudflare dashboard Worker or modify production data.
+
+
+## 16. Bounded task runtime — Worker 11.9
+
+- Added a pure task runtime with a maximum of eight steps, explicit state transitions, result/error bounds, and a handler registry.
+- Only explicitly registered and allowlisted capabilities can execute. Steps marked as requiring approval remain blocked without the matching approval.
+- Chat now creates a structured plan based on the cognition intent, includes the plan constraints in the model prompt, and returns the plan in `cognition.taskPlan`.
+- The runtime is not yet backed by persistent task storage and no general-purpose external tool handlers are registered. This stage establishes safe execution contracts; resumable task checkpoints and concrete tool adapters remain future work.
+- No database changes, no device agent changes, and no production Worker deployment were performed.
