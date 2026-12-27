@@ -42,6 +42,9 @@ Purpose: preserve every existing capability while evolving ECHO into a maintaina
 - Extracted private file metadata persistence into `src/storage/file-core.js`: pending records, owner-scoped lookups, ready-state transitions, listings, pending-record cleanup, and soft-delete state updates.
 - Worker now imports the existing SigV4 signer from `b2-storage.js` instead of maintaining a second inline copy, and delegates metadata SQL to the storage core. B2 object upload/download/delete operations remain in the Worker orchestration layer.
 - Added `scripts/test-file-core.mjs` for owner scoping, status filters, pagination bounds, and lifecycle SQL. Existing 5 MB direct upload and 100 MB presigned upload limits are unchanged.
+- Extracted browser-side document readers into `src/files/browser-extractor.js`; `index.html` now loads this module dynamically while preserving its existing file-chip, attachment, image OCR, and chat submission flow.
+- The extraction module owns PDF text extraction and OCR fallback, DOCX raw-text extraction, spreadsheet parsing, ZIP/XML-based Office/OpenDocument/EPUB reading, RTF decoding, and common text/code formats. Existing 10 MB per-file browser extraction limit and 30,000-character attachment cap are unchanged.
+- Added `scripts/test-browser-extractor.mjs` for extension handling, safe text truncation, RTF decoding, plain-text reading, and unsupported/oversized file rejection. Browser-dependent PDF/OCR/Office parsing still requires browser integration testing.
 - No database schema, records, account sessions, or production secrets were changed.
 
 ## 3. Feature inventory as of 2026-12-27
