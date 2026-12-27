@@ -2691,6 +2691,7 @@ export default {
         imageGeneration: Boolean(env.GEMINI_API_KEY),
         webSearch: Boolean(env.GEMINI_API_KEY),
         deepReasoning: true,
+        reasoningModel: REASONING_MODEL,
         modelRouter: {
           version: MODEL_ROUTER_VERSION,
           defaultModel: MODEL,
