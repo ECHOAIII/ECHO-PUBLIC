@@ -1,4 +1,5 @@
 import { extractCloudDocument, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
+import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
 import {
@@ -947,136 +948,10 @@ async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1")
 }
 
 // =====================================
-// GEMINI IMAGE ANALYSIS
+// CLOUDFLARE MOONDREAM IMAGE ANALYSIS
 // =====================================
-
 async function analyzeImages(images, prompt, env) {
-  if (!images.length) {
-    return {
-      description: "",
-      warning: ""
-    };
-  }
-
-  if (!env.GEMINI_API_KEY) {
-    return {
-      description: "",
-      warning: "تحليل الصور غير متاح لأن إعداد Gemini غير مكتمل."
-    };
-  }
-
-  const parts = [{
-    text: `
-حلل الصور التالية بالعربية بدقة.
-طلب المستخدم: ${prompt || "صف الصور المرفقة."}
-صف ما يظهر فعلاً، واقرأ النصوص الواضحة.
-لا تخمن التفاصيل غير الظاهرة.
-حلل كل صورة على حدة.
-`
-  }];
-
-  for (const data of images) {
-    const match = data.match(
-      /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i
-    );
-
-    if (!match) {
-      throw new EchoError(
-        "تعذر قراءة صيغة إحدى الصور."
-      );
-    }
-
-    parts.push({
-      inline_data: {
-        mime_type: match[1].toLowerCase(),
-        data: match[2]
-      }
-    });
-  }
-
-  let lastStatus = 0;
-
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": env.GEMINI_API_KEY
-          },
-          body: JSON.stringify({
-            contents: [{
-              role: "user",
-              parts
-            }],
-            generationConfig: {
-              temperature: 0.2,
-              maxOutputTokens: 1400
-            }
-          })
-        }
-      );
-
-      lastStatus = response.status;
-      const result = await response.json();
-
-      if (!response.ok) {
-        if (
-          [429, 500, 502, 503, 504].includes(response.status) &&
-          attempt < 2
-        ) {
-          await new Promise(resolve =>
-            setTimeout(resolve, 700 * (attempt + 1))
-          );
-
-          continue;
-        }
-
-        console.error(
-          "Gemini:",
-          result?.error?.message
-        );
-
-        return {
-          description: "",
-          warning: `تعذر تحليل الصور حالياً (HTTP ${response.status}).`
-        };
-      }
-
-      const description = (
-        result?.candidates?.[0]?.content?.parts || []
-      )
-        .map(part => part.text || "")
-        .join("\n")
-        .trim();
-
-      return description
-        ? { description, warning: "" }
-        : {
-            description: "",
-            warning: "لم يرجع نموذج الصور وصفاً صالحاً."
-          };
-
-    } catch (error) {
-      console.error(
-        "Gemini network:",
-        error.message
-      );
-
-      if (attempt < 2) {
-        await new Promise(resolve =>
-          setTimeout(resolve, 700 * (attempt + 1))
-        );
-      }
-    }
-  }
-
-  return {
-    description: "",
-    warning: `تعذر الاتصال بتحليل الصور${lastStatus ? ` (HTTP ${lastStatus})` : ""}.`
-  };
+  return analyzeImagesWithMoondream(images, prompt, env);
 }
 
 // =====================================
@@ -3027,9 +2902,14 @@ export default {
                 return [];
               })
             : Promise.resolve([]),
-          images.length
+          images.length && body.imageAnalysisConsent === true
             ? analyzeImages(images, userText, env)
-            : Promise.resolve({ description: "", warning: "" }),
+            : Promise.resolve({
+                description: "",
+                warning: images.length
+                  ? "لم يتم تحليل الصور لأنك لم تمنح موافقة مستقلة على إرسالها إلى Cloudflare AI."
+                  : ""
+              }),
           webSearchEnabled
             ? searchWebWithGemini(env, userText)
             : Promise.resolve({ text: "", sources: [], warning: "" })
