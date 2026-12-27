@@ -315,3 +315,12 @@ Track active source lines separately from tests and documentation. Do not count 
 - Updated the image-consent disclosure: Workers Free includes 10,000 Neurons/day and rejects further operations after the daily limit; Workers Paid bills usage above the free allocation. No paid provider fallback is configured. Users who require no overage should remain on Workers Free and monitor the account's AI usage.
 - No D1 schema, database rows, memory, file objects, or secrets were changed.
 - GitHub source and CI artifact are not a Cloudflare deployment. The dashboard Worker still needs a controlled deployment and live model smoke test.
+
+
+## Image privacy and capability reporting milestone — 2026-12-27
+
+- The health endpoint now reports image analysis from the actual Cloudflare Workers AI binding and identifies the Moondream model; it no longer incorrectly infers image-analysis availability from a Gemini API key.
+- Gemini image generation/editing now requires a separate, unchecked-by-default consent control in the frontend and a server-side `imageGenerationConsent === true` check. A browser-only bypass is not sufficient.
+- The per-message Moondream analysis consent remains separate. Neither capability silently grants consent for the other.
+- Added regression assertions covering the server-side guard, accurate health capability, frontend opt-in, request flag, and consent reset.
+- No database schema, user data, secrets, or automatic production deployments were changed.
