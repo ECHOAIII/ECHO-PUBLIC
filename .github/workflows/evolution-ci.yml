@@ -111,6 +111,9 @@ jobs:
       - name: Check generated Cloudflare Worker bundle syntax
         run: node --check dist/worker-cloudflare-dashboard.mjs
 
+      - name: Test task tools integration and authenticated checkpoint route
+        run: node scripts/test-task-integration.mjs
+
       - name: Check bounded arithmetic evaluator syntax
         run: node --check src/brain/calculator.js
 
