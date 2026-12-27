@@ -1,4 +1,5 @@
 import { runDependencyProposal } from "./dependency-manager.js";
+import { readBoundedJsonBody } from "./request-guard.js";
 import { runAutonomousExtensionEdit } from "./extension-editor.js";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
@@ -24,16 +25,20 @@ const SAFE_ERROR_CODES = new Set([
   "NETWORK_ERROR", "TIMEOUT", "JAVASCRIPT_ERROR", "UNKNOWN"
 ]);
 
-function response(data, status = 200, origin = null) {
+function response(data, status = 200, origin = null, requestId = null) {
   const headers = {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
-    "vary": "Origin"
+    "vary": "Origin",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer"
   };
-  if (origin && ALLOWED_ORIGINS.has(origin)) {
-    headers["access-control-allow-origin"] = origin;
-  }
-  return new Response(JSON.stringify(data), { status, headers });
+  if (origin && ALLOWED_ORIGINS.has(origin)) headers["access-control-allow-origin"] = origin;
+  if (requestId) headers["x-request-id"] = requestId;
+  const payload = requestId && data && typeof data === "object" && !Array.isArray(data)
+    ? { ...data, requestId }
+    : data;
+  return new Response(JSON.stringify(payload), { status, headers });
 }
 
 function safeString(value, max = 120) {
@@ -66,14 +71,6 @@ function validateDependencyRequest(body) {
   return need ? { need } : null;
 }
 
-async function readRawBody(request) {
-  const declared = Number(request.headers.get("content-length") || 0);
-  if (declared > MAX_BODY_BYTES) return null;
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return null;
-  return raw;
-}
-
 function fromHex(hex) {
   if (typeof hex !== "string" || !/^[0-9a-f]{64}$/i.test(hex)) return null;
   const bytes = new Uint8Array(32);
@@ -82,7 +79,7 @@ function fromHex(hex) {
 }
 
 async function verifySignature(rawBody, timestamp, signature, secret, nowSeconds) {
-  if (!secret || !/^\d{10}$/.test(timestamp || "")) return false;
+  if (typeof secret !== "string" || new TextEncoder().encode(secret).length < 32 || !/^\d{10}$/.test(timestamp || "")) return false;
   const sentAt = Number(timestamp);
   if (!Number.isSafeInteger(sentAt) || Math.abs(nowSeconds - sentAt) > MAX_CLOCK_SKEW_SECONDS) {
     return false;
@@ -99,6 +96,23 @@ async function verifySignature(rawBody, timestamp, signature, secret, nowSeconds
   );
   const signed = new TextEncoder().encode(timestamp + "." + rawBody);
   return crypto.subtle.verify("HMAC", key, supplied, signed);
+}
+
+function parseModelObject(raw) {
+  const text = String(raw || "").trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "");
+  const first = text.indexOf("{"), last = text.lastIndexOf("}");
+  if (first < 0 || last <= first) throw new Error("Invalid model JSON.");
+  const value = JSON.parse(text.slice(first, last + 1));
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Model JSON must be an object.");
+  return value;
+}
+
+function safeRecommendation(value) {
+  const recommendation = safeString(value, 500);
+  const forbidden = /(?:\b(?:database|d1|sql|migration|credential|secret|token|authentication|auth|session)\b|قواعد? البيانات|قاعدة بيانات|كلمة المرور|مفتاح سري|المصادقة|الجلسة|الصلاحيات)/i;
+  return recommendation && !forbidden.test(recommendation)
+    ? recommendation
+    : "راجع السجلات التقنية المنقحة، ثم اختبر أصغر تغيير في بيئة منفصلة.";
 }
 
 async function diagnose(env, report) {
@@ -133,12 +147,16 @@ async function diagnose(env, report) {
 
   const raw = result?.response || result?.choices?.[0]?.message?.content || "";
   try {
-    const parsed = JSON.parse(String(raw).replace(/^\x60\x60\x60json\s*/i, "").replace(/\s*\x60\x60\x60$/, ""));
+    const parsed = parseModelObject(raw);
+    const baseline = classifyReport(report);
+    const categories = new Set(["server", "rate-limit", "request", "unclassified", "network", "configuration"]);
+    const modelSeverity = ["low", "normal", "high", "critical"].includes(parsed.severity) ? parsed.severity : baseline.severity;
+    const severity = baseline.severity === "high" && !["high", "critical"].includes(modelSeverity) ? "high" : modelSeverity;
     return {
-      category: safeString(parsed.category, 40) || classifyReport(report).category,
-      severity: ["low", "normal", "high", "critical"].includes(parsed.severity) ? parsed.severity : classifyReport(report).severity,
-      diagnosis: safeString(parsed.diagnosis, 700),
-      recommendedAction: safeString(parsed.recommendedAction, 500)
+      category: categories.has(parsed.category) ? parsed.category : baseline.category,
+      severity,
+      diagnosis: safeString(parsed.diagnosis, 700) || "لم يقدم النموذج تشخيصًا واضحًا.",
+      recommendedAction: safeRecommendation(parsed.recommendedAction)
     };
   } catch {
     return {
@@ -154,6 +172,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
+    const requestId = crypto.randomUUID();
+    const send = (data, status = 200) => response(data, status, origin, requestId);
 
     if (request.method === "OPTIONS") {
       if (origin && !ALLOWED_ORIGINS.has(origin)) return new Response(null, { status: 403 });
@@ -162,44 +182,57 @@ export default {
         headers: {
           "access-control-allow-methods": "GET, POST, OPTIONS",
           "access-control-allow-headers": "Content-Type, X-Echo-Timestamp, X-Echo-Signature",
-          "access-control-allow-origin": origin || "null",
+          ...(origin ? { "access-control-allow-origin": origin } : {}),
+          "access-control-max-age": "600",
+          "x-request-id": requestId,
           "vary": "Origin"
         }
       });
     }
 
     if (origin && !ALLOWED_ORIGINS.has(origin)) {
-      return response({ error: "Origin not allowed" }, 403, origin);
+      return send({ error: "Origin not allowed" }, 403, origin);
+    }
+
+    if (url.pathname === "/ping" && request.method === "GET") {
+      return send({ service: "ECHO Evolution", status: "online", version: VERSION, check: "read-only", changesPerformed: false, timestamp: new Date().toISOString() });
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return response({
+      const configured = Boolean(env.AI && env.GITHUB_TOKEN && env.EVOLUTION_INGEST_SECRET);
+      return send({
         service: "ECHO Evolution",
-        status: "dependency-proposals-enabled",
+        status: configured ? "ready" : "configuration_required",
         version: VERSION,
+        mode: "isolated-autonomous-maintenance",
+        configured: { workersAI: Boolean(env.AI), githubWriteToken: Boolean(env.GITHUB_TOKEN), ingestionSecret: Boolean(env.EVOLUTION_INGEST_SECRET) },
         extensionModules: ["diagnostics", "prompt-library", "tool-registry"],
         extensionTools: EXTENSION_TOOLS.map(tool => tool.name),
+        repair: { enabled: true, trigger: "high_or_critical_server_error", scope: "allowlisted_extension_modules_only", commit: "direct_to_echo-evolution", deployment: "automatic_after_ci_success" },
+        dependencies: { proposals: true, automaticInstallation: false, pullRequests: true, automaticMerge: false },
         databaseAccess: false,
-        automaticCodeChanges: true,
-        automaticRepairOnServerErrors: true,
-        automaticDependencyInstallation: false,
-        dependencyPullRequests: true,
-        autonomousExtensionEdits: "direct_commit",
-        automaticMerge: false,
-        productionDeployment: false
-      }, 200, origin);
+        databaseMutation: false,
+        productionAppDeployment: false,
+        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumBodyBytes: MAX_BODY_BYTES, signedRoutes: ["/report", "/repair", "/extend", "/dependencies"] }
+      });
     }
 
     if (!["/report", "/repair", "/extend", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
-      return response({ error: "Not found" }, 404, origin);
+      return send({ error: "Not found" }, 404, origin);
     }
 
     if (!env.EVOLUTION_INGEST_SECRET) {
-      return response({ error: "Evolution ingestion is not configured." }, 503, origin);
+      return send({ error: "Evolution ingestion is not configured." }, 503, origin);
     }
 
-    const rawBody = await readRawBody(request);
-    if (rawBody === null) return response({ error: "Invalid or oversized body." }, 400, origin);
+    const boundedBody = await readBoundedJsonBody(request, MAX_BODY_BYTES);
+    if (!boundedBody.ok) {
+      const message = boundedBody.error === "unsupported_media_type" ? "Content-Type must be application/json."
+        : boundedBody.error === "body_too_large" ? "Request body exceeds the size limit."
+        : "Invalid request body.";
+      return send({ error: message }, boundedBody.status);
+    }
+    const rawBody = boundedBody.raw;
 
     const validSignature = await verifySignature(
       rawBody,
@@ -208,18 +241,18 @@ export default {
       env.EVOLUTION_INGEST_SECRET,
       Math.floor(Date.now() / 1000)
     );
-    if (!validSignature) return response({ error: "Unauthorized" }, 401, origin);
+    if (!validSignature) return send({ error: "Unauthorized" }, 401, origin);
 
     let body;
     try { body = JSON.parse(rawBody); }
-    catch { return response({ error: "Invalid JSON." }, 400, origin); }
+    catch { return send({ error: "Invalid JSON." }, 400, origin); }
 
     try {
       if (url.pathname === "/dependencies") {
         const dependencyRequest = validateDependencyRequest(body);
-        if (!dependencyRequest) return response({ error: "Invalid dependency request." }, 400, origin);
+        if (!dependencyRequest) return send({ error: "Invalid dependency request." }, 400, origin);
         const result = await runDependencyProposal(env, dependencyRequest.need);
-        return response({
+        return send({
           service: "ECHO Evolution",
           version: VERSION,
           ...result,
@@ -228,15 +261,17 @@ export default {
       }
 
       const report = validateReport(body);
-      if (!report) return response({ error: "Invalid report." }, 400, origin);
+      if (!report) return send({ error: "Invalid report." }, 400, origin);
+      console.log(JSON.stringify({ service: "ECHO Evolution", event: "sanitized_report_received", requestId, component: report.component, errorCode: report.errorCode, status: report.status }));
 
       if (url.pathname === "/repair" || url.pathname === "/extend") {
         const result = await runAutonomousExtensionEdit(env, report);
-        return response({
+        return send({
           service: "ECHO Evolution",
           version: VERSION,
           ...result,
-          nextStep: result.accepted ? "direct_commit_and_automatic_deploy" : "no_safe_extension_change"
+          repairScope: "allowlisted_extension_modules_only",
+          nextStep: result.accepted ? "direct_commit_and_ci_gated_deploy" : "no_safe_extension_change"
         }, result.accepted ? 201 : 200, origin);
       }
 
@@ -247,20 +282,22 @@ export default {
       // and can write only the isolated extension allowlist.
       if (report.status >= 500 && ["high", "critical"].includes(analysis.severity)) {
         const repair = await runAutonomousExtensionEdit(env, report);
-        return response({
+        console.log(JSON.stringify({ service: "ECHO Evolution", event: "automatic_extension_repair_attempted", requestId, category: analysis.category, severity: analysis.severity, accepted: Boolean(repair.accepted) }));
+        return send({
           service: "ECHO Evolution",
           version: VERSION,
           accepted: true,
           report,
           analysis,
           repair,
+          repairScope: "allowlisted_extension_modules_only",
           nextStep: repair.accepted
-            ? "repair_committed_ci_and_deploy_pending"
+            ? "extension_commit_created_ci_and_deploy_pending"
             : "diagnosis_completed_repair_not_applied"
         }, 200, origin);
       }
 
-      return response({
+      return send({
         service: "ECHO Evolution",
         version: VERSION,
         accepted: true,
@@ -268,9 +305,10 @@ export default {
         analysis,
         nextStep: "diagnosis_only"
       }, 200, origin);
-    } catch {
+    } catch (error) {
       // Never log request bodies, signatures, secrets, package requests, or model output.
-      return response({ error: "Evolution processing temporarily unavailable." }, 502, origin);
+      console.error(JSON.stringify({ service: "ECHO Evolution", event: "processing_failed", requestId, errorType: error instanceof Error ? error.name : "UnknownError" }));
+      return send({ error: "Evolution processing temporarily unavailable." }, 502);
     }
   }
 };
