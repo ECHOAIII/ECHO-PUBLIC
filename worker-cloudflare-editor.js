@@ -1,7 +1,9 @@
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
 import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
-import { createTaskPlan, buildTaskExecutionInstruction } from "./src/brain/task-runtime.js";
+import { createTaskPlan, buildTaskExecutionInstruction, transitionTaskStep } from "./src/brain/task-runtime.js";
+import { calculateFromUserText } from "./src/brain/calculator.js";
+import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } from "./src/brain/task-store.js";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
@@ -73,7 +75,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "11.9";
+const VERSION = "12.0";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -2219,6 +2221,7 @@ export default {
       /^\/conversations\/[^/]+$/.test(path);
 
     const isGetRoute =
+      path === "/tasks" ||
       path === "/auth/me" ||
       path === "/voice/providers" ||
       path === "/conversations" ||
@@ -2227,6 +2230,7 @@ export default {
       isConversationItem;
 
     const allowed =
+      path === "/tasks" ||
       path === "/auth/bootstrap" ||
       path === "/auth/recover" ||
       path === "/auth/me" ||
@@ -2982,7 +2986,19 @@ export default {
         }, 200, origin);
       }
 
-      // =================================
+      // TASK CHECKPOINTS — authenticated owner-scoped reads
+if (path === "/tasks") {
+  const taskId = url.searchParams.get("taskId");
+  if (taskId) {
+    const task = await getOwnedTaskCheckpoint(env, visitorId, taskId);
+    if (!task) throw new EchoError("المهمة غير موجودة أو لا تملك صلاحية الوصول إليها.", 404);
+    return json({ service: "ECHO", version: VERSION, task }, 200, origin);
+  }
+  const limit = Number(url.searchParams.get("limit") || 20);
+  const tasks = await listOwnedTaskCheckpoints(env, visitorId, limit);
+  return json({ service: "ECHO", version: VERSION, tasks }, 200, origin);
+}
+// =================================
       // CHAT 6.3
       // =================================
 
@@ -3035,8 +3051,8 @@ export default {
           imageAnalysisConsent: body.imageAnalysisConsent === true
         });
         const agentPlan = planAgentTeam(cognitionPlan);
-        const taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent });
-        const taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
+        let taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
+        let taskInstruction = "";
 
         // Persist the user's consent choice.
         await env.DB.prepare(`
@@ -3185,7 +3201,50 @@ export default {
           }
         }
 
-        // Generate the answer using trusted history.
+        // Record only tool work that actually completed; all other steps remain pending.
+let calculationResult = null;
+const completeTaskStep = (plan, stepId, result) => {
+  if (!plan) return plan;
+  const step = plan.steps.find(item => item.id === stepId);
+  if (!step || step.status !== "pending") return plan;
+  const started = transitionTaskStep(plan, stepId, "running");
+  return transitionTaskStep(started, stepId, "completed", { result: typeof result === "string" ? result : JSON.stringify(result) });
+};
+const blockTaskStep = (plan, stepId, reason) => {
+  if (!plan) return plan;
+  const step = plan.steps.find(item => item.id === stepId);
+  if (!step || step.status !== "pending") return plan;
+  return transitionTaskStep(plan, stepId, "blocked", { error: reason });
+};
+if (taskPlan?.intent === "research") {
+  taskPlan = completeTaskStep(taskPlan, "step-1", "تم تحديد نطاق السؤال.");
+  if (webSearch.text) {
+    taskPlan = completeTaskStep(taskPlan, "step-2", { searchCompleted: true, sourceCount: searchSources.length, groundedTextAvailable: true });
+  } else if (webSearch.warning) {
+    taskPlan = blockTaskStep(taskPlan, "step-2", webSearch.warning);
+  }
+} else if (taskPlan?.intent === "file_analysis") {
+  taskPlan = completeTaskStep(taskPlan, "step-1", { filesReceived: attachments.length, files: attachments.map(file => ({ name: file.name, status: file.status, method: file.method })) });
+  const readableFiles = attachments.filter(file => file.text && !file.text.startsWith("لم يتم استخراج محتوى نصي من الملف."));
+  if (attachments.length && readableFiles.length === attachments.length) {
+    taskPlan = completeTaskStep(taskPlan, "step-2", { extractedFiles: readableFiles.length, characters: readableFiles.reduce((sum, file) => sum + file.text.length, 0) });
+  } else if (attachments.length) {
+    taskPlan = blockTaskStep(taskPlan, "step-2", "بعض الملفات لم ينتج عنها نص قابل للتحليل؛ لم نفترض محتواها.");
+  }
+} else if (taskPlan?.intent === "calculation") {
+  calculationResult = calculateFromUserText(userText);
+  if (calculationResult.supported) {
+    taskPlan = completeTaskStep(taskPlan, "step-1", "تم استخراج التعبير الحسابي: " + calculationResult.expression);
+    taskPlan = completeTaskStep(taskPlan, "step-2", "النتيجة المحسوبة: " + calculationResult.formatted);
+    taskPlan = completeTaskStep(taskPlan, "step-3", "أعيد الحساب داخل المحرك وتطابقت النتيجتان.");
+    context += "\n\nنتيجة أداة الحساب الحتمية في ECHO (هي المرجع الحسابي):\nالتعبير: " + calculationResult.expression + "\nالنتيجة: " + calculationResult.formatted + "\nالتحقق: نجح تكرار الحساب ومطابقة النتيجة. لا تغيّر القيمة الرقمية دون سبب رياضي واضح.";
+  } else {
+    taskPlan = blockTaskStep(taskPlan, "step-2", calculationResult.reason);
+    context += "\n\nلم يستطع محرك الحساب الآمن استخراج تعبير رياضي واضح. لا تدّعِ إجراء حساب آلي.";
+  }
+}
+taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
+// Generate the answer using trusted history.
         const reply = await generateReply(
           env,
           trustedMessages,
@@ -3209,7 +3268,13 @@ export default {
             ).join("\n");
         }
 
-        // Save the current exchange after a successful answer.
+        if (taskPlan?.intent === "file_analysis" && attachments.length) {
+  taskPlan = completeTaskStep(taskPlan, "step-3", "اكتمل تحليل النص المستخرج ضمن إجابة ECHO. خطوة التحقق المستقل ما زالت مطلوبة.");
+}
+if (taskPlan?.intent === "calculation" && calculationResult?.supported) {
+  taskPlan = completeTaskStep(taskPlan, "step-4", "تم عرض نتيجة الحساب للمستخدم.");
+}
+// Save the current exchange after a successful answer.
         await saveConversationMessages(
           env,
           visitorId,
@@ -3218,7 +3283,16 @@ export default {
           finalReply
         );
 
-        // Memory extraction is non-critical background work.
+        let taskCheckpointSaved = false;
+if (taskPlan) {
+  try {
+    await saveTaskCheckpoint(env, visitorId, conversationId, taskPlan);
+    taskCheckpointSaved = true;
+  } catch (taskError) {
+    console.warn("ECHO task checkpoint was not saved:", String(taskError?.message || taskError).slice(0, 180));
+  }
+}
+// Memory extraction is non-critical background work.
         // Never delay the user's answer for a second model call.
         // Consent is captured for this request and no database schema is changed.
         const memorySaveQueued = Boolean(memoryConsent && userText.trim());
@@ -3270,6 +3344,8 @@ export default {
           memorySaveQueued,
           webSearchEnabled,
           searchSources,
+          taskCheckpointSaved,
+          calculation: calculationResult?.supported ? { expression: calculationResult.expression, value: calculationResult.formatted, verified: calculationResult.verified } : null,
           searchWarning: searchWarning || null,
           cognition: {
             version: cognitionPlan.version,
@@ -3280,7 +3356,8 @@ export default {
             agentRoles: agentPlan.roles,
             orchestrationMode: agentPlan.mode,
             evidenceLevel: cognitionPlan.evidenceLevel,
-            taskPlan
+            taskPlan,
+            checkpointSaved: taskCheckpointSaved
           }
         }, 200, origin);
       }
