@@ -155,3 +155,39 @@ export async function runBoundedSpecialistAgents({
     .map(item => item.value);
   return { used: findings.length > 0, roles: findings.map(item => item.role), findings };
 }
+
+
+export function buildSharedAgentContext(findings, maxChars = 6000) {
+  const limit = Math.max(500, Math.min(10000, Number(maxChars) || 6000));
+  const source = Array.isArray(findings) ? findings : [];
+  const seen = new Set();
+  const entries = [];
+  for (const item of source) {
+    if (!item || typeof item !== "object") continue;
+    const role = String(item.role || "specialist").replace(/[^a-z0-9_]/gi, "").slice(0, 32) || "specialist";
+    const content = String(item.content || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 3500);
+    if (!content) continue;
+    const fingerprint = role + ":" + content.toLowerCase();
+    if (seen.has(fingerprint)) continue;
+    seen.add(fingerprint);
+    entries.push({ role, content });
+  }
+  if (!entries.length) return { used: false, roles: [], text: "", characters: 0 };
+  const header = "سياق مشترك داخل الطلب الحالي من نتائج المتخصصين المنفذة فعلياً. هذه ملاحظات مساعدة وليست حقائق مضمونة؛ تحقق منها مقابل رسالة المستخدم والسياق. إذا اختلف المتخصصون فاحتفظ بنقاط الاختلاف ولا تخترع إجماعاً.\n";
+  let text = header;
+  const included = [];
+  for (const entry of entries) {
+    const block = "[" + entry.role + "] " + entry.content + "\n";
+    if (text.length + block.length > limit) {
+      const remaining = limit - text.length;
+      if (remaining > 80) {
+        text += block.slice(0, remaining);
+        included.push(entry.role);
+      }
+      break;
+    }
+    text += block;
+    included.push(entry.role);
+  }
+  return { used: included.length > 0, roles: included, text: text.trim(), characters: text.length };
+}
