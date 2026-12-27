@@ -3295,6 +3295,27 @@ async function compressImage(file){
   if(canvas){canvas.width=1;canvas.height=1}
  }
 }
+async function createSmallImagePreview(source){
+ const img=new Image();
+ let canvas=null;
+ try{
+  img.src=source;
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("تعذر إنشاء معاينة الصورة."))});
+  const scale=Math.min(1,360/Math.max(img.width,img.height));
+  canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(img.width*scale));
+  canvas.height=Math.max(1,Math.round(img.height*scale));
+  const ctx=canvas.getContext("2d",{alpha:false});
+  if(!ctx)return source;
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  let preview=canvas.toDataURL("image/jpeg",.62);
+  if(preview.length*.75>160*1024)preview=canvas.toDataURL("image/jpeg",.42);
+  return preview;
+ }finally{
+  img.src="";
+  if(canvas){canvas.width=1;canvas.height=1}
+ }
+}
 // File readers are isolated in a browser module; keep wrappers for the existing UI flow.
 const echoFileExtractorReady = import("./src/files/browser-extractor.js")
  .then(module => { window.ECHOFileExtractor = module; return module; })
@@ -3318,7 +3339,7 @@ async function prepareFiles(input){
    continue;
   }
   try{
-   const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data);
+   const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(await createSmallImagePreview(data));
    let ocrText="";
    try{
     if(!imageOcrWorker)imageOcrWorker=await createEchoOcrWorker();
