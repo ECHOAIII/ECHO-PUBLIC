@@ -360,3 +360,12 @@ Track active source lines separately from tests and documentation. Do not count 
 - Wired `/chat` to create one cognition plan per request and pass it into model routing and the system instruction. The plan is returned as transparent diagnostic metadata; its heuristic complexity is explicitly not a confidence score.
 - Existing tool execution remains governed by the existing route handlers and consent checks. The planner does not itself execute device actions, search, image analysis, or database operations.
 - No database schema changes, data migrations, or deletion operations.
+
+
+## Specialist role orchestration — 2026-12-27
+
+- Added a bounded specialist-role coordinator for programming, research, analysis, planning, document context, vision context, device-action safety, calculation, and review.
+- The current implementation deliberately uses one model invocation with multiple specialist reasoning lenses (`single_model_multi_role`) to protect latency and the shared free inference allowance. It does not claim independent autonomous agents or parallel model calls.
+- Chat responses expose selected role names and orchestration mode as diagnostic metadata.
+- Corrected `/chat` initialization order so `webSearchEnabled` is computed before it is read by the cognition planner; corrected system prompt separators to use actual newlines.
+- No database schema changes, migrations, or data deletion.
