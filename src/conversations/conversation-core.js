@@ -68,13 +68,14 @@ export async function loadTrustedConversationHistory(
   env,
   visitorId,
   conversationId,
-  limit = MAX_HISTORY_MESSAGES
+  limit = 19,
+  maxHistoryMessages = 19
 ) {
   const safeLimit = Math.max(
     1,
     Math.min(
-      Number(limit) || MAX_HISTORY_MESSAGES,
-      MAX_HISTORY_MESSAGES
+      Number(limit) || maxHistoryMessages,
+      maxHistoryMessages
     )
   );
 
