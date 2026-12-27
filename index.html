@@ -2080,6 +2080,8 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
    </div>
   </div>
   <div class="device-voice-controls"><button id="startDeviceVoice" type="button">🎙 ابدأ الاستماع</button><button id="stopDeviceVoice" class="stop" type="button" disabled>■ إيقاف</button></div>
+  <button id="captureDeviceScreen" type="button" style="width:100%;margin-top:9px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)">▣ عرض شاشة Windows الحالية</button>
+  <img id="deviceScreenPreview" alt="لقطة شاشة Windows" style="display:none;width:100%;max-height:310px;object-fit:contain;background:#111;border:1px solid var(--border);border-radius:10px;margin-top:9px">
   <div class="device-status" id="deviceVoiceTranscript" role="status" aria-live="polite">لم يبدأ الاستماع بعد.</div>
   <div class="device-status device-command-preview" id="deviceVoiceAction" aria-live="polite">قل: «انقر هنا»، «اكتب مرحبًا»، «حرّك الماوس إلى 500 300»، أو «مرّر لأسفل».</div>
   <button id="confirmDeviceVoice" type="button" disabled style="width:100%;padding:11px;border:0;border-radius:10px;background:var(--echo-ink,#111);color:var(--echo-paper,#fff);font-weight:700;margin-top:10px">موافقة وإرسال إلى Windows</button>
@@ -3603,10 +3605,22 @@ function normalizeDeviceVoice(raw){
 function parseDeviceVoice(raw){
  const t=normalizeDeviceVoice(raw);let m;
  if(/^(انقر هنا|اضغط هنا|كليك هنا)$/.test(t))return {type:"click_here",button:"left"};
- if((m=t.match(/^(?:اكتب|اكتب لي|اكتبلي)\s+(.+)$/)))return {type:"type",text:m[1].slice(0,500)};
+ if((m=t.match(/^(?:اكتب|اكتب لي|اكتبلي)\s+(.+)$/)))return {type:"type",text:m[1].slice(0,2000)};
+ if((m=t.match(/^(?:افتح|شغل)\s+(?:المفكره|نوت باد|notepad)$/i)))return {type:"launch_app",app:"notepad"};
+ if((m=t.match(/^(?:افتح|شغل)\s+(?:الحاسبه|الاله الحاسبه|calculator)$/i)))return {type:"launch_app",app:"calculator"};
+ if((m=t.match(/^(?:افتح|شغل)\s+(?:مستكشف الملفات|مستكشف|explorer)$/i)))return {type:"launch_app",app:"explorer"};
+ if((m=t.match(/^(?:افتح|شغل)\s+(?:ايدج|مايكروسوفت ايدج|edge)$/i)))return {type:"launch_app",app:"edge"};
+ if((m=t.match(/^(?:افتح|شغل)\s+(?:كروم|جوجل كروم|chrome)$/i)))return {type:"launch_app",app:"chrome"};
+ if((m=t.match(/^(?:افتح|شغل)\s+(?:مدير المهام|task manager)$/i)))return {type:"launch_app",app:"taskmgr"};
+ if((m=t.match(/^(?:افتح|شغل)\s+(?:اعدادات ويندوز|الاعدادات|settings)$/i)))return {type:"launch_app",app:"settings"};
+ if((m=t.match(/^(?:افتح الرابط|افتح موقع|اذهب الي الموقع)\s+(https?:\/\/\S+)$/i)))return {type:"open_url",url:m[1]};
+ if((m=t.match(/^(?:افتح المسار|افتح الملف|افتح المجلد)\s+(.+)$/)))return {type:"open_path",path:m[1].trim()};
  if((m=t.match(/^(?:حرك الماوس الي|اذهب الي|انقل الماوس الي)\s+(\d{1,4})\s+(\d{1,4})$/)))return {type:"move",x:Number(m[1]),y:Number(m[2])};
  if(/^(مرر لاسفل|انزل لاسفل|انزل)$/.test(t))return {type:"scroll",amount:-3};
  if(/^(مرر لاعلي|اطلع لاعلي|اصعد)$/.test(t))return {type:"scroll",amount:3};
+ if(/^(اضغط انتر|اضغط ادخال)$/.test(t))return {type:"key",key:"enter"};
+ if(/^(اضغط اسكيب|اضغط خروج)$/.test(t))return {type:"key",key:"esc"};
+ if(/^(بدل النافذه|انتقل للنافذه التاليه)$/.test(t))return {type:"hotkey",keys:["alt","tab"]};
  return null;
 }
 $("startDeviceVoice").onclick=()=>{
@@ -3634,6 +3648,18 @@ $("startDeviceVoice").onclick=()=>{
  try{rec.start()}catch(e){deviceRecognition=null;deviceRecognitionActive=false;$("startDeviceVoice").disabled=false;$("stopDeviceVoice").disabled=true;$("deviceVoiceTranscript").textContent="تعذر بدء الميكروفون: "+e.message}
 };
 $("stopDeviceVoice").onclick=()=>stopDeviceRecognition("تم إيقاف الاستماع.");
+$("captureDeviceScreen").onclick=async()=>{
+ const token=localStorage.getItem(DEVICE_TOKEN_KEY),button=$("captureDeviceScreen"),preview=$("deviceScreenPreview");
+ if(!token){$("deviceVoiceTranscript").textContent="اربط جهاز Windows أولًا.";return}
+ button.disabled=true;button.textContent="جارٍ التقاط الشاشة...";
+ try{
+  const response=await deviceAgentRequest("/screen",{headers:{"Authorization":"Bearer "+token}},12000);
+  const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||"تعذر التقاط الشاشة.");
+  preview.src="data:"+data.mime+";base64,"+data.image;preview.style.display="block";
+  $("deviceVoiceTranscript").textContent="تم عرض لقطة محلية للشاشة ("+data.width+"×"+data.height+"). لا تُرسل للسحابة.";
+ }catch(e){$("deviceVoiceTranscript").textContent="تعذر عرض الشاشة: "+e.message}
+ finally{button.disabled=false;button.textContent="▣ تحديث لقطة شاشة Windows"}
+};
 $("confirmDeviceVoice").onclick=async()=>{
  const token=localStorage.getItem(DEVICE_TOKEN_KEY),action=pendingDeviceAction;if(!token||!action)return;
  stopDeviceRecognition();
