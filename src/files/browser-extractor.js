@@ -54,21 +54,26 @@ export async function extractPdfText(file){
   pages.push({number:n,text});
   if(text.length<25)needsOcr.push(n);
  }
+ const mobile=window.matchMedia?.("(max-width: 760px)").matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+ const maxOcrPages=mobile?10:40;
  let ocrWorker=null,ocrDone=0,ocrSkipped=0;
  if(needsOcr.length){
   try{
    ocrWorker=await createEchoOcrWorker();
    for(const number of needsOcr){
-    if(ocrDone>=40){ocrSkipped++;continue}
+    if(ocrDone>=maxOcrPages){ocrSkipped++;continue}
     const page=await pdf.getPage(number);
-    const viewport=page.getViewport({scale:1.55});
+    const viewport=page.getViewport({scale:mobile?1.1:1.55});
     const canvas=document.createElement("canvas");
     canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-    await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
-    const result=await ocrWorker.recognize(canvas);
-    pages[number-1].text=String(result?.data?.text||"").trim();
-    pages[number-1].ocr=true;ocrDone++;
-    canvas.width=1;canvas.height=1;
+    try{
+     const context=canvas.getContext("2d",{alpha:false});
+     if(!context)throw Error("المتصفح لا يدعم تجهيز صفحات PDF.");
+     await page.render({canvasContext:context,viewport}).promise;
+     const result=await ocrWorker.recognize(canvas);
+     pages[number-1].text=String(result?.data?.text||"").trim();
+     pages[number-1].ocr=true;ocrDone++;
+    }finally{canvas.width=1;canvas.height=1}
    }
   }catch(error){
    console.warn("ECHO PDF OCR:",error);
