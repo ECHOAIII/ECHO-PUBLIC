@@ -1958,7 +1958,6 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
  <div class="side-actions">
   <button class="side-action primary-nav" id="newChat"><span class="ico">＋</span>محادثة جديدة</button>
   <button class="side-action" id="deviceVoiceBtn" type="button" title="التحكم في Windows بالصوت وفهم الشاشة"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M9 10v2m3-5v7m3-4v4"/></svg></span>التحكم بالجهاز</button>
-  <button class="side-action" id="mouseControlBtn" type="button" title="إعداد وربط وسيط Windows" style="display:none" aria-hidden="true" tabindex="-1"></button>
   <button class="side-action" id="cloudFilesBtn" type="button"><span class="ico">☁</span>ملفاتي السحابية</button>
  </div>
  <div class="section-label sidebar-section-title">المثبتة</div>
@@ -2179,9 +2178,12 @@ const MAX_IMAGES=3;
 const MAX_IMAGE_BYTES=1.4*1024*1024;
 
 const $=id=>document.getElementById(id);
+function storageGet(key){try{return window.localStorage.getItem(key)}catch(error){console.warn("Storage unavailable:",error);return null}}
+function storageSet(key,value){try{window.localStorage.setItem(key,value);return true}catch(error){console.warn("Storage write failed:",error);return false}}
+function storageRemove(key){try{window.localStorage.removeItem(key);return true}catch(error){console.warn("Storage removal failed:",error);return false}}
 
 let chats=[],activeId=null,files=[];
-let sessionToken=localStorage.getItem("echo_session_token")||"";
+let sessionToken=storageGet("echo_session_token")||"";
 let turnstileToken="",widgetId=null,turnstileRendering=false;
 let sending=false,controller=null;
 let voiceMode=false,recognition=null,listening=false;
@@ -2236,7 +2238,7 @@ function save(){
     generatedImageData:undefined
    }))
   }));
-  localStorage.setItem("echo_chats",JSON.stringify(safeChats.slice(0,40)));
+  storageSet("echo_chats",JSON.stringify(safeChats.slice(0,40)));
  }catch(e){console.warn("Storage error:",e)}
 }
 
@@ -2247,7 +2249,7 @@ function newChat(){
 }
 function load(){
  try{
-  const stored=JSON.parse(localStorage.getItem("echo_chats")||"[]");
+  const stored=JSON.parse(storageGet("echo_chats")||"[]");
   chats=Array.isArray(stored)?stored.map(normalizeChat).filter(Boolean):[];
  }catch(e){chats=[]}
  if(chats.length){activeId=chats[0].id;save();renderAll()}
@@ -2329,7 +2331,7 @@ $("profilePopup").onclick=e=>{
  if(a==="about")alert("ECHO - مساعد ذكاء اصطناعي عربي.");
  if(a==="account")openAccountSettings();
  if(a==="clear"&&confirm("حذف كل المحادثات من هذا الجهاز؟")){
-  chats=[];localStorage.removeItem("echo_chats");newChat();
+  chats=[];storageRemove("echo_chats");newChat();
  }
 };
 $("focusSearch").onclick=()=>{$("searchWrap").style.display="block";$("searchInput").focus()};
@@ -2406,8 +2408,9 @@ function renderMessages(){
 function loadOlderMessages(start){
  const area=$("chatContent"),chat=current();
  if(!chat||start<=0)return;
- const previousHeight=area.scrollHeight;
- const previousTop=area.scrollTop;
+ const scroller=$("chatScroll");
+ const previousHeight=scroller.scrollHeight;
+ const previousTop=scroller.scrollTop;
  const nextStart=Math.max(0,start-MESSAGE_PAGE_SIZE);
  const fragment=document.createDocumentFragment();
  for(let i=nextStart;i<start;i++)fragment.append(createMessage(chat.messages[i],i));
@@ -2418,7 +2421,7 @@ function loadOlderMessages(start){
   else first.remove();
  }
  area.insertBefore(fragment,area.firstChild);
- requestAnimationFrame(()=>{area.scrollTop=area.scrollHeight-previousHeight+previousTop});
+ requestAnimationFrame(()=>{scroller.scrollTop=scroller.scrollHeight-previousHeight+previousTop});
 }
 function createMessage(m,index){
  const row=document.createElement("div");row.className="message";
@@ -2592,29 +2595,6 @@ async function compressImage(file){
  while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){q-=.1;result=c.toDataURL("image/jpeg",q)}
  if(result.length*.75>MAX_IMAGE_BYTES)throw Error("تعذر ضغط الصورة إلى الحجم المسموح.");
  return result;
-}
-async function extractZipText(file,ext){
- if(!window.JSZip)throw Error("تعذر تحميل مكتبة قراءة ملفات Office.");
- const zip=await JSZip.loadAsync(await file.arrayBuffer());
- const paths=Object.keys(zip.files).filter(p=>!zip.files[p].dir);
- if(paths.length>250)throw Error("الأرشيف يحتوي أكثر من 250 ملفاً.");
- let total=0;const read=async p=>{const e=zip.file(p);if(!e)return "";const t=await e.async("string");total+=t.length;if(total>8*1024*1024)throw Error("المحتوى النصي داخل الأرشيف أكبر من 8MB.");return t};
- const xml=raw=>{const d=new DOMParser().parseFromString(raw,"text/xml");return [...d.getElementsByTagName("*")].filter(n=>["t","p","h","title"].includes(n.localName)).map(n=>n.textContent||"").filter(Boolean).join(" ")};
- const out=[];
- if(ext==="pptx"){
-  const slides=paths.filter(p=>/^ppt\/slides\/slide\d+\.xml$/i.test(p)).sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));
-  for(const p of slides)out.push("الشريحة "+p.match(/slide(\d+)/i)[1]+": "+xml(await read(p)));
- }else if(ext==="odt"||ext==="odp")out.push(xml(await read("content.xml")));
- else if(ext==="epub"){
-  for(const p of paths.filter(p=>/\.(xhtml|html|htm)$/i.test(p)).sort())out.push(new DOMParser().parseFromString(await read(p),"text/html").body?.textContent||"");
- }else if(ext==="zip"){
-  const list=paths.filter(p=>/\.(txt|md|csv|json|xml|html|htm|rtf|log|yaml|yml|ini|cfg|sql|js|ts|py|java|c|cpp|cs|css|sh|ps1)$/i.test(p)).slice(0,80);
-  for(const p of list)out.push("\n--- "+p+" ---\n"+await read(p));
- }
- return out.join("\n").replace(/\u0000/g," ").trim();
-}
-function decodeRtf(v){
- return v.replace(/\\'[0-9a-f]{2}/gi,m=>String.fromCharCode(parseInt(m.slice(2),16))).replace(/\\par[d]?|\\line/g,"\n").replace(/\\tab/g,"\t").replace(/\\u(-?\d+)\??/g,(_,n)=>String.fromCharCode((+n+65536)%65536)).replace(/\\[a-zA-Z]+-?\d* ?/g,"").replace(/[{}]/g,"").trim();
 }
 let echoOcrLibraryPromise=null;
 async function loadEchoOcr(){
@@ -2854,14 +2834,14 @@ function resetTurnstile(){
 function saveSession(token){
  if(!token)throw Error("لم يرجع الخادم رمز الجلسة.");
  sessionToken=token;
- localStorage.setItem("echo_session_token",token);
+ storageSet("echo_session_token",token);
  echoAccount.authenticated=true;
  echoAccount.ready=true;
  setAccountStatus("الحساب نشط");
 }
 function clearSession(){
  sessionToken="";
- localStorage.removeItem("echo_session_token");
+ storageRemove("echo_session_token");
  echoAccount.authenticated=false;
  echoAccount.ready=false;
  setAccountStatus("الحساب يحتاج استردادًا");
@@ -3091,7 +3071,7 @@ async function sendMessage(){
   }
  }catch(e){
   files=chosen;renderFiles();
-  if(!userMessageAdded)alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");
+  if(!userMessageAdded){$("prompt").value=text;resizePrompt();alert(e.message||"حدث خطأ أثناء تجهيز الرسالة.");}
   else alert("تعذر إرسال الرسالة: "+(e.message||"خطأ غير معروف"));
  }finally{
   setSending(false);$("prompt").focus();
@@ -3512,22 +3492,24 @@ async function checkDeviceAgent(){
   return data;
  }catch(e){setDeviceStatus(deviceAgentHelp(e.message));return null}
 }
-$("mouseControlBtn").onclick=async()=>{
+async function openDevicePairing(){
  $("deviceModal").classList.add("show");
  document.body.style.overflow="hidden";
- const token=localStorage.getItem(DEVICE_TOKEN_KEY);
+ const token=storageGet(DEVICE_TOKEN_KEY);
  if(token){
   try{
-   const response=await fetch(DEVICE_AGENT_URL+"/health",{mode:"cors"});
-   if(response.ok){
+   const response=await deviceAgentRequest("/health",{},7000);
+   if(!response.ok)throw Error("استجابة الوسيط HTTP "+response.status);
    const state=await response.json();
+   if(!state.ok||state.service!=="ECHO Device Agent")throw Error("استجابة غير متوقعة من الوسيط.");
    if(state.paired){setDeviceStatus("الوسيط يعمل والربط محفوظ في هذا التبويب.");return}
-  }
-  }catch(e){}
-  localStorage.removeItem(DEVICE_TOKEN_KEY);
+   storageRemove(DEVICE_TOKEN_KEY);
+   setDeviceStatus("برنامج Windows يعمل، لكن الربط غير مكتمل. أدخل رمز الربط الجديد.");
+   return;
+  }catch(e){setDeviceStatus(deviceAgentHelp(e.message));return}
  }
  await checkDeviceAgent();
-};
+}
 $("downloadDeviceAgent").onclick=()=>{
  const downloadUrl="https://github.com/ECHOAIII/ECHO-PUBLIC/releases/download/device-agent-latest/ECHO-Device-Agent.exe";
  const link=document.createElement("a");
@@ -3554,17 +3536,17 @@ $("pairDeviceBtn").onclick=async()=>{
   const response=await deviceAgentRequest("/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})},12000);
   const data=await response.json();
   if(!response.ok||!data.ok)throw new Error(data.error||"فشل الربط.");
-  localStorage.setItem(DEVICE_TOKEN_KEY,data.token);
+  storageSet(DEVICE_TOKEN_KEY,data.token);
   $("devicePairCode").value="";
   setDeviceStatus("تم ربط هذا التبويب بالبرنامج المحلي. الأوامر الصوتية تُفهم وتُنفّذ مباشرة على Windows.");
  }catch(e){setDeviceStatus("تعذر الربط: "+e.message)}
  finally{$("pairDeviceBtn").disabled=false}
 };
 $("disconnectDeviceBtn").onclick=()=>{
- localStorage.removeItem(DEVICE_TOKEN_KEY);
+ storageRemove(DEVICE_TOKEN_KEY);
  setDeviceStatus("تم حذف رمز الربط من هذا التبويب. أغلق برنامج الوسيط لإيقاف التحكم المحلي بالكامل.");
 };
-let pendingDeviceAction=null,deviceRecognition=null,deviceRecognitionActive=false,deviceRecognitionEpoch=0;
+let pendingDeviceAction=null,deviceRecognition=null,deviceRecognitionActive=false,deviceRecognitionEpoch=0,deviceAnalysisBusy=false;
 
 const deviceVoiceModal=$("deviceVoiceModal");
 function lockDeviceModalScroll(){document.body.style.overflow=($("deviceModal").classList.contains("show")||deviceVoiceModal.classList.contains("show"))?"hidden":""}
@@ -3573,10 +3555,10 @@ function setDeviceVisual(state,label){
  stage.dataset.state=state;
  $("deviceLiveLabel").textContent=label||({idle:"جاهز للاستماع",listening:"أستمع إليك",working:"جارٍ التنفيذ",done:"اكتمل الأمر",error:"تعذر التنفيذ"}[state]||"جاهز");
 }
-function animateDevicePointer(action){
+function animateDevicePointer(action,screenWidth=1920,screenHeight=1080){
  const pad=$("devicePointerPad"),pointer=$("deviceBlackPointer");if(!pad||!pointer)return;
  let x=50,y=50;
- if(action&&(action.type==="move"||action.type==="click")){x=Math.max(4,Math.min(96,Number(action.x)/1920*100));y=Math.max(8,Math.min(82,Number(action.y)/1080*100))}
+ if(action&&(action.type==="move"||action.type==="click")){x=Math.max(4,Math.min(96,Number(action.x)/Math.max(1,screenWidth)*100));y=Math.max(8,Math.min(82,Number(action.y)/Math.max(1,screenHeight)*100))}
  pointer.style.left=x+"%";pointer.style.top=y+"%";
  if(action&&(action.type==="click"||action.type==="click_here")){pad.classList.remove("is-clicking");void pad.offsetWidth;pad.classList.add("is-clicking")}
 }
@@ -3591,19 +3573,19 @@ $("deviceVoiceBtn").onclick=async()=>{
  deviceVoiceModal.classList.add("show");lockDeviceModalScroll();clearPendingDeviceAction();
  $("deviceVoiceTranscript").textContent="جارٍ التحقق من اتصال وسيط Windows...";setDeviceVisual("working","أتحقق من الجهاز");
  $("startDeviceVoice").disabled=true;$("stopDeviceVoice").disabled=true;
- if(!localStorage.getItem(DEVICE_TOKEN_KEY)){$("deviceVoiceTranscript").textContent="اربط جهازك أولًا من زر «تفعيل الماوس».";return}
+ if(!storageGet(DEVICE_TOKEN_KEY)){$("deviceVoiceTranscript").textContent="اربط جهازك أولًا من زر «إعداد وربط جهاز Windows» أسفل أزرار الاستماع.";return}
  try{
   const response=await deviceAgentRequest("/health",{},7000);
   if(!response.ok)throw Error("استجابة الوسيط HTTP "+response.status);
   const state=await response.json();
   if(!state.ok||state.service!=="ECHO Device Agent")throw Error("الوسيط أعاد استجابة غير معروفة.");
-  if(!state.paired)throw Error("برنامج Windows يعمل، لكن الربط غير مكتمل. افتح «تفعيل الماوس» وأعد ربط الجهاز.");
+  if(!state.paired)throw Error("برنامج Windows يعمل، لكن الربط غير مكتمل. افتح «إعداد وربط جهاز Windows» وأعد الربط.");
   $("deviceVoiceTranscript").textContent="الجهاز متصل وجاهز. اضغط «ابدأ الاستماع» وقل أمرًا واحدًا.";
   $("startDeviceVoice").disabled=false;
  }catch(e){$("deviceVoiceTranscript").textContent=deviceAgentHelp(e.message)}
 };
 $("closeDeviceVoice").onclick=()=>{stopDeviceRecognition();clearPendingDeviceAction();deviceVoiceModal.classList.remove("show");lockDeviceModalScroll()};
- $("openDeviceSetup").onclick=()=>{deviceVoiceModal.classList.remove("show");lockDeviceModalScroll();$("mouseControlBtn").click()};
+ $("openDeviceSetup").onclick=()=>{deviceVoiceModal.classList.remove("show");lockDeviceModalScroll();void openDevicePairing()};
 deviceVoiceModal.addEventListener("click",e=>{if(e.target===deviceVoiceModal)$("closeDeviceVoice").click()});
 function normalizeDeviceVoice(raw){
  return String(raw||"").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ى/g,"ي")
@@ -3631,7 +3613,7 @@ function parseDeviceVoice(raw){
  return null;
 }
 $("startDeviceVoice").onclick=()=>{
- if(deviceRecognitionActive)return;
+ if(deviceRecognitionActive||deviceAnalysisBusy)return;
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){$("deviceVoiceTranscript").textContent="التعرف على الصوت غير مدعوم في هذا المتصفح. استخدم Chrome أو Edge.";return}
  let rec;try{rec=new SR()}catch(e){$("deviceVoiceTranscript").textContent="تعذر تهيئة الميكروفون: "+e.message;return}
@@ -3660,12 +3642,13 @@ $("startDeviceVoice").onclick=()=>{
   const messages={"not-allowed":"إذن الميكروفون مرفوض. اسمح لـ ECHO باستخدام الميكروفون من إعدادات الموقع.","no-speech":"لم أسمع كلامًا. حاول مرة أخرى.","audio-capture":"لم يتم العثور على ميكروفون متاح.","network":"تعذر الاتصال بخدمة التعرف على الصوت.","aborted":"تم إيقاف الاستماع."};
   $("deviceVoiceTranscript").textContent=messages[e.error]||("تعذر التعرف على الصوت: "+e.error);
  };
- rec.onend=()=>{if(epoch!==deviceRecognitionEpoch)return;deviceRecognition=null;deviceRecognitionActive=false;$("startDeviceVoice").disabled=false;$("stopDeviceVoice").disabled=true;if(!finalText)$("deviceVoiceTranscript").textContent="انتهى الاستماع دون التقاط كلام واضح. اضغط «ابدأ الاستماع» وحاول مرة أخرى."};
+ rec.onend=()=>{if(epoch!==deviceRecognitionEpoch)return;deviceRecognition=null;deviceRecognitionActive=false;$("startDeviceVoice").disabled=deviceAnalysisBusy;$("stopDeviceVoice").disabled=true;if(!finalText)$("deviceVoiceTranscript").textContent="انتهى الاستماع دون التقاط كلام واضح. اضغط «ابدأ الاستماع» وحاول مرة أخرى."};
  try{rec.start()}catch(e){deviceRecognition=null;deviceRecognitionActive=false;$("startDeviceVoice").disabled=false;$("stopDeviceVoice").disabled=true;$("deviceVoiceTranscript").textContent="تعذر بدء الميكروفون: "+e.message}
 };
 $("stopDeviceVoice").onclick=()=>stopDeviceRecognition("تم إيقاف الاستماع.");
 $("captureDeviceScreen").onclick=async()=>{
- const token=localStorage.getItem(DEVICE_TOKEN_KEY),button=$("captureDeviceScreen"),preview=$("deviceScreenPreview");
+ const token=storageGet(DEVICE_TOKEN_KEY),button=$("captureDeviceScreen"),preview=$("deviceScreenPreview");
+ const originalButtonMarkup=button.innerHTML;
  if(!token){$("deviceVoiceTranscript").textContent="اربط جهاز Windows أولًا.";return}
  button.disabled=true;button.textContent="جارٍ التقاط الشاشة...";
  try{
@@ -3674,13 +3657,16 @@ $("captureDeviceScreen").onclick=async()=>{
   preview.src="data:"+data.mime+";base64,"+data.image;preview.style.display="block";
   $("deviceVoiceTranscript").textContent="تم عرض لقطة محلية للشاشة ("+data.width+"×"+data.height+"). لا تُرسل للسحابة.";
  }catch(e){$("deviceVoiceTranscript").textContent="تعذر عرض الشاشة: "+e.message}
- finally{button.disabled=false;button.textContent="▣ تحديث لقطة شاشة Windows"}
+ finally{button.disabled=false;button.innerHTML=originalButtonMarkup}
 };
 $("analyzeDeviceScreen").onclick=async()=>{
- const token=localStorage.getItem(DEVICE_TOKEN_KEY),goal=$("deviceVisionGoal").value.trim(),button=$("analyzeDeviceScreen");
+ const token=storageGet(DEVICE_TOKEN_KEY),goal=$("deviceVisionGoal").value.trim(),button=$("analyzeDeviceScreen");
  if(!token){$("deviceVoiceTranscript").textContent="اربط جهاز Windows أولًا.";return}
  if(!echoAccount.authenticated||!sessionToken){showAccountModal();$("deviceVoiceTranscript").textContent="سجّل الدخول إلى ECHO أولًا.";return}
  if(!goal){$("deviceVoiceTranscript").textContent="اكتب المهمة التي تريد تنفيذها أولًا.";return}
+ if(deviceAnalysisBusy)return;
+ deviceAnalysisBusy=true;
+ const originalButtonMarkup=button.innerHTML;
  button.disabled=true;button.textContent="✦ ECHO يحلل الشاشة...";
  clearPendingDeviceAction();setDeviceVisual("working","أحلل الشاشة وأحدد خطوة واحدة");
  try{
@@ -3703,7 +3689,7 @@ $("analyzeDeviceScreen").onclick=async()=>{
    action.x=Math.round(action.x*(result.screenWidth||screen.width)/(result.imageWidth||screen.width));
    action.y=Math.round(action.y*(result.screenHeight||screen.height)/(result.imageHeight||screen.height));
   }
-  pendingDeviceAction=action;animateDevicePointer(action);
+  pendingDeviceAction=action;animateDevicePointer(action,result.screenWidth||screen.screenWidth||screen.width,result.screenHeight||screen.screenHeight||screen.height);
   $("deviceVoiceAction").textContent=(result.reason?result.reason+" — ":"")+"الإجراء الذي فهمه ECHO: "+JSON.stringify(action);
   $("deviceActionExecutionStatus").textContent="تم فهم طلبك. جارٍ تنفيذ الخطوة تلقائيًا على Windows...";
   setDeviceVisual("working","أنفّذ الخطوة على Windows");
@@ -3713,10 +3699,14 @@ $("analyzeDeviceScreen").onclick=async()=>{
   $("deviceVoiceTranscript").textContent="تعذر تحليل طلبك أو الشاشة: "+e.message;
   $("deviceVoiceAction").textContent="لم يتم تنفيذ أي أمر. راجع اتصال الإنترنت وربط Windows ثم حاول مرة أخرى.";
   setDeviceVisual("error","تعذر فهم الطلب أو تحليل الشاشة");
- }finally{button.disabled=false;button.textContent="✦ افهم الطلب وحلل الشاشة"}
+ }finally{
+  button.disabled=false;button.innerHTML=originalButtonMarkup;
+  deviceAnalysisBusy=false;
+  if(deviceVoiceModal.classList.contains("show")&&!deviceRecognitionActive)$("startDeviceVoice").disabled=false;
+ }
 };
 async function executePendingDeviceAction(){
- const token=localStorage.getItem(DEVICE_TOKEN_KEY),action=pendingDeviceAction;
+ const token=storageGet(DEVICE_TOKEN_KEY),action=pendingDeviceAction;
  if(!token||!action){$("deviceActionExecutionStatus").textContent="لا يوجد أمر جاهز للتنفيذ أو أن الجهاز غير مربوط.";return}
  stopDeviceRecognition();
  pendingDeviceAction=null;
@@ -3748,7 +3738,7 @@ const echoThemes=["mono-light","mono-dark"];
 function applyEchoTheme(theme){
  const selected=echoThemes.includes(theme)?theme:"mono-light";
  document.documentElement.dataset.theme=selected;
- localStorage.setItem("echo_theme_v2",selected);
+ storageSet("echo_theme_v2",selected);
  const btn=$("themeToggleBtn");
  if(btn){
   const isDark=selected==="mono-dark";
@@ -3758,7 +3748,7 @@ function applyEchoTheme(theme){
   btn.setAttribute("aria-pressed",String(isDark));
  }
 }
-const savedEchoTheme=localStorage.getItem("echo_theme_v2");
+const savedEchoTheme=storageGet("echo_theme_v2");
 applyEchoTheme(savedEchoTheme==="mono-dark"||savedEchoTheme==="claude-dark"?"mono-dark":"mono-light");
 $("themeToggleBtn").onclick=()=>{
  const current=document.documentElement.dataset.theme||"mono-light";
