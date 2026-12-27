@@ -20,6 +20,8 @@ const db = {
       bind(...values) {
         q.values = values;
         return {
+          sql,
+          values,
           async first() { return firstResult; },
           async all() { return { results: allResult }; },
           async run() { return { success: true }; }
