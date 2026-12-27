@@ -19,7 +19,7 @@ const db = {
         return {
           async all() { return { results: stored }; },
           async first() { return duplicate; },
-          async run() { return { success: true }; }
+          async run() { return { success: true, meta: { last_row_id: 77 } }; }
         };
       }
     };
@@ -41,10 +41,19 @@ assert.equal(isSensitiveMemoryCandidate("كلمة المرور الخاصة بي
 assert.equal(isSensitiveMemoryCandidate("مشروع برمجي أعمل عليه"), false);
 
 assert.equal(await saveMemory(env, "visitor-A", "   أتعلم Java   "), true);
-assert.equal(calls.at(-1).values[0], "visitor-A");
-assert.equal(calls.at(-1).values[1], "أتعلم Java");
-assert.equal(calls.at(-1).values[2], "general");
-assert.equal(calls.at(-1).values[3], "chat");
+const memoryInsert = calls.find(call => call.sql.includes("INSERT INTO memories"));
+assert.equal(memoryInsert.values[0], "visitor-A");
+assert.equal(memoryInsert.values[1], "أتعلم Java");
+assert.equal(memoryInsert.values[2], "general");
+assert.equal(memoryInsert.values[3], "chat");
+const provenanceInsert = calls.find(call => call.sql.includes("INSERT OR IGNORE INTO memory_metadata"));
+assert.ok(provenanceInsert);
+assert.equal(provenanceInsert.values[0], 77);
+assert.equal(provenanceInsert.values[1], "visitor-A");
+const provenance = JSON.parse(provenanceInsert.values[5]);
+assert.equal(provenance.sourceType, "user_message");
+assert.equal(provenance.captureMethod, "model_extracted_candidate");
+assert.equal(provenance.reviewRequired, true);
 
 const countBeforeShort = calls.length;
 assert.equal(await saveMemory(env, "visitor-A", "قصير"), false);
