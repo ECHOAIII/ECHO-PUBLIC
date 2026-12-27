@@ -45,6 +45,12 @@ jobs:
       - name: Check standalone Cloudflare dashboard Worker syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
 
+      - name: Build single-file Cloudflare Dashboard Worker
+        run: node scripts/build-worker.mjs
+
+      - name: Check generated Cloudflare Worker bundle syntax
+        run: node --check dist/worker-cloudflare-dashboard.mjs
+
       - name: Test model routing and voice fast path
         run: node scripts/test-model-router.mjs
 
@@ -67,3 +73,11 @@ jobs:
       - name: Run Evolution security boundary tests
         working-directory: worker-source/evolution-worker
         run: npm test
+
+      - name: Upload deployable Worker artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: echo-cloudflare-worker
+          path: dist/worker-cloudflare-dashboard.mjs
+          if-no-files-found: error
+          retention-days: 14
