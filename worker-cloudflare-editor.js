@@ -1,3 +1,4 @@
+import { extractCloudDocument, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
 import {
@@ -2528,7 +2529,7 @@ export default {
         if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_CLOUD_TEXT_BYTES) {
           throw new EchoError("استخراج النص سحابيًا متاح حاليًا للملفات حتى 5 ميجابايت.", 413);
         }
-        if (!isCloudTextFile(row.file_name, row.content_type)) return json({ service: "ECHO", fileId, supported: false, reason: "binary_format" }, 200, origin);
+        if (!isCloudTextFile(row.file_name, row.content_type) && !isCloudDocumentFile(row.file_name, row.content_type)) return json({ service: "ECHO", fileId, supported: false, reason: "binary_format" }, 200, origin);
         const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
         const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
         if (!stored.ok) throw new EchoError("تعذر قراءة الملف من التخزين السحابي.", 502);
@@ -2555,9 +2556,12 @@ export default {
         let offset = 0;
         for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
         let result;
-        try { result = extractCloudText(bytes, row.file_name, row.content_type); }
-        catch (error) { throw new EchoError(error.message || "تعذر استخراج النص.", 422); }
-        return json({ service: "ECHO", fileId, fileName: row.file_name, supported: true, text: result.text, truncated: result.truncated, characters: result.characters, extraction: "cloud-text-v1" }, 200, origin);
+        try {
+          result = isCloudTextFile(row.file_name, row.content_type)
+            ? extractCloudText(bytes, row.file_name, row.content_type)
+            : await extractCloudDocument(bytes, row.file_name, row.content_type);
+        } catch (error) { throw new EchoError(error.message || "تعذر استخراج النص.", 422); }
+        return json({ service: "ECHO", fileId, fileName: row.file_name, supported: Boolean(result.supported), reason: result.reason || null, text: result.text || "", truncated: Boolean(result.truncated), characters: Number(result.characters) || 0, extraction: result.format || "cloud-text-v1" }, 200, origin);
       }
 
       if (path === "/files/download") {
