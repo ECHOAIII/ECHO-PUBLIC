@@ -4184,8 +4184,11 @@ function renderMemoryCenter(){
   if(item.sourceType&&item.sourceType!=="legacy_unknown"){
    const source=document.createElement("div");source.className="memory-review-meta";source.textContent="المصدر: "+(item.sourceType==="user_confirmation"?"تأكيد مباشر منك":"رسالة في المحادثة")+" · "+(item.captureMethod==="explicit_user_update"?"تحديث وافقت عليه":item.captureMethod==="model_extracted_candidate"?"اقتراح مستخرج آليًا":"تسجيل");card.append(source);
   }
-  if(item.status!=="archived"&&item.status!=="outdated"){
-   const actions=document.createElement("div");actions.className="memory-review-actions";
+  const actions=document.createElement("div");actions.className="memory-review-actions";
+  if(item.status==="archived"||item.status==="outdated"){
+   const restore=document.createElement("button");restore.type="button";restore.className="memory-review-btn primary";restore.textContent="استعادة الذكرى";restore.onclick=()=>reviewMemoryAction("confirm",item);
+   actions.append(restore);card.append(actions);
+  }else{
    const confirm=document.createElement("button");confirm.type="button";confirm.className="memory-review-btn primary";confirm.textContent="تأكيد أنها صحيحة";confirm.onclick=()=>reviewMemoryAction("confirm",item);
    const update=document.createElement("button");update.type="button";update.className="memory-review-btn";update.textContent="تحديث المعلومة";update.onclick=()=>replaceMemoryFromCenter(item);
    const archive=document.createElement("button");archive.type="button";archive.className="memory-review-btn danger";archive.textContent="أرشفة";archive.onclick=()=>reviewMemoryAction("archive",item);
