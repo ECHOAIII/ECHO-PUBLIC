@@ -2232,11 +2232,24 @@ async function revokeDevice(
 
 function getVoiceProviderStatus(env) {
   return [
-    { id: "gemini_live", name: "Gemini Live", mode: "native speech-to-speech", sttConfigured: Boolean(env.GEMINI_API_KEY), ttsConfigured: Boolean(env.GEMINI_API_KEY), configured: Boolean(env.GEMINI_API_KEY) },
-    { id: "sixtydb", name: "60dB Voice", mode: "speech-to-text + text-to-speech", sttConfigured: Boolean(env.SIXTYDB_API_KEY), ttsConfigured: Boolean(env.SIXTYDB_API_KEY && env.SIXTYDB_VOICE_ID), configured: Boolean(env.SIXTYDB_API_KEY) },
-    { id: "deepgram", name: "Deepgram Nova-3", mode: "speech-to-text with Arabic dialect recognition", sttConfigured: Boolean(env.DEEPGRAM_API_KEY), ttsConfigured: false, configured: Boolean(env.DEEPGRAM_API_KEY) },
-    { id: "elevenlabs", name: "ElevenLabs", mode: "speech-to-text + text-to-speech", sttConfigured: Boolean(env.ELEVENLABS_API_KEY), ttsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID), configured: Boolean(env.ELEVENLABS_API_KEY) },
-    { id: "azure_speech", name: "Azure Speech", mode: "text-to-speech", sttConfigured: false, ttsConfigured: Boolean(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && env.AZURE_SPEECH_VOICE), configured: Boolean(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && env.AZURE_SPEECH_VOICE) }
+    {
+      id: "cloudflare_whisper",
+      name: "Cloudflare Workers AI Whisper",
+      mode: "cloud speech-to-text",
+      sttConfigured: Boolean(env.AI),
+      ttsConfigured: false,
+      configured: Boolean(env.AI),
+      freeTier: true
+    },
+    {
+      id: "browser_speech",
+      name: "Browser Speech Synthesis",
+      mode: "device text-to-speech fallback",
+      sttConfigured: false,
+      ttsConfigured: true,
+      configured: true,
+      freeTier: true
+    }
   ];
 }
 
@@ -2348,43 +2361,32 @@ async function transcribeWithElevenLabs(env, bytes, mimeType) {
 
 async function transcribeVoice(env, body) {
   const bytes = decodeVoiceAudio(body.audioBase64);
-  const mimeType = typeof body.mimeType === "string" && /^audio\/[a-z0-9.+-]+$/i.test(body.mimeType)
-    ? body.mimeType : "audio/webm";
   const hint = typeof body.languageHint === "string" ? body.languageHint.slice(0, 20) : "";
-  const attempts = [];
-  const candidates = [];
+  if (!env.AI) throw new EchoError("محرك Whisper السحابي غير متاح حاليًا.", 503);
 
-  // Arabic-dialect aware recognition gets priority when a trusted language hint exists.
-  if (env.DEEPGRAM_API_KEY && /^ar(?:-|$)/i.test(hint)) candidates.push(["deepgram", () => transcribeWithDeepgram(env, bytes, mimeType, hint)]);
-  if (env.SIXTYDB_API_KEY) candidates.push(["sixtydb", () => transcribeWith60db(env, bytes, mimeType)]);
-  if (env.DEEPGRAM_API_KEY) candidates.push(["deepgram", () => transcribeWithDeepgram(env, bytes, mimeType, hint)]);
-  if (env.ELEVENLABS_API_KEY) candidates.push(["elevenlabs", () => transcribeWithElevenLabs(env, bytes, mimeType)]);
-
-  for (const [name, run] of candidates) {
-    try {
-      const result = await run();
-      const detected = inferVoiceLanguage(result.text, result.language);
-      return {
-        text: result.text.slice(0, 8000),
-        language: detected.language,
-        dialect: detected.dialect,
-        dialectName: detected.dialectName,
-        confidence: detected.confidence,
-        provider: result.provider,
-        attempts: attempts.length
-      };
-    } catch (error) {
-      attempts.push({ provider: name, error: String(error.message || "provider error").slice(0, 180) });
-    }
+  try {
+    const result = await env.AI.run("@cf/openai/whisper", {
+      audio: Array.from(bytes)
+    });
+    const text = typeof result?.text === "string" ? result.text.trim() : "";
+    if (!text) throw new Error("Whisper returned an empty transcript.");
+    const detected = inferVoiceLanguage(text, result?.language || hint);
+    return {
+      text: text.slice(0, 8000),
+      language: detected.language,
+      dialect: detected.dialect,
+      dialectName: detected.dialectName,
+      confidence: detected.confidence,
+      provider: "cloudflare_whisper",
+      attempts: 1
+    };
+  } catch (error) {
+    console.error("Cloudflare Whisper failed:", String(error?.message || error).slice(0, 240));
+    throw new EchoError(
+      "تعذر التعرف على الصوت عبر Whisper السحابي المجاني. قد تكون الحصة اليومية انتهت أو صيغة التسجيل غير مدعومة. جرّب تسجيلًا أقصر أو أعد المحاولة لاحقًا.",
+      503
+    );
   }
-
-  console.error("Voice STT providers exhausted:", JSON.stringify(attempts));
-  throw new EchoError(
-    candidates.length
-      ? "تعذر التعرف على الكلام عبر محركات الصوت المتاحة. تحقق من المفاتيح والحصص أو جرّب تسجيلًا أوضح."
-      : "لم يتم إعداد أي محرك للتعرف على الصوت. أضف مفتاح 60dB أو Deepgram أو ElevenLabs إلى Cloudflare.",
-    candidates.length ? 502 : 503
-  );
 }
 
 function escapeVoiceXml(value) {
@@ -2397,76 +2399,16 @@ async function synthesizeVoice(env, body) {
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text || text.length > 5000) throw new EchoError("النص الصوتي غير صالح أو طويل جدًا.");
   const locale = typeof body.language === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.language)
-    ? body.language : "en-US";
-  const arabic = locale.toLowerCase().startsWith("ar");
+    ? body.language : "ar-EG";
 
-  // Prefer Azure for Arabic locales; ElevenLabs multilingual v2 documents Arabic Saudi/UAE.
-  const arabicLocale = locale.toLowerCase().startsWith("ar");
-  if (arabicLocale && env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && env.AZURE_SPEECH_VOICE) {
-    const ssml = '<speak version="1.0" xml:lang="' + escapeVoiceXml(locale) + '"><voice name="' +
-      escapeVoiceXml(env.AZURE_SPEECH_VOICE) + '">' + escapeVoiceXml(text) + "</voice></speak>";
-    const response = await fetch("https://" + env.AZURE_SPEECH_REGION + ".tts.speech.microsoft.com/cognitiveservices/v1", {
-      method: "POST",
-      headers: { "Ocp-Apim-Subscription-Key": env.AZURE_SPEECH_KEY, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3" },
-      body: ssml,
-      signal: AbortSignal.timeout(30000)
-    });
-    if (response.ok) return { response, provider: "azure_speech" };
-    console.error("Azure Arabic TTS failed:", response.status);
-  }
-  if (env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID && (!arabicLocale || /^ar-(SA|AE)$/i.test(locale))) {
-    const response = await fetch(
-      "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(env.ELEVENLABS_VOICE_ID) + "?output_format=mp3_44100_128",
-      {
-        method: "POST",
-        headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "Content-Type": "application/json", Accept: "audio/mpeg" },
-        body: JSON.stringify({ text, model_id: "eleven_multilingual_v2", voice_settings: { stability: 0.48, similarity_boost: 0.72 } }),
-        signal: AbortSignal.timeout(30000)
-      }
-    );
-    if (response.ok) return { response, provider: "elevenlabs" };
-    console.error("ElevenLabs TTS failed:", response.status);
-  }
-
-  if (env.SIXTYDB_API_KEY && env.SIXTYDB_VOICE_ID) {
-    const response = await fetch("https://api.60db.ai/tts-synthesize", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + env.SIXTYDB_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text, voice_id: env.SIXTYDB_VOICE_ID, speed: 1.0, stability: 50, similarity: 75,
-        audio_config: { audio_encoding: "LINEAR16", sample_rate_hertz: 24000 }
-      }),
-      signal: AbortSignal.timeout(30000)
-    });
-    const data = await response.json().catch(() => ({}));
-    if (response.ok && data.success && data.audio_base64) {
-      const audio = Uint8Array.from(atob(data.audio_base64), ch => ch.charCodeAt(0));
-      return { response: new Response(audio, { headers: { "Content-Type": "audio/wav" } }), provider: "sixtydb" };
-    }
-    console.error("60dB TTS failed:", response.status);
-  }
-
-  if (env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION && env.AZURE_SPEECH_VOICE) {
-    const ssml = '<speak version="1.0" xml:lang="' + escapeVoiceXml(locale) + '"><voice name="' +
-      escapeVoiceXml(env.AZURE_SPEECH_VOICE) + '">' + escapeVoiceXml(text) + "</voice></speak>";
-    const response = await fetch(
-      "https://" + env.AZURE_SPEECH_REGION + ".tts.speech.microsoft.com/cognitiveservices/v1",
-      {
-        method: "POST",
-        headers: {
-          "Ocp-Apim-Subscription-Key": env.AZURE_SPEECH_KEY,
-          "Content-Type": "application/ssml+xml",
-          "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3"
-        },
-        body: ssml,
-        signal: AbortSignal.timeout(30000)
-      }
-    );
-    if (response.ok) return { response, provider: "azure_speech" };
-    console.error("Azure TTS failed:", response.status);
-  }
-
-  throw new EchoError("لا يوجد محرك تحويل نص إلى صوت مُهيأ لهذه الجلسة.", 503);
+  // No paid speech provider is called. Arabic playback falls back to the browser's
+  // installed speech voice; the user's words are still transcribed in Cloudflare.
+  throw new EchoError(
+    locale.toLowerCase().startsWith("ar")
+      ? "تحويل الرد العربي إلى صوت سحابي مجاني غير متاح حاليًا؛ استخدم الصوت العربي المتاح في المتصفح."
+      : "لا يوجد محرك تحويل نص إلى صوت سحابي مجاني مُهيأ. استخدم صوت المتصفح.",
+    503
+  );
 }
 
 // =====================================
@@ -2647,7 +2589,7 @@ export default {
         shardBindingsRequired: 9,
         newAccountShardingReady: configuredShardCount(env) === 9,
         conversationSync: true,
-        voice: env.GEMINI_API_KEY ? "gemini-live-configured-with-browser-fallback" : "browser",
+        voice: "cloudflare-whisper-with-browser-tts-fallback",
         audioStorage: false,
         imageStorage: false,
         evolutionConnection: Boolean(
@@ -2922,7 +2864,7 @@ export default {
           version: VERSION,
           automaticRouting: true,
           providers: getVoiceProviderStatus(env),
-          fallback: "browser_speech"
+          fallback: "browser_speech", freeCloudVoice: true
         }, 200, origin);
       }
 
