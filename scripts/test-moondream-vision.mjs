@@ -43,14 +43,14 @@ const quota = await analyzeImagesWithMoondream([imageA, imageB], "حلل", {
   }
 });
 assert.equal(deniedCalls, 1, "stop processing remaining images after quota exhaustion");
-assert.match(quota.warning, /الحصة المجانية/);
+assert.match(quota.warning, /حد الحصة أو السعة/);
 assert.doesNotMatch(quota.warning, /Gemini/i);
 
 const empty = await analyzeImagesWithMoondream([], "", env);
 assert.deepEqual(empty, { description: "", warning: "" });
 
 
-assert.deepEqual(selectMoondreamTask("حدد مكان الهاتف في الصورة"), { task: "point", target: "الهاتف في الصورة" });
+assert.deepEqual(selectMoondreamTask("حدد مكان الهاتف في الصورة"), { task: "point", target: "الهاتف" });
 assert.deepEqual(selectMoondreamTask("اكتشف كل الأشخاص"), { task: "detect", target: "كل الأشخاص" });
 assert.deepEqual(selectMoondreamTask("ما الذي يظهر في الصورة؟"), { task: "query", target: "" });
 
