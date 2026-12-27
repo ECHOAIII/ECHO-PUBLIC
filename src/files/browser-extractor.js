@@ -25,13 +25,13 @@ export async function createEchoOcrWorker(){
   corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1"
  });
 }
-export async function ocrImageSource(source){
- let worker;
+export async function ocrImageSource(source, sharedWorker = null){
+ let worker=sharedWorker, ownsWorker=false;
  try{
-  worker=await createEchoOcrWorker();
+  if(!worker){worker=await createEchoOcrWorker();ownsWorker=true;}
   const result=await worker.recognize(source);
   return String(result?.data?.text||"").trim();
- }finally{if(worker)await worker.terminate().catch(()=>{})}
+ }finally{if(ownsWorker&&worker)await worker.terminate().catch(()=>{})}
 }
 export async function extractPdfText(file){
  if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF.");
