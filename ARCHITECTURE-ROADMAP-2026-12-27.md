@@ -283,3 +283,13 @@ Track active source lines separately from tests and documentation. Do not count 
 - Scanned PDF OCR is also constrained by device class: up to 10 scanned pages at a lower render scale on phones/tablets, versus up to 40 on desktop. Each page canvas is released even if rendering or recognition fails.
 - The interface gives an explicit processing notice before local extraction starts. This does not guarantee that every mobile browser supports OCR; real-device acceptance is still required.
 - No database changes and no paid OCR/vision API added. Local OCR extracts visible text only; it does not understand the full visual meaning of a photo or guarantee handwriting recognition.
+
+
+## OCR quality and transparency milestone — 2026-12-27
+
+- Added a detailed local OCR result API that returns extracted text, Tesseract's confidence score when available, and a low-confidence flag. The existing text-only OCR helper remains compatible.
+- Image attachments now carry the OCR confidence into the model context. Low-confidence results explicitly tell ECHO and the user to verify the text against the original image instead of treating it as certain.
+- Scanned PDF pages include the confidence estimate when Tesseract provides one. The skipped-page notice now reports the actual device-specific cap (10 on mobile, 40 on desktop) rather than incorrectly hardcoding 40.
+- Regression tests cover confidence clamping/reporting, worker cleanup, mobile page caps, and confidence labels.
+- This remains free, local OCR: it extracts text, not scene semantics, object identification, chart interpretation, or general visual understanding. Ordinary chat intentionally sends no image bytes to a paid vision endpoint. Full visual understanding requires a separately chosen local vision model or explicit approval for a remote vision provider; neither is silently enabled.
+- No Worker, database, or secret changes in this milestone.
