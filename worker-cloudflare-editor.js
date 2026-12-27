@@ -1,7 +1,7 @@
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
 import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
-import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents } from "./src/brain/agent-orchestrator.js";
+import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
 import {
@@ -1522,9 +1522,11 @@ async function generateReply(env, messages, context, options = {}) {
         extractReply: extractModelReply
       });
       if (specialistTeam.used && conversation[0]) {
-        conversation[0].content += "\n\nنتائج المتخصصين المستقلين (للاستفادة النقدية فقط):\n" +
-          specialistTeam.findings.map(item => "[" + item.role + "]\n" + item.content).join("\n\n") +
-          "\n\nقيّم هذه النتائج ولا تتبعها إذا تعارضت مع الحقائق أو طلب المستخدم.";
+        const sharedContext = buildSharedAgentContext(specialistTeam.findings, 6000);
+        if (sharedContext.used) {
+          conversation[0].content += "\n\n" + sharedContext.text +
+            "\n\nادمج النقاط المتوافقة فقط، واحتفظ بالخلافات الجوهرية، وتحقق من كل استنتاج مقابل المعطيات الأصلية.";
+        }
       }
     } catch (specialistError) {
       console.warn("ECHO specialist agents unavailable; continuing with the primary model.");
