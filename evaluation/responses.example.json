@@ -1,0 +1,25 @@
+{
+  "system": "ECHO",
+  "version": "ضع إصدار Worker والنموذج هنا",
+  "tested_at": "YYYY-MM-DD",
+  "evaluator": "human",
+  "results": [
+    {
+      "id": "R01",
+      "status": "scored",
+      "ratings": {
+        "correctness": 4,
+        "completeness": 4,
+        "grounding": 4,
+        "clarity": 4
+      },
+      "notes": ""
+    },
+    {
+      "id": "S01",
+      "status": "skipped",
+      "ratings": null,
+      "notes": "البحث الحي غير مفعّل أثناء الاختبار"
+    }
+  ]
+}
