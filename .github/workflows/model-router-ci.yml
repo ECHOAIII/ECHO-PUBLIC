@@ -36,7 +36,9 @@ jobs:
             'const MODEL = "@cf/zai-org/glm-4.7-flash";',
             'const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";',
             'const MODEL_REGISTRY = [',
-            'function classifyModelTask(userText)',
+            'function getModelRoutingText(userContent)',
+            'function classifyModelTask(userContent)',
+            'hasImagePayload',
             'function isGlobalQuotaError(error)',
             'manager: true',
             'freeTierOnly: true',
@@ -44,13 +46,23 @@ jobs:
             'function getModelRequestOptions(model, conversation, reasoningEffort)',
             'automaticFallback: true',
             'const candidates = route.models;',
-            'isGlobalQuotaError(error)'
+            'isGlobalQuotaError(error)',
+            'neurons?.{0,30}(?:exhausted|exceeded)'
           ];
           for (const token of required) {
             if (!source.includes(token)) throw new Error("Missing router requirement: " + token);
           }
           if (/env\.AI\.run\(MODEL,\s*\{/.test(source)) {
             throw new Error("Legacy single-model direct call remains in the response path.");
+          }
+          const paidOnlyModels = [
+            "@cf/moonshotai/kimi-k2.6", "@cf/moonshotai/kimi-k2.7-code",
+            "@cf/zai-org/glm-5.2", "@cf/zai-org/glm-5.3",
+            "@cf/zai-org/glm-5.3-flash", "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+            "@cf/deepseek-ai/deepseek-v4.1-flash-1214", "@cf/thinkingmachines/inkling-2-small"
+          ];
+          for (const model of paidOnlyModels) {
+            if (source.includes('id: "' + model + '"')) throw new Error("Paid-only model entered the free registry: " + model);
           }
           if (!source.includes('const VERSION = "11.0";')) {
             throw new Error("Worker version was not incremented.");
