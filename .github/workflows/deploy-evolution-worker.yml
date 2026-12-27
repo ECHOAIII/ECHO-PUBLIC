@@ -19,18 +19,19 @@ concurrency:
 jobs:
   deploy-evolution-worker:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: evolution-worker
     steps:
       - name: Checkout isolated Evolution Worker
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: echo-evolution
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
@@ -45,8 +46,11 @@ jobs:
           npm run check
           npm test
 
+      - name: Verify Wrangler deployment bundle without publishing
+        run: npm run build:check
+
       - name: Deploy only the isolated Evolution Worker
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           command: deploy
