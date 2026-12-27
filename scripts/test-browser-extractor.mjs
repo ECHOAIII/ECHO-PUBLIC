@@ -61,6 +61,7 @@ try{
  assert.equal(workerCalls[0].language,"ara+eng");
  assert.equal(workerCalls[0].threads,1);
  assert.equal(workerCalls[0].options.workerBlobURL,true);
+ assert.equal(workerCalls[0].options.cacheMethod,"write");
  assert.equal(workerCalls[1].options.workerBlobURL,false);
  assert.match(workerCalls[1].options.langPath,/tessdata/);
  assert.equal(await ocrImageSource("image-data",worker),"مرحبا ECHO");
@@ -75,4 +76,33 @@ try{
  else globalThis.window=originalWindow;
 }
 
-console.log("ECHO browser file extraction core and mobile OCR tests passed.");
+
+// Failed CDN script loads must be retryable without reloading the page.
+const savedWindow=globalThis.window;
+const savedDocument=globalThis.document;
+let scriptAttempts=0;
+const retryWorker={async recognize(){return {data:{text:"retry ok"}}},async terminate(){}};
+globalThis.window={};
+globalThis.document={
+ createElement(){return {async:true,src:"",onload:null,onerror:null}},
+ head:{appendChild(script){
+  scriptAttempts++;
+  if(scriptAttempts===1)queueMicrotask(()=>script.onerror?.());
+  else queueMicrotask(()=>{
+   globalThis.window.Tesseract={async createWorker(){return retryWorker}};
+   script.onload?.();
+  });
+ }}
+};
+try{
+ const retryModule=await import("../src/files/browser-extractor.js?ocr-loader-retry");
+ await assert.rejects(()=>retryModule.createEchoOcrWorker(),/تعذر تحميل مكتبة OCR/);
+ const recovered=await retryModule.createEchoOcrWorker();
+ assert.equal(recovered,retryWorker);
+ assert.equal(scriptAttempts,2,"a failed OCR library download should be retried");
+}finally{
+ if(savedWindow===undefined)delete globalThis.window;else globalThis.window=savedWindow;
+ if(savedDocument===undefined)delete globalThis.document;else globalThis.document=savedDocument;
+}
+
+console.log("ECHO browser file extraction, mobile OCR, and loader retry tests passed.");
