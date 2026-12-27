@@ -8,7 +8,7 @@ This change adds a private B2 S3-compatible storage helper and authenticated Wor
 - `GET /files/download?id=<file_id>`: returns a short-lived presigned GET URL only to the owning authenticated visitor.
 - `POST /files/delete`: deletes only the caller's own object and marks its metadata deleted.
 
-The browser uploads bytes directly to B2; file bytes do not pass through the Worker. Presigned URLs expire after 10 minutes for upload and 5 minutes for download. This initial phase supports a single PUT per file (up to 100 MiB enforced by the Worker). Resumable/multipart uploads and frontend picker integration are a separate phase and are not claimed to be implemented here.
+The browser uploads bytes directly to B2; file bytes do not pass through the Worker. Presigned URLs expire after 10 minutes for upload and 5 minutes for download. This initial phase supports a single PUT per file. The Worker validates the declared size (maximum 100 MiB) and checks the actual stored size before marking a file ready; a size mismatch triggers a best-effort object delete. A presigned PUT URL itself is a bearer capability, so do not distribute or log it. Resumable/multipart uploads and frontend picker integration are a separate phase and are not claimed to be implemented here.
 
 ## Required Worker secrets
 
@@ -32,7 +32,8 @@ Configure the private bucket's CORS rules to allow the ECHO site origin `https:/
 
 ## Important limitations
 
-- A presigned URL is a bearer capability: anyone possessing it can perform its one permitted operation until it expires. Do not log or persist returned URLs.
+- A presigned URL is a bearer capability: anyone possessing it can perform its one permitted operation until it expires. Do not log or persist returned URLs. The presigned PUT is not a substitute for a full resumable-upload quota system; add multipart limits and stale-pending cleanup before broad public rollout.
 - The application checks ownership before issuing download/delete URLs. Keep all metadata access scoped by both `file_id` and authenticated `visitor_id`.
+- The bucket is configured to keep all versions. A B2 delete request can hide the current file version while older versions remain retained; permanent version purging needs a separate, carefully reviewed retention workflow.
 - This phase is not unlimited in practical terms. B2 account quotas, pricing, request limits, object size rules, and Cloudflare limits still apply.
 - Do not deploy until migration and B2 CORS are configured and the route tests pass.
