@@ -2585,6 +2585,7 @@ button{
  #deviceVoiceModal .device-panel{padding:15px!important}
 }
 
+.tasks-modal{position:fixed;inset:0;z-index:170;display:none;align-items:center;justify-content:center;background:#000b;padding:16px}.tasks-modal.show{display:flex}.tasks-panel{width:min(760px,100%);max-height:86vh;overflow:auto;background:var(--sidebar,#202020);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:18px;padding:20px}.tasks-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.tasks-head h2{font-size:18px;margin:0 0 4px}.tasks-head p{font-size:12px;color:var(--muted,#999);margin:0}.tasks-head button{width:36px;height:36px;border:0;border-radius:50%;background:var(--surface2,#333);color:var(--text,#eee);font-size:22px}.tasks-status{font-size:12px;color:var(--muted,#999);padding:10px 12px;border:1px solid var(--border,#444);border-radius:10px;margin-bottom:12px}.tasks-status.error{color:#e58b83}.tasks-list{display:grid;gap:10px}.task-history-card,.task-progress-card{border:1px solid var(--border,#444);background:var(--surface,#292929);border-radius:12px;padding:13px;margin-top:12px}.task-history-card h3,.task-progress-card h4{font-size:13px;margin:0 0 8px;line-height:1.6}.task-history-meta{font-size:11px;color:var(--muted,#999);margin:5px 0 9px}.task-history-card button{border:1px solid var(--border,#555);background:var(--surface2,#333);color:var(--text,#eee);border-radius:8px;padding:7px 10px;font-size:11px}.task-progress-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.task-progress-top small{color:var(--muted,#999);font-size:10px}.task-progress-track{height:6px;background:var(--surface2,#444);border-radius:20px;overflow:hidden;margin:9px 0}.task-progress-fill{height:100%;background:var(--green,#10a37f);border-radius:20px}.task-progress-steps{display:grid;gap:6px;margin-top:9px}.task-progress-step{display:flex;gap:8px;align-items:flex-start;font-size:11px;line-height:1.7;color:var(--muted,#aaa)}.task-progress-step strong{color:var(--text,#eee);font-weight:600}.task-progress-step[data-status="completed"] .task-step-mark{color:#58c99a}.task-progress-step[data-status="blocked"],.task-progress-step[data-status="failed"]{color:#e39a91}.task-step-mark{width:16px;flex:0 0 16px;text-align:center}
 </style>
 </head>
 
@@ -2600,6 +2601,7 @@ button{
   <button class="side-action primary-nav" id="newChat"><span class="ico">＋</span>محادثة جديدة</button>
   <button class="side-action" id="deviceVoiceBtn" type="button" title="التحكم في Windows بالصوت وفهم الشاشة"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M9 10v2m3-5v7m3-4v4"/></svg></span>التحكم بالجهاز</button>
   <button class="side-action" id="cloudFilesBtn" type="button"><span class="ico">☁</span>ملفاتي السحابية</button>
+  <button class="side-action" id="tasksBtn" type="button"><span class="ico">✓</span>مهامي المحفوظة</button>
  </div>
  <div class="section-label sidebar-section-title">المثبتة</div>
  <div class="sidebar-hint">ثبّت محادثاتك المهمة لتظهر هنا</div>
@@ -2689,6 +2691,14 @@ button{
  <button data-action="clear">حذف جميع المحادثات</button>
 </div>
 
+
+<div class="tasks-modal" id="tasksModal" role="dialog" aria-modal="true" aria-labelledby="tasksHeading">
+ <section class="tasks-panel">
+  <header class="tasks-head"><div><h2 id="tasksHeading">مهام ECHO</h2><p>خطط التنفيذ المحفوظة في حسابك</p></div><button id="closeTasksModal" type="button" aria-label="إغلاق">×</button></header>
+  <div id="tasksStatus" class="tasks-status" aria-live="polite">جار تحميل المهام...</div>
+  <div id="tasksList" class="tasks-list"></div>
+ </section>
+</div>
 
 <div class="memory-modal" id="memoryCenterModal" role="dialog" aria-modal="true" aria-labelledby="memoryCenterHeading">
  <section class="memory-panel">
@@ -3182,6 +3192,8 @@ function createMessage(m,index){
   const avatar=document.createElement("div");avatar.className="assistant-avatar";avatar.textContent="E";
   const body=document.createElement("div");body.className="assistant-body";
   body.innerHTML=renderMarkdown(m.content||"");enhanceCode(body);
+  if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}
+  if(m.calculation?.verified){const calc=document.createElement("div");calc.className="task-history-meta";calc.textContent="✓ حساب آلي تم التحقق منه: "+(m.calculation.expression||"")+" = "+(m.calculation.value||"");body.append(calc)}
   if(m.generatedImageData){const image=document.createElement("img");image.src=m.generatedImageData;image.className="message-image";image.alt="صورة أنشأها ECHO";image.loading="lazy";body.append(image)}
   else if(m.generatedImage){const note=document.createElement("div");note.className="file-label";note.textContent="🖼 تم إنشاء الصورة في الجلسة السابقة؛ أعد إنشاءها لعرضها مرة أخرى.";body.append(note)}
   const tools=document.createElement("div");tools.className="message-tools";
@@ -3818,7 +3830,7 @@ async function requestReply(prepared){
   if(!reply)throw Error("لم يصل رد من ECHO");
 
   $("typing")?.remove();
-  addAssistant(reply);
+  addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null});
   if(data.memorySaveQueued===true && body.memoryConsent===true){
    void pollPendingMemorySuggestions();
   }
@@ -3838,9 +3850,9 @@ async function requestReply(prepared){
  }
 }
 
-function addAssistant(text){
+function addAssistant(text,metadata={}){
  const chat=current();if(!chat)return;
- chat.messages.push({role:"assistant",content:String(text||"")});
+ chat.messages.push({role:"assistant",content:String(text||""),taskPlan:metadata.taskPlan||null,calculation:metadata.calculation||null});
  save();renderAll();
 }
 $("sendBtn").onclick=sendMessage;
@@ -4149,6 +4161,67 @@ $("stopAudioBtn").onclick=()=>{
 $("voiceModal").addEventListener("click",e=>{if(e.target===$("voiceModal"))closeVoiceMode()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&voiceMode)closeVoiceMode()});
 
+
+/* TASK CHECKPOINTS — Worker 12.0 */
+const taskStatusLabels={planned:"مخططة",running:"قيد التنفيذ",completed:"اكتملت",failed:"فشلت",blocked:"متوقفة"};
+const taskStepLabels={pending:"لم تبدأ",running:"قيد التنفيذ",completed:"اكتملت",failed:"فشلت",blocked:"متوقفة"};
+function taskProgressElement(plan){
+ if(!plan||!Array.isArray(plan.steps))return null;
+ const card=document.createElement("section");card.className="task-progress-card";
+ const completed=Number(plan.completedSteps)||plan.steps.filter(step=>step.status==="completed").length;
+ const total=plan.steps.length,percent=total?Math.round(completed/total*100):0;
+ const top=document.createElement("div");top.className="task-progress-top";
+ const heading=document.createElement("h4");heading.textContent="متابعة المهمة";
+ const status=document.createElement("small");status.textContent=(taskStatusLabels[plan.status]||"قيد المتابعة")+" · "+completed+"/"+total;
+ top.append(heading,status);card.append(top);
+ const track=document.createElement("div");track.className="task-progress-track";
+ const fill=document.createElement("div");fill.className="task-progress-fill";fill.style.width=percent+"%";track.append(fill);card.append(track);
+ const list=document.createElement("div");list.className="task-progress-steps";
+ for(const step of plan.steps){
+  const row=document.createElement("div");row.className="task-progress-step";row.dataset.status=step.status||"pending";
+  const mark=document.createElement("span");mark.className="task-step-mark";mark.textContent=step.status==="completed"?"✓":step.status==="blocked"||step.status==="failed"?"!":step.status==="running"?"◌":"○";
+  const label=document.createElement("span");label.textContent=(step.title||"خطوة")+" — "+(taskStepLabels[step.status]||"لم تبدأ");
+  row.append(mark,label);list.append(row);
+ }
+ card.append(list);return card;
+}
+async function openTasksModal(){
+ $("tasksModal").classList.add("show");$("tasksStatus").classList.remove("error");
+ $("tasksStatus").textContent="جار تحميل المهام المحفوظة...";$("tasksList").innerHTML="";
+ if(!sessionToken||!echoAccount.authenticated){$("tasksStatus").textContent="فعّل حسابك أولًا لعرض المهام المحفوظة.";return}
+ try{
+  const response=await fetch(API_URL+"/tasks?limit=30",{headers:{Authorization:"Bearer "+sessionToken},cache:"no-store"});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok){if(response.status===401){clearSession();showRecoveryForm("انتهت صلاحية جلستك.");}throw Error(data.error||"تعذر تحميل المهام.");}
+  const tasks=Array.isArray(data.tasks)?data.tasks:[];
+  $("tasksStatus").textContent=tasks.length?"عدد المهام المحفوظة: "+tasks.length:"لا توجد مهام محفوظة حتى الآن.";
+  for(const task of tasks){
+   const card=document.createElement("article");card.className="task-history-card";
+   const title=document.createElement("h3");title.textContent=task.goal||"مهمة بدون عنوان";
+   const meta=document.createElement("div");meta.className="task-history-meta";meta.textContent=(taskStatusLabels[task.status]||task.status||"قيد المتابعة")+" · "+(Number(task.completedSteps)||0)+"/"+(Number(task.stepCount)||0)+" خطوة";
+   const button=document.createElement("button");button.type="button";button.textContent="عرض التفاصيل";button.onclick=()=>showTaskDetails(task.taskId,button);
+   card.append(title,meta,button);$("tasksList").append(card);
+  }
+ }catch(error){$("tasksStatus").textContent=error.message||"تعذر تحميل المهام.";$("tasksStatus").classList.add("error")}
+}
+async function showTaskDetails(taskId,button){
+ if(button)button.disabled=true;
+ try{
+  const response=await fetch(API_URL+"/tasks?taskId="+encodeURIComponent(taskId),{headers:{Authorization:"Bearer "+sessionToken},cache:"no-store"});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"تعذر تحميل تفاصيل المهمة.");
+  if(!data.task)throw Error("لم يتم العثور على المهمة.");
+  $("tasksList").querySelector(".task-detail-view")?.remove();
+  const detail=document.createElement("section");detail.className="task-history-card task-detail-view";
+  const title=document.createElement("h3");title.textContent=data.task.goal||"تفاصيل المهمة";detail.append(title);
+  const progress=taskProgressElement(data.task);if(progress)detail.append(progress);
+  $("tasksList").prepend(detail);
+ }catch(error){$("tasksStatus").textContent=error.message||"تعذر تحميل التفاصيل.";$("tasksStatus").classList.add("error")}
+ finally{if(button)button.disabled=false}
+}
+$("tasksBtn").onclick=()=>{closeSide();void openTasksModal()};
+$("closeTasksModal").onclick=()=>$("tasksModal").classList.remove("show");
+$("tasksModal").addEventListener("click",event=>{if(event.target===$("tasksModal"))$("tasksModal").classList.remove("show")});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")$("tasksModal")?.classList.remove("show")});
 
 /* PRIVATE MEMORY REVIEW CENTER */
 let pendingMemorySuggestions=[];
