@@ -27,10 +27,10 @@ for (const id of requiredIds) {
   const count = (html.match(new RegExp(`\\bid=["']${id}["']`, "g")) || []).length;
   if (count !== 1) throw new Error(`Expected exactly one element with id=${id}; found ${count}.`);
 }
-if (/\\bid=["']confirmDeviceVoice["']/.test(html)) {
+if (/\bid=["']confirmDeviceVoice["']/.test(html)) {
   throw new Error("Stale confirmDeviceVoice control remains in index.html.");
 }
-const allIds = [...html.matchAll(/\\bid=["']([^"']+)["']/g)].map((match) => match[1]);
+const allIds = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map((match) => match[1]);
 const duplicates = allIds.filter((id, index) => allIds.indexOf(id) !== index);
 if (duplicates.length) throw new Error(`Duplicate HTML id(s): ${[...new Set(duplicates)].join(", ")}`);
 if (!html.includes('liveApi("/voice/transcribe"')) {
