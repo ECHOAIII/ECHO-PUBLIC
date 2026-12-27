@@ -42,6 +42,9 @@ jobs:
       - name: Check standalone Cloudflare dashboard Worker syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
 
+      - name: Test model routing and voice fast path
+        run: node scripts/test-model-router.mjs
+
       - name: Check inline frontend JavaScript
         run: node scripts/check-frontend.mjs
 
