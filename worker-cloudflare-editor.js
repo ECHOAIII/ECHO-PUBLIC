@@ -3035,8 +3035,8 @@ export default {
           imageAnalysisConsent: body.imageAnalysisConsent === true
         });
         const agentPlan = planAgentTeam(cognitionPlan);
-        const taskPlan = createTaskPlan({ goal: userText, intent: cognitionPlan.intent });
-        const taskInstruction = buildTaskExecutionInstruction(taskPlan);
+        const taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent });
+        const taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
 
         // Persist the user's consent choice.
         await env.DB.prepare(`
