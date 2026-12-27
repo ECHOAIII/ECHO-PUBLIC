@@ -2160,8 +2160,8 @@ function classifyModelTask(userContent) {
 function selectModelRoute(userContent, voiceMode = false) {
   const userText = getModelRoutingText(userContent);
   if (voiceMode) {
-    const remainingIds = MODEL_REGISTRY.slice().sort((a, b) => b.priority - a.priority).map(model => model.id).filter(id => id !== MODEL);
-    return { primary: MODEL, fallback: remainingIds[0] || REASONING_MODEL, models: [MODEL, ...remainingIds], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
+    const voiceFallbacks = ["@cf/openai/gpt-oss-20b", "@cf/ibm-granite/granite-4.0-h-micro", REASONING_MODEL];
+    return { primary: MODEL, fallback: voiceFallbacks[0], models: [MODEL, ...voiceFallbacks], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
   }
   const reasoningEffort = getReasoningEffort(userText);
   const taskTags = classifyModelTask(userContent);
