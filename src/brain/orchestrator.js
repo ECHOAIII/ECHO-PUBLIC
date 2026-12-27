@@ -23,7 +23,8 @@ export function planCognition(input = {}) {
 
   if (/[\u0600-\u06FF]/.test(text)) tags.add("arabic");
   if (hasAny(text, /(?:كود|برمجة|برنامج|برمج|بايثون|جافا|جافاسكريبت|تصحيح|debug|code|coding|refactor|implement|software|api)/i)) tags.add("code");
-  if (hasAny(text, /(?:حلل|تحليل عميق|استدلال|برهن|أثبت|اشتق|رياضيات|معادلة|منطق|خطوة بخطوة|reasoning|proof|derive|deep analysis|complex)/i)) tags.add("reasoning");
+  if (hasAny(text, /(?:احسب|حساب|معادلة|رياضيات|نسبة|كم يساوي|calculate|equation|math)/i)) tags.add("calculation");
+  if (hasAny(text, /(?:حلل|تحليل عميق|استدلال|برهن|أثبت|اشتق|منطق|خطوة بخطوة|reasoning|proof|derive|deep analysis|complex)/i)) tags.add("reasoning");
   if (hasAny(text, /(?:بحث|مصادر|دراسة|بحث علمي|مراجع|ورقة علمية|research|citations|literature review)/i)) tags.add("research");
   if (hasAny(text, /(?:بسرعة|باختصار|سريع|quick|brief|short answer)/i) || voiceMode) tags.add("fast");
   if (imageCount || hasAny(text, /(?:صورة|صور|الصورة|حلل الصورة|image|photo|screenshot|vision)/i)) tags.add("vision");
@@ -37,7 +38,7 @@ export function planCognition(input = {}) {
   else if (imageCount && imageAnalysisRequested) intent = "image_understanding";
   else if (tags.has("reasoning")) intent = "deep_reasoning";
   else if (attachmentCount) intent = "file_analysis";
-  else if (hasAny(text, /(?:احسب|حساب|معادلة|رياضيات|نسبة|كم يساوي|calculate|equation|math)/i)) intent = "calculation";
+  else if (tags.has("calculation")) intent = "calculation";
 
   const complexity = text.length > 1800 || tags.has("reasoning") || tags.has("code") || tags.has("research") || attachmentCount > 1
     ? "high"
