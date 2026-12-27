@@ -3670,6 +3670,9 @@ async function sendMessage(){
    }
   }
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
+  if(prepared.images?.length&&!$("visionConsent")?.checked){
+   prepared.attachments.push({name:"تنبيه الخصوصية للصور",status:"vision_not_authorized",method:"per_message_consent",text:"لم تُرسل الصورة إلى نموذج الفهم البصري. يستطيع ECHO استخدام النص المستخرج محلياً فقط. إذا أردت وصف الأشياء والمشهد، فعّل خيار السماح بتحليل الصور عبر Cloudflare AI لهذه الرسالة."});
+  }
   addUserMessage(userText,prepared);
   userMessageAdded=true;
   const reply=shouldGenerateImage(userText,prepared)
@@ -3686,6 +3689,7 @@ async function sendMessage(){
   else alert("تعذر إرسال الرسالة: "+(e.message||"خطأ غير معروف"));
   return false;
  }finally{
+  if($("visionConsent"))$("visionConsent").checked=false;
   setSending(false);$("prompt").focus();
  }
 }
