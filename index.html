@@ -2524,6 +2524,39 @@ button{
 .echo-native-dialog-actions button:focus-visible{outline:2px solid var(--accent,#78d9bd);outline-offset:3px}
 @media(prefers-reduced-motion:no-preference){.echo-native-dialog[open]{animation:echoDialogIn .16s ease-out}}
 
+
+/* DEVICE CONTROLS — prevent SVG/text collisions across themes and viewport sizes */
+#deviceModal .device-panel,
+#deviceVoiceModal .device-panel{box-sizing:border-box;min-width:0}
+#deviceModal .device-panel button,
+#deviceVoiceModal .device-panel button{
+ box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+ gap:8px;min-width:0;max-width:100%;white-space:normal!important;
+ overflow-wrap:anywhere;line-height:1.5!important;text-align:center;
+}
+#deviceModal .device-panel button svg,
+#deviceVoiceModal .device-panel button svg{
+ display:block;flex:0 0 18px;width:18px;height:18px;
+ margin:0!important;vertical-align:middle;pointer-events:none;
+}
+#deviceModal .device-actions,
+#deviceVoiceModal .device-voice-controls{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px!important;align-items:stretch}
+#deviceModal .device-actions button,
+#deviceVoiceModal .device-voice-controls button{width:100%;min-height:46px;padding:10px 12px!important}
+#deviceVoiceModal .device-panel>button{width:100%;min-height:44px;padding:11px 13px!important}
+#deviceVoiceModal #deviceVisionGoal{box-sizing:border-box;min-width:0}
+#deviceVoiceModal .device-status,
+#deviceVoiceModal .device-note,
+#deviceVoiceModal .device-voice-hint{max-width:100%;overflow-wrap:anywhere}
+#deviceVoiceModal .device-live-stage{width:100%;box-sizing:border-box;min-width:0}
+#deviceVoiceModal .device-pointer-pad{max-width:100%;box-sizing:border-box}
+@media(max-width:480px){
+ #deviceModal .device-actions,
+ #deviceVoiceModal .device-voice-controls{grid-template-columns:minmax(0,1fr)!important}
+ #deviceModal .device-panel,
+ #deviceVoiceModal .device-panel{padding:15px!important}
+}
+
 </style>
 </head>
 
