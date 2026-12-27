@@ -3265,26 +3265,35 @@ function renderFiles(){
   chip.append(name,x);box.append(chip);
  });
 }
-function dataURL(file){
- return new Promise((resolve,reject)=>{
-  const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);
- });
-}
 async function compressImage(file){
- const src=await dataURL(file),img=new Image();img.src=src;
- await new Promise((res,rej)=>{img.onload=res;img.onerror=rej});
- const memory=Number(navigator.deviceMemory)||0;
- const mobile=window.matchMedia?.("(max-width: 760px)").matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
- const maxSide=mobile||(memory>0&&memory<=4)?1100:1500;
- const scale=Math.min(1,maxSide/Math.max(img.width,img.height));
- const c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
- const ctx=c.getContext("2d",{alpha:false});
- if(!ctx)throw Error("المتصفح لا يدعم تجهيز الصور.");
- ctx.drawImage(img,0,0,c.width,c.height);
- let q=.82,result=c.toDataURL("image/jpeg",q);
- while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){q-=.1;result=c.toDataURL("image/jpeg",q)}
- if(result.length*.75>MAX_IMAGE_BYTES)throw Error("تعذر ضغط الصورة إلى الحجم المسموح.");
- return result;
+ const maxInputBytes=15*1024*1024;
+ if(Number(file.size)>maxInputBytes)throw Error("حجم الصورة الأصلية أكبر من 15 ميجابايت. قلّل حجمها أو اختر نسخة أصغر.");
+ const objectUrl=URL.createObjectURL(file),img=new Image();
+ let canvas=null;
+ try{
+  img.src=objectUrl;
+  await new Promise((res,rej)=>{img.onload=res;img.onerror=()=>rej(Error("تعذر فتح الصورة على هذا الجهاز."))});
+  const pixels=img.width*img.height;
+  if(!img.width||!img.height||pixels>40_000_000)throw Error("أبعاد الصورة كبيرة جدًا للمعالجة الآمنة على الهاتف.");
+  const memory=Number(navigator.deviceMemory)||0;
+  const mobile=window.matchMedia?.("(max-width: 760px)").matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const maxSide=mobile||(memory>0&&memory<=4)?1100:1500;
+  const scale=Math.min(1,maxSide/Math.max(img.width,img.height));
+  canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(img.width*scale));
+  canvas.height=Math.max(1,Math.round(img.height*scale));
+  const ctx=canvas.getContext("2d",{alpha:false});
+  if(!ctx)throw Error("المتصفح لا يدعم تجهيز الصور.");
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  let q=.82,result=canvas.toDataURL("image/jpeg",q);
+  while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){q=Math.max(.35,q-.1);result=canvas.toDataURL("image/jpeg",q)}
+  if(result.length*.75>MAX_IMAGE_BYTES)throw Error("تعذر ضغط الصورة إلى الحجم المسموح.");
+  return result;
+ }finally{
+  img.src="";
+  URL.revokeObjectURL(objectUrl);
+  if(canvas){canvas.width=1;canvas.height=1}
+ }
 }
 // File readers are isolated in a browser module; keep wrappers for the existing UI flow.
 const echoFileExtractorReady = import("./src/files/browser-extractor.js")
@@ -3300,6 +3309,7 @@ async function fallbackExtractText(file){return (await echoFileExtractorReady).f
 async function prepareFiles(input){
  const attachments=[],images=[],previews=[],names=[];
  let imageOcrWorker=null;
+ try{
  const imageFiles=input.filter(f=>(f.type||"").startsWith("image/")||/\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name));
  for(const f of imageFiles){
   names.push(f.name);
@@ -3336,8 +3346,8 @@ async function prepareFiles(input){
   if(!text.trim())text="لم يتم العثور على نص قابل للاستخراج. لا يجوز افتراض محتوى الملف.";
   attachments.push({name:f.name,status,method,text:text.slice(0,30000)});
  }
- if(imageOcrWorker)await imageOcrWorker.terminate().catch(()=>{});
  return {attachments,images,previews,names};
+ }finally{if(imageOcrWorker)await imageOcrWorker.terminate().catch(()=>{})}
 }
 /* TURNSTILE */
 function setTurnstileHelp(message){
