@@ -28,6 +28,13 @@ Purpose: preserve every existing capability while evolving ECHO into a maintaina
 | Evolution Worker on its isolated branch | Evolution service and security tests | Separate from production user data |
 | migrations and schema snapshots | Database evolution artifacts and documentation | Never apply automatically during ordinary code updates |
 
+## 2A. Authentication module extraction (in progress)
+
+- Added `src/auth/session-core.js` as an isolated, runtime-neutral implementation of token encoding, Web Crypto hashing/HMAC, constant-time comparison, bearer-token extraction, shard selection, read-only D1 session authentication, and legacy session verification.
+- Regression tests now exercise the extracted module with synthetic inputs and mocked D1 bindings.
+- The dashboard Worker remains a standalone single-file deployment artifact. Its embedded compatibility implementation has not yet been replaced by a generated bundle from `src/auth/session-core.js`; this is intentionally deferred until a deterministic build-and-parity step is in place.
+- No database schema, records, account sessions, or production secrets were changed.
+
 ## 3. Feature inventory as of 2026-12-27
 
 This is a source-level inventory. It distinguishes implemented code paths from deployment status and experimental integrations.
