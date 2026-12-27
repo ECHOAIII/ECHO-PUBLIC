@@ -3008,13 +3008,13 @@ async function checkDeviceAgent(){
 $("mouseControlBtn").onclick=async()=>{
  $("deviceModal").classList.add("show");
  document.body.style.overflow="hidden";
- const token=sessionStorage.getItem(DEVICE_TOKEN_KEY);
+ const token=localStorage.getItem(DEVICE_TOKEN_KEY);
  if(token){
   try{
    const response=await fetch(DEVICE_AGENT_URL+"/health",{mode:"cors"});
    if(response.ok){setDeviceStatus("تم العثور على البرنامج المحلي. جلسة الربط محفوظة في هذا التبويب.");return}
   }catch(e){}
-  sessionStorage.removeItem(DEVICE_TOKEN_KEY);
+  localStorage.removeItem(DEVICE_TOKEN_KEY);
  }
  await checkDeviceAgent();
 };
@@ -3035,21 +3035,21 @@ $("pairDeviceBtn").onclick=async()=>{
   const response=await fetch(DEVICE_AGENT_URL+"/pair",{method:"POST",mode:"cors",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})});
   const data=await response.json();
   if(!response.ok||!data.ok)throw new Error(data.error||"فشل الربط.");
-  sessionStorage.setItem(DEVICE_TOKEN_KEY,data.token);
+  localStorage.setItem(DEVICE_TOKEN_KEY,data.token);
   $("devicePairCode").value="";
   setDeviceStatus("تم ربط هذا التبويب بالبرنامج المحلي. كل أمر سيطلب موافقة Windows.");
  }catch(e){setDeviceStatus("تعذر الربط: "+e.message)}
  finally{$("pairDeviceBtn").disabled=false}
 };
 $("disconnectDeviceBtn").onclick=()=>{
- sessionStorage.removeItem(DEVICE_TOKEN_KEY);
+ localStorage.removeItem(DEVICE_TOKEN_KEY);
  setDeviceStatus("تم حذف رمز الربط من هذا التبويب. أغلق برنامج الوسيط لإيقاف التحكم المحلي بالكامل.");
 };
 let pendingDeviceAction=null,deviceRecognition=null;
 const deviceVoiceModal=$("deviceVoiceModal");
 $("deviceVoiceBtn").onclick=async()=>{
  deviceVoiceModal.classList.add("show");document.body.style.overflow="hidden";
- if(!sessionStorage.getItem(DEVICE_TOKEN_KEY)){
+ if(!localStorage.getItem(DEVICE_TOKEN_KEY)){
   $("deviceVoiceTranscript").textContent="اربط جهازك أولًا من زر «تفعيل الماوس».";
   $("startDeviceVoice").disabled=true;return;
  }
@@ -3093,7 +3093,7 @@ $("startDeviceVoice").onclick=()=>{
  deviceRecognition.start();
 };
 $("confirmDeviceVoice").onclick=async()=>{
- const token=sessionStorage.getItem(DEVICE_TOKEN_KEY);
+ const token=localStorage.getItem(DEVICE_TOKEN_KEY);
  if(!token||!pendingDeviceAction)return;
  $("confirmDeviceVoice").disabled=true;
  try{
