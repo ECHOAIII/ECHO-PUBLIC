@@ -3124,7 +3124,10 @@ $("mouseControlBtn").onclick=async()=>{
  if(token){
   try{
    const response=await fetch(DEVICE_AGENT_URL+"/health",{mode:"cors"});
-   if(response.ok){setDeviceStatus("تم العثور على البرنامج المحلي. جلسة الربط محفوظة في هذا التبويب.");return}
+   if(response.ok){
+   const state=await response.json();
+   if(state.paired){setDeviceStatus("الوسيط يعمل والربط محفوظ في هذا التبويب.");return}
+  }
   }catch(e){}
   localStorage.removeItem(DEVICE_TOKEN_KEY);
  }
@@ -3149,7 +3152,7 @@ $("deviceModal").addEventListener("click",e=>{
 });
 $("pairDeviceBtn").onclick=async()=>{
  const code=$("devicePairCode").value.trim();
- if(!/^\\d{6}$/.test(code)){setDeviceStatus("أدخل رمزًا صحيحًا من 6 أرقام.");return}
+ if(!/^\d{6}$/.test(code)){setDeviceStatus("أدخل رمزًا صحيحًا من 6 أرقام.");return}
  $("pairDeviceBtn").disabled=true;
  setDeviceStatus("جارٍ ربط الجهاز...");
  try{
@@ -3175,8 +3178,10 @@ $("deviceVoiceBtn").onclick=async()=>{
   $("startDeviceVoice").disabled=true;return;
  }
  try{
-  const h=await fetch(DEVICE_AGENT_URL+"/health",{mode:"cors"});
+  const h=await fetch(DEVICE_AGENT_URL+"/health",{method:"GET",mode:"cors",cache:"no-store"});
   if(!h.ok)throw Error("offline");
+  const state=await h.json();
+  if(!state.paired)throw Error("not_paired");
   $("startDeviceVoice").disabled=false;
  }catch(e){
   $("deviceVoiceTranscript").textContent="الوسيط المحلي غير موجود. ثبّت ECHO Device Agent ثم أعد المحاولة.";
