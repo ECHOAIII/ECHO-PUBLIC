@@ -30,6 +30,9 @@ jobs:
       - name: Verify proposed site file exists
         run: test -s index.html
 
+      - name: Check main API Worker JavaScript syntax
+        run: node --check worker-v10.4.js && node --check b2-storage.js
+
       - name: Check Evolution Worker JavaScript syntax
         working-directory: worker-source/evolution-worker
         run: npm run check
