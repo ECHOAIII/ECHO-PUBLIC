@@ -15,8 +15,11 @@ const FORBIDDEN_CODE = [
   /\bWebSocket\b/i, /\bcrypto\b/i, /\bDeno\b/i, /\bBun\b/i,
   /\bdocument\b/i, /\blocalStorage\b/i, /\bsessionStorage\b/i,
   /\bindexedDB\b/i, /\bWebAssembly\b/i, /\bimportScripts\b/i,
-  /\bglobal\b/i, /\bprototype\b/i, /\bconstructor\b/i
-];
+  /\bglobal\b/i, /\bprototype\b/i, /\bconstructor\b/i,
+  /\bwhile\s*\(/i, /\bfor\s*\(/i, /\bdo\s*\{/i,
+  /\bsetTimeout\s*\(/i, /\bsetInterval\s*\(/i,
+  /\bqueueMicrotask\s*\(/i, /\bPromise\b/i, /\basync\b/i, /\bawait\b/i
+];;
 
 function clean(value, max = 500) {
   return typeof value === "string"
@@ -70,7 +73,7 @@ function parseModelJson(raw) {
   return JSON.parse(text.slice(first, last + 1));
 }
 
-function validateExtensionSource(source) {
+export function validateExtensionSource(source) {
   if (typeof source !== "string" || !source.trim() || source.length > MAX_SOURCE) {
     throw new Error("Extension source is empty or exceeds the size limit.");
   }
@@ -79,6 +82,11 @@ function validateExtensionSource(source) {
   }
   if (/^\s*import\s/m.test(source) || /\bexport\s+\*/.test(source)) {
     throw new Error("Extension imports and wildcard exports are not permitted.");
+  }
+  const exportedFunctions = [...source.matchAll(/\bexport\s+function\s+([A-Za-z_$][\w$]*)\s*\(/g)];
+  for (const match of exportedFunctions) {
+    const calls = source.match(new RegExp("\\b" + match[1] + "\\s*\\(", "g")) || [];
+    if (calls.length > 1) throw new Error("Recursive extension functions are not permitted.");
   }
 }
 
