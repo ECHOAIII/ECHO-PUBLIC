@@ -3604,7 +3604,7 @@ async function sendMessage(){
    for(const file of chosen){
     const saved=await uploadFileToCloud(file);
     prepared.cloudFiles.push({fileId:saved.fileId,fileName:saved.fileName,sizeBytes:saved.sizeBytes});
-    if(/\\.(txt|md|csv|tsv|json|jsonl|log|ya?ml|ini|cfg|xml|html?|svg|m?js|cjs|tsx?|jsx|py|java|c|cpp|cs|css|sql|sh|ps1|bat|toml|env|properties|eml|ics)$/i.test(file.name)){
+    if(/\.(txt|md|csv|tsv|json|jsonl|log|ya?ml|ini|cfg|xml|html?|svg|m?js|cjs|tsx?|jsx|py|java|c|cpp|cs|css|sql|sh|ps1|bat|toml|env|properties|eml|ics|pdf|docx|xlsx)$/i.test(file.name)){
      try{
       const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
       if(cloudText.supported){
