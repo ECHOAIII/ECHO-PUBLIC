@@ -68,6 +68,8 @@ async function createB2PresignedUrl(env, method, objectKey, expiresSeconds = 600
 
 // B2 helpers are inlined below so this file can be pasted into the Cloudflare dashboard editor.
 const MODEL = "@cf/zai-org/glm-4.7-flash";
+const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const MODEL_ROUTER_VERSION = "1.0.0";
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
@@ -2018,13 +2020,59 @@ async function deleteConversation(env, visitorId, body) {
 function getReasoningEffort(userText) {
   const text = String(userText || "");
   const complexIntent =
-    /(?:حلل|تحليل عميق|استدلال|قارن|مقارنة شاملة|صمم|هندس|خطط|برهن|أثبت|اشتق|حل خطوة بخطوة|صحح الكود|اكتشف الخطأ|راجع الكود|بحث علمي|دراسة جدوى|تقرير شامل|خوارزمية|معادلة|احتمالات|إحصاء|قانونياً|طبيًا|تشخيص تفريقي|architecture|debug|deep analysis|compare|design|prove|derive|step by step|comprehensive|research paper)/i.test(text);
+    /(?:حلل|تحليل عميق|استدلال|قارن|مقارنة شاملة|صمم|هندس|خطط|برهن|أثبت|اشتق|حل خطوة بخطوة|صحح الكود|اكتشف الخطأ|راجع الكود|بحث علمي|دراسة جدوى|تقرير شامل|خوارزمية|معادلة|احتمالات|إحصاء|قانونياً|طبيًا|تشخيص تفريقي|اكتب برنامج|طوّر|تطوير|حل مشكلة|اشرح بالتفصيل|architecture|debug|deep analysis|compare|design|prove|derive|step by step|comprehensive|research paper|refactor|implement|optimize)/i.test(text);
   return complexIntent || text.length > 1200 ? "high" : "medium";
+}
+
+function selectModelRoute(userText) {
+  const reasoningEffort = getReasoningEffort(userText);
+  if (reasoningEffort === "high") {
+    return {
+      primary: REASONING_MODEL,
+      fallback: MODEL,
+      tier: "deep_reasoning",
+      reasoningEffort
+    };
+  }
+  return {
+    primary: MODEL,
+    fallback: null,
+    tier: "fast",
+    reasoningEffort
+  };
+}
+
+function getModelRequestOptions(model, conversation, reasoningEffort) {
+  if (model === MODEL) {
+    return {
+      messages: conversation,
+      max_completion_tokens: reasoningEffort === "high" ? 4096 : 3072,
+      reasoning_effort: reasoningEffort,
+      chat_template_kwargs: {
+        enable_thinking: true,
+        clear_thinking: true
+      }
+    };
+  }
+
+  // Gemma 4 has native reasoning support; keep its request schema minimal
+  // and let the model use its documented built-in thinking behavior.
+  return {
+    messages: conversation,
+    max_completion_tokens: 4096
+  };
+}
+
+function extractModelReply(result) {
+  return result?.choices?.[0]?.message?.content ||
+    result?.response ||
+    result?.result ||
+    "";
 }
 
 async function generateReply(env, messages, context) {
   const lastUserMessage = [...messages].reverse().find(message => message.role === "user");
-  const reasoningEffort = getReasoningEffort(lastUserMessage?.content || "");
+  const route = selectModelRoute(lastUserMessage?.content || "");
   const conversation = [
     {
       role: "system",
@@ -2059,40 +2107,36 @@ async function generateReply(env, messages, context) {
     }
   }
 
-  let result;
-
-  try {
-    result = await env.AI.run(MODEL, {
-      messages: conversation,
-      max_completion_tokens: reasoningEffort === "high" ? 4096 : 3072,
-      reasoning_effort: reasoningEffort,
-      chat_template_kwargs: {
-        enable_thinking: true,
-        clear_thinking: true
-      }
-    });
-
-  } catch (error) {
-    console.error(
-      "Cloudflare AI:",
-      error.message
-    );
-
-    throw new EchoError(
-      "تعذر الاتصال بنموذج ECHO حالياً.",
-      502
-    );
+  const candidates = [route.primary];
+  if (route.fallback && route.fallback !== route.primary) {
+    candidates.push(route.fallback);
   }
 
-  const reply =
-    result?.choices?.[0]?.message?.content ||
-    result?.response ||
-    result?.result;
+  let reply = "";
+  for (let index = 0; index < candidates.length; index++) {
+    const model = candidates[index];
+    try {
+      const result = await env.AI.run(
+        model,
+        getModelRequestOptions(model, conversation, route.reasoningEffort)
+      );
+      reply = extractModelReply(result);
+      if (typeof reply === "string" && reply.trim()) break;
+      throw new Error("Model returned an empty response.");
+    } catch (error) {
+      if (index < candidates.length - 1) {
+        console.warn("ECHO primary model unavailable; switching to the configured fallback.");
+        continue;
+      }
+      console.error("Cloudflare AI request failed for configured model route.");
+      throw new EchoError(
+        "تعذر الاتصال بنموذج ECHO حالياً. حاول مرة أخرى لاحقاً.",
+        502
+      );
+    }
+  }
 
-  if (
-    typeof reply !== "string" ||
-    !reply.trim()
-  ) {
+  if (typeof reply !== "string" || !reply.trim()) {
     throw new EchoError(
       "لم يصل رد من ECHO.",
       502
