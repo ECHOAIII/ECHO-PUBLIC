@@ -2974,6 +2974,7 @@ function resizePrompt(){
 let liveSdkPromise=null,liveSession=null,liveClient=null,liveStream=null;
 let liveAuth="",liveInteraction="",liveConversationId=null,liveClosing=false;
 let liveStreams=new Map(),pendingUserTranscript="",liveReconnects=0;
+let activeVoiceAudio=null,activeVoiceObjectUrl="";
 async function liveApi(path,data,secure=false){
  let challenge="";
  if(secure){challenge=await waitForTurnstile();if(!challenge)throw Error("أكمل التحقق الأمني أولًا")}
@@ -3034,8 +3035,10 @@ async function speakTextWithProvider(text,onEnd){
   const response=await fetch(API_URL+"/voice/synthesize",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({text:cleanText,language:voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG"),turnstileToken:challenge})});
   resetTurnstile();if(!response.ok)throw Error("TTS provider unavailable");
   const blob=await response.blob(),url=URL.createObjectURL(blob),audio=new Audio(url);
-  audio.onended=()=>{URL.revokeObjectURL(url);if(onEnd)onEnd()};
-  audio.onerror=()=>{URL.revokeObjectURL(url);speakText(cleanText,onEnd)};
+  activeVoiceAudio=audio;activeVoiceObjectUrl=url;
+  const cleanup=()=>{URL.revokeObjectURL(url);if(activeVoiceAudio===audio){activeVoiceAudio=null;activeVoiceObjectUrl=""}};
+  audio.onended=()=>{cleanup();if(onEnd)onEnd()};
+  audio.onerror=()=>{cleanup();speakText(cleanText,onEnd)};
   await audio.play();setVoiceState("ECHO يتحدث الآن","يرد باللغة واللهجة المكتشفتين.","speaking");
  }catch(e){resetTurnstile();console.warn("Voice synthesis fallback:",e);speakText(cleanText,onEnd)}
 }
@@ -3165,6 +3168,8 @@ async function closeVoiceMode(){
  voiceMode=false;shouldSendVoice=false;await stopGeminiVoice();if(voiceRecorder){try{voiceRecorder.stop()}catch(e){}voiceRecorder=null}if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}voiceFallbackMode="";
  if(recognition&&listening){try{recognition.stop()}catch(e){}}
  if(window.speechSynthesis)window.speechSynthesis.cancel();
+ if(activeVoiceAudio){activeVoiceAudio.pause();activeVoiceAudio.src="";activeVoiceAudio=null}
+ if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
  $("voiceModal").classList.remove("show");$("voiceModeBtn").classList.remove("active");
  $("voiceOrb").className="voice-orb";$("voiceStatus").classList.remove("show");
  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
@@ -3247,6 +3252,8 @@ $("stopVoiceBtn").onclick=async()=>{
 };
 $("stopAudioBtn").onclick=()=>{
  if(window.speechSynthesis)window.speechSynthesis.cancel();
+ if(activeVoiceAudio){activeVoiceAudio.pause();activeVoiceAudio.src="";activeVoiceAudio=null}
+ if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
  const liveAudio=$("liveVoiceAudio");if(liveAudio&&!liveAudio.paused)liveAudio.pause();
  if(voiceMode)setVoiceState("تم إيقاف الصوت","تم إيقاف تشغيل الرد الحالي. يمكنك متابعة التحدث.");
 };
@@ -3299,7 +3306,7 @@ $("downloadDeviceAgent").onclick=()=>{
 };
 $("closeDeviceModal").onclick=()=>{
  $("deviceModal").classList.remove("show");
- document.body.style.overflow="";
+ lockDeviceModalScroll();
 };
 $("deviceModal").addEventListener("click",e=>{
  if(e.target===$("deviceModal"))$("closeDeviceModal").click();
