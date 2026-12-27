@@ -1,0 +1,232 @@
+# ECHO architecture baseline and implementation plan
+Baseline date: 2026-12-27
+Repository: ECHOAIII/ECHO-PUBLIC
+
+Purpose: preserve every existing capability while evolving ECHO into a maintainable, testable, modular assistant. The long-term 100,000-line target is an aspiration for real engineering work, not a quota for generated padding.
+
+## 1. Non-negotiable rules
+
+1. Protect existing user accounts, sessions, consent records, memories, conversations, and file metadata.
+2. No DROP, reset, destructive migration, bulk rewrite, or automatic database cleanup.
+3. Database changes must be additive, idempotent, reviewed, and separately approved when needed.
+4. A GitHub commit is not proof that a Cloudflare Worker is deployed. Verify the dashboard deployment independently.
+5. Syntax checks do not prove browser, Windows, integration, or production-load behavior.
+6. Keep the free/default path usable. Paid or experimental providers must not silently become mandatory.
+7. Extract modules only with documented contracts and tests before removing the old implementation.
+8. Do not count blank lines, duplicated snapshots, generated bundles, or copied schemas as product capability.
+
+## 2. Current repository components
+
+| Component | Role | Boundary |
+|---|---|---|
+| index.html | Arabic-first web app, chat UI, account UI, file preparation, voice UI, device-control UI | GitHub Pages frontend |
+| worker-cloudflare-editor.js | Current standalone Cloudflare dashboard Worker source, version 11.0 | Dashboard deployment is manual |
+| worker-v10.x.js | Historical Worker snapshots | Not the current source |
+| b2-storage.js | Backblaze B2 SigV4 presigned URL helper | Credentials must never reach browser code |
+| device-agent/agent.py | Paired local Windows bridge for allowlisted desktop actions and screen capture | Requires local bridge installation and pairing |
+| scripts/background-evolution.mjs | Research and candidate-change workflow | Safety gates; no database mutation |
+| Evolution Worker on its isolated branch | Evolution service and security tests | Separate from production user data |
+| migrations and schema snapshots | Database evolution artifacts and documentation | Never apply automatically during ordinary code updates |
+
+## 3. Feature inventory as of 2026-12-27
+
+This is a source-level inventory. It distinguishes implemented code paths from deployment status and experimental integrations.
+
+### Assistant and model routing
+- Arabic-first assistant behavior and system instructions.
+- Cloudflare Workers AI primary chat route.
+- Model registry, task classification, and model routing.
+- Routing for ordinary chat, reasoning-oriented requests, and voice-fast requests.
+- Fallback model selection and global quota/error recognition.
+- Bounded model output settings and concise voice-response instructions.
+- Explicit web-search intent detection and optional Gemini-backed search.
+- Image-aware model routing and Gemini image-analysis / generation paths where configured.
+- Model availability, entitlement, and quota are provider-dependent; registry presence is not a guarantee of live availability.
+
+### Accounts and security
+- Visitor bootstrap and account/session handling.
+- Signed session token validation and legacy session verification paths.
+- Account recovery and device-session revocation.
+- Turnstile verification.
+- Origin/hostname allowlists and CORS handling.
+- Request body, message, attachment, and image-size validation.
+- Safe error reporting to the isolated evolution service.
+- Authentication and account-ownership boundaries must not be weakened for convenience.
+
+### Long-term memory and conversations
+- Memory consent handling.
+- Memory retrieval and storage scoped to visitor/account identity.
+- Sensitive-memory candidate filtering.
+- Model-assisted memory extraction.
+- Conversation creation, trusted history loading, message persistence, listing, retrieval, and deletion.
+- Future memory indexing, summaries, graph links, or archival must preserve provenance and deletion semantics.
+
+### Files and object storage
+- Frontend extraction/preparation for supported text and office formats.
+- PDF text extraction and OCR-related frontend paths.
+- Cloud file upload/list/download/delete routes.
+- Private Backblaze B2 object storage using short-lived signed URLs.
+- D1 stores metadata; object bytes remain in B2.
+- Validate file ownership, MIME type, size, object key, and URL expiry for every operation.
+
+### Images and visual understanding
+- Image upload validation and payload limits.
+- Gemini-backed image analysis and image-generation code paths.
+- Device screenshot capture and goal-directed screen interpretation.
+- Screen-analysis actions are validated against a restricted action schema before dispatch.
+- Screenshots remain private by default; disclose when a screenshot is sent to a cloud model.
+
+### Voice
+- Browser microphone capture.
+- Cloudflare Workers AI Whisper transcription path where configured.
+- Browser SpeechRecognition fallback when supported.
+- Active fallback response path uses the authenticated chat endpoint.
+- Browser SpeechSynthesis is the current default spoken-response path.
+- Gemini Live and additional voice-provider adapters are experimental unless independently deployed and verified.
+- Current fallback waits for text generation to finish before browser speech synthesis; it is not end-to-end streaming speech.
+- Voice-fast routing is intended to reduce latency, not a measured latency guarantee.
+
+### Windows device control
+- Paired local agent at the configured loopback endpoint.
+- Pairing token and health/status checks.
+- Allowlisted mouse, keyboard, scrolling, application launch, URL open, and safe path open actions.
+- Screen capture endpoint and screenshot dimensions.
+- Cloud visual analysis returns one bounded action at a time.
+- No general-purpose shell or PowerShell execution endpoint is exposed.
+- Automatic dispatch of allowed actions exists in the frontend flow; real-device behavior still requires Windows acceptance testing.
+- Keep emergency stop / bridge shutdown discoverable.
+
+### User interface
+- Dark ChatGPT-like conversation layout and responsive sidebar.
+- Chat create/select/rename/delete and local history handling.
+- Markdown and code rendering, copying, editing, regenerating, and exporting messages.
+- File chips, upload, and cloud-file management.
+- Account and recovery dialogs.
+- Voice mode and device-control dialogs.
+- Theme selection and responsive/mobile behavior.
+- Frontend regression checks for important element IDs and stale handlers.
+
+### Evolution and operations
+- Research-driven candidate generation.
+- Explicit allowlist/denylist and patch safety checks.
+- CI syntax and security checks.
+- Separate evolution-worker branch and test suite.
+- Device-agent build/release workflows.
+- Cloudflare dashboard deployment remains distinct from GitHub Pages deployment.
+- Production scale requires observability, rate limits, queue strategy, provider capacity, backups, and measured load tests.
+
+## 4. Target module boundaries
+
+The target design is organized by responsibility, not arbitrary line quotas:
+
+- platform: config, errors, HTTP, CORS, cryptography, request validation
+- auth: sessions, visitors, accounts, recovery, Turnstile, device sessions
+- assistant: prompts, model registry, router, generation, web search
+- memory: consent, retrieval, extraction, persistence, privacy
+- conversations: repository, trusted history, lifecycle
+- files: validation, metadata repository, upload, download, B2 signing, extraction contracts
+- vision: image analysis, image generation, device-screen analysis, action validation
+- voice: provider capabilities, transcription, synthesis, voice routing
+- device: pairing, command schema, action policy
+- observability: safe audit events, metrics, safe error reporting
+- tests: unit, integration, security, and contract suites
+
+This is a target map, not a claim that all these files already exist. Keep the dashboard Worker source deployable while a safe module deployment path is established.
+
+## 5. Phased implementation order
+
+### Phase A — baseline and regression protection
+- Keep current Worker syntax checks.
+- Test B2 signing inputs and URL structure using synthetic credentials only.
+- Check frontend script contracts.
+- Check device-agent Python syntax.
+- Record feature status as active, experimental, or unverified.
+- Do not change database schemas.
+
+### Phase B — extract pure helpers
+- Extract request validation, safe error utilities, cryptographic helpers, and B2 signing behind explicit exports.
+- Add deterministic unit tests and edge-case tests.
+- Compare old and new behavior with contract tests.
+- Do not change route behavior during extraction.
+
+### Phase C — isolate service domains
+- Extract auth, conversation, memory, model routing, file, image, voice, and device services one domain at a time.
+- Keep a compatibility adapter in the dashboard Worker while imports are introduced.
+- Test ownership boundaries and failure handling.
+- Preserve route names and response contracts.
+
+### Phase D — integration and browser/device tests
+- Add mocked D1 and Workers AI integration tests.
+- Add frontend tests for chat lifecycle, uploads, voice fallback, and device-action dispatch.
+- Add Windows bridge tests using a fake desktop adapter; separately conduct real-device acceptance tests.
+- Test browser permissions, microphone denial, interrupted network, expired sessions, and duplicate submissions.
+
+### Phase E — production hardening
+- Add structured metrics without logging message bodies, credentials, or private file content.
+- Add abuse controls, per-account rate limits, and bounded retries.
+- Add queue-backed non-critical work where justified.
+- Add backup/restore drills and staged load tests.
+- Only then assess throughput and cost.
+
+### Phase F — capability expansion
+- Add streaming text/audio only after provider and frontend contracts are validated.
+- Improve file extraction and OCR with per-format tests.
+- Add memory provenance, conflict resolution, and user-controlled deletion semantics.
+- Improve multi-step desktop task planning with a hard stop and action audit.
+- Add provider adapters behind explicit capability and quota checks.
+
+## 6. Required test gates
+
+Every change should ultimately pass the relevant subset of:
+- JavaScript module syntax checks.
+- Frontend static and behavior-contract tests.
+- Unit tests for each changed service.
+- Auth/session ownership tests.
+- Memory-consent and data-isolation tests.
+- Conversation ownership and lifecycle tests.
+- B2 signing and object-key validation tests.
+- File size, MIME, and ownership tests.
+- Model-router fallback and quota tests.
+- Voice transcription fallback tests.
+- Image and device action-schema tests.
+- Evolution security-boundary tests.
+- Python syntax and bridge-protocol tests.
+- Migration safety checks whenever a migration is proposed.
+
+A passing CI run verifies only tests it actually executed. It does not replace deployment verification or manual acceptance testing.
+
+## 7. Database safety policy
+
+- No schema migration is included in this baseline.
+- No database is reset, dropped, truncated, or automatically rewritten.
+- Future migrations must be additive and idempotent.
+- Any change touching account, memory, conversation, or file ownership requires a data-isolation test.
+- Shard-routing changes require a separate migration and recovery design.
+
+## 8. Deployment truth
+
+- GitHub Pages publishes the frontend.
+- The main dashboard Worker source is maintained in worker-cloudflare-editor.js; a GitHub commit alone does not deploy it to the Cloudflare dashboard Worker.
+- The Evolution Worker has its own workflow and deployment boundary.
+- Device-agent executable builds/releases are separate from browser deployment.
+- Never label a source change live until the target deployment reports success and a health/functional check confirms it.
+
+## 9. The 100,000-line target
+
+The target is not a quota and must not influence runtime behavior. A healthy path to a large codebase consists of:
+- real domain modules with explicit interfaces;
+- meaningful unit, integration, contract, security, and regression tests;
+- maintainable frontend modules rather than one inline script;
+- device-agent tests and platform adapters;
+- deployment, observability, backup, and load-test tooling;
+- accurate operational and developer documentation.
+
+Track active source lines separately from tests and documentation. Do not count generated lockfiles, copied historical snapshots, duplicate schemas, minified bundles, or blank/comment padding as product capability.
+
+## 10. Immediate next actions
+
+1. Complete B2 signing tests and wire them into CI.
+2. Correct stale CI wording that treats the legacy Worker snapshot as the main API source.
+3. Add focused tests for model routing and request validation without changing runtime behavior.
+4. Extract one pure Worker subsystem at a time, beginning with helpers without D1 or external-service dependencies.
+5. Keep the standalone Worker deployable throughout the transition.
