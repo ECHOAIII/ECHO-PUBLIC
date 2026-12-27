@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { planAgentTeam, buildAgentInstruction } from "../src/brain/agent-orchestrator.js";
+import { planAgentTeam, buildAgentInstruction, selectIndependentSpecialists, runBoundedSpecialistAgents } from "../src/brain/agent-orchestrator.js";
 import { planCognition } from "../src/brain/orchestrator.js";
 
 const coding = planAgentTeam(planCognition({ text: "اكتب كود JavaScript مع اختبارات" }));
@@ -106,4 +106,64 @@ assert.equal(emptyFallback.reply, "safe draft");
 assert.equal(emptyFallback.reviewed, false);
 
 
-console.log("ECHO specialist agent orchestration tests passed.");
+
+const selectedTeam = selectIndependentSpecialists({
+  cognitionPlan: { complexity: "high" },
+  agentPlan: { roles: ["coordinator", "programmer", "analyst", "reviewer"] }
+});
+assert.deepEqual(selectedTeam, ["programmer", "analyst"]);
+assert.deepEqual(selectIndependentSpecialists({
+  voiceMode: true,
+  cognitionPlan: { complexity: "high" },
+  agentPlan: { roles: ["programmer"] }
+}), []);
+assert.deepEqual(selectIndependentSpecialists({
+  cognitionPlan: { complexity: "medium" },
+  agentPlan: { roles: ["programmer"] }
+}), []);
+
+let parallelCalls = 0;
+const teamResult = await runBoundedSpecialistAgents({
+  runModel: async (model, options) => {
+    parallelCalls += 1;
+    assert.equal(model, "test-model");
+    assert.equal(options.max_tokens, 700);
+    return { response: "specialist finding" };
+  },
+  model: "test-model",
+  conversation: [{ role: "user", content: "complex task" }],
+  roles: ["programmer", "analyst", "researcher"],
+  buildRequestOptions: (model, messages) => ({ messages, max_tokens: 4096 }),
+  extractReply: result => result.response
+});
+assert.equal(parallelCalls, 2);
+assert.equal(teamResult.used, true);
+assert.deepEqual(teamResult.roles, ["programmer", "analyst"]);
+assert.equal(teamResult.findings.length, 2);
+
+const partialTeam = await runBoundedSpecialistAgents({
+  runModel: async (model, options) => {
+    if (options.messages[0].content.includes("مهندس برمجيات")) throw new Error("specialist unavailable");
+    return { response: "analysis result" };
+  },
+  model: "test-model",
+  conversation: [{ role: "user", content: "complex task" }],
+  roles: ["programmer", "analyst"],
+  buildRequestOptions: (model, messages) => ({ messages, max_tokens: 500 }),
+  extractReply: result => result.response
+});
+assert.equal(partialTeam.used, true);
+assert.deepEqual(partialTeam.roles, ["analyst"]);
+
+const failedTeam = await runBoundedSpecialistAgents({
+  runModel: async () => { throw new Error("quota"); },
+  model: "test-model",
+  conversation: [],
+  roles: ["programmer", "analyst"],
+  buildRequestOptions: () => ({ max_tokens: 500 }),
+  extractReply: result => result.response
+});
+assert.equal(failedTeam.used, false);
+assert.equal(failedTeam.findings.length, 0);
+
+\nconsole.log("ECHO specialist agent orchestration tests passed.");
