@@ -111,6 +111,17 @@ jobs:
       - name: Check generated Cloudflare Worker bundle syntax
         run: node --check dist/worker-cloudflare-dashboard.mjs
 
+      - name: Check bounded arithmetic evaluator syntax
+        run: node --check src/brain/calculator.js
+
+      - name: Test safe arithmetic evaluator and Arabic numerals
+        run: node scripts/test-calculator.mjs
+
+      - name: Check owner-scoped task checkpoint store syntax
+        run: node --check src/brain/task-store.js
+
+      - name: Test task checkpoint ownership and persistence
+        run: node scripts/test-task-store.mjs
       - name: Check bounded task runtime syntax
         run: node --check src/brain/task-runtime.js
 
