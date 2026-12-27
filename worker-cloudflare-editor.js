@@ -30,6 +30,7 @@ import {
 } from "./src/memory/memory-core.js";
 import { retrieveRelevantMemories } from "./src/memory/semantic-retrieval.js";
 import { buildMemoryKnowledgeGraph, formatMemoryGraphContext } from "./src/memory/knowledge-graph.js";
+import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReviewCandidates } from "./src/memory/lifecycle.js";
 import {
   base64url,
   randomToken,
@@ -66,7 +67,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "11.4";
+const VERSION = "11.5";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -3021,6 +3022,8 @@ export default {
 
         const memories = memoryResult.memories || [];
         const memoryGraph = buildMemoryKnowledgeGraph(memoryResult.graphMemories || memories);
+        const memoryLifecycle = assessMemoryLifecycle(memoryResult.graphMemories || memories, memoryGraph);
+        const memoryReviewCandidates = selectMemoryReviewCandidates(memoryLifecycle, 8);
         const memoryRetrievalMethod = memoryResult.method || "unavailable";
         const memoryRelationsDetected = memoryGraph.edges.length;
         const memoryPossibleConflicts = memoryGraph.possibleConflicts.length;
@@ -3031,6 +3034,7 @@ export default {
               `- [${item.category}] ${item.content}`
             ).join("\n");
           context += formatMemoryGraphContext(memoryGraph, memories);
+          context += formatMemoryLifecycleContext(memoryLifecycle, memories);
         }
 
         // File content extracted by the frontend.
@@ -3162,6 +3166,7 @@ export default {
           memoriesRetrieved: memories.length,
           memoryRelationsDetected,
           memoryPossibleConflicts,
+          memoryReviewSuggestions: memoryReviewCandidates.length,
           memorySaved: false,
           memoriesSaved: 0,
           memorySaveQueued,
