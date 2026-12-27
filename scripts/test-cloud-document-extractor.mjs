@@ -34,6 +34,21 @@ const pdf=new TextEncoder().encode("%PDF-1.4\n1 0 obj <<>> stream\nBT (Hello PDF
 const pdfResult=await extractCloudDocument(pdf,"simple.pdf","application/pdf");
 assert.equal(pdfResult.supported,true);
 assert.match(pdfResult.text,/Hello PDF/);
+const pptx=zipStore({
+ "ppt/slides/slide2.xml":'<p:sld xmlns:p="p" xmlns:a="a"><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Picture 1" descr="مخطط المبيعات"/></p:nvSpPr><p:txBody><a:p><a:r><a:t>النتائج السنوية</a:t></a:r></a:p><a:p><a:r><a:t>الإيرادات 2026</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:sld>',
+ "ppt/slides/slide1.xml":'<p:sld xmlns:p="p" xmlns:a="a"><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>مقدمة العرض</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:sld>',
+ "ppt/notesSlides/notesSlide1.xml":'<p:notes xmlns:p="p" xmlns:a="a"><p:sp><p:txBody><a:p><a:r><a:t>ملاحظات المتحدث</a:t></a:r></a:p></p:txBody></p:sp></p:notes>'
+});
+const pptxResult=await extractCloudDocument(pptx,"presentation.pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation");
+assert.equal(pptxResult.supported,true);
+assert.match(pptxResult.text,/مقدمة العرض/);
+assert.match(pptxResult.text,/النتائج السنوية/);
+assert.match(pptxResult.text,/الإيرادات 2026/);
+assert.match(pptxResult.text,/مخطط المبيعات/);
+assert.match(pptxResult.text,/ملاحظات المتحدث/);
+assert.ok(pptxResult.text.indexOf("مقدمة العرض") < pptxResult.text.indexOf("النتائج السنوية"));
+const pptxByMime=await extractCloudDocument(pptx,"presentation.bin","application/vnd.openxmlformats-officedocument.presentationml.presentation");
+assert.equal(pptxByMime.supported,true);
 const unknown=await extractCloudDocument(new TextEncoder().encode("hello"),"file.bin","application/octet-stream");
 assert.equal(unknown.supported,false);
 console.log("ECHO cloud document extraction tests passed.");
