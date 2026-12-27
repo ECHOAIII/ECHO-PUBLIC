@@ -1,15 +1,15 @@
 # ECHO-PUBLIC
 ECHO - Public AI Assistant
 
-## Current release
-**ECHO Worker v10.2**
+## Current source files
 
 - Frontend: [index.html](./index.html)
-- Cloudflare Worker reference: [worker-v10.2.js](./worker-v10.1.js)
-- Voice deployment guide: [VOICE-V10-DEPLOY.md](./VOICE-V10-DEPLOY.md)
+- Current Cloudflare Dashboard Worker source: [worker-cloudflare-editor.js](./worker-cloudflare-editor.js) — source version **11.0**
+- Legacy Worker snapshot: [worker-v10.4.js](./worker-v10.4.js) — not the current dashboard source
+- Voice deployment notes: [VOICE-V10-DEPLOY.md](./VOICE-V10-DEPLOY.md)
 - Scalability architecture and load-test plan: [SCALING-ARCHITECTURE-V10.1.md](./SCALING-ARCHITECTURE-V10.1.md)
 
-The Worker is deployed manually through the Cloudflare Dashboard. GitHub Pages publishes the frontend; committing a Worker file here does not deploy it to Cloudflare.
+GitHub Pages publishes the frontend. The Cloudflare Worker is deployed manually through the Cloudflare Dashboard; a GitHub commit does not deploy it. Always compare the deployed Worker version with the source before claiming a backend fix is live.
 
 ## v10 highlights
 - Arabic-first assistant with mathematics, software engineering, and global geography specialist instructions.
