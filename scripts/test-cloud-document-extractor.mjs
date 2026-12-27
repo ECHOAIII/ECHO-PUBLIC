@@ -36,7 +36,7 @@ assert.equal(pdfResult.supported,true);
 assert.match(pdfResult.text,/Hello PDF/);
 const pptx=zipStore({
  "ppt/slides/slide2.xml":'<p:sld xmlns:p="p" xmlns:a="a"><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Picture 1" descr="مخطط المبيعات"/></p:nvSpPr><p:txBody><a:p><a:r><a:t>النتائج السنوية</a:t></a:r></a:p><a:p><a:r><a:t>الإيرادات 2026</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:sld>',
- "ppt/slides/slide1.xml":'<p:sld xmlns:p="p" xmlns:a="a"><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>مقدمة العرض</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:sld>',
+ "ppt/slides/slide1.xml":'<p:sld xmlns:p="p" xmlns:a="a"><p:spTree><p:pic><p:blipFill><a:blip r:embed="rId1"/></p:blipFill></p:pic><p:sp><p:txBody><a:p><a:r><a:t>مقدمة العرض</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:sld>',
  "ppt/notesSlides/notesSlide1.xml":'<p:notes xmlns:p="p" xmlns:a="a"><p:sp><p:txBody><a:p><a:r><a:t>ملاحظات المتحدث</a:t></a:r></a:p></p:txBody></p:sp></p:notes>',
  "ppt/charts/chart1.xml":'<c:chart xmlns:c="c"><c:ser><c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>يناير</c:v></c:pt><c:pt idx="1"><c:v>فبراير</c:v></c:pt></c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>100</c:v></c:pt><c:pt idx="1"><c:v>200</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser></c:chart>',
  "ppt/diagrams/data1.xml":'<d:dataModel xmlns:d="d" xmlns:a="a"><d:ptLst><d:pt><d:t><a:p><a:r><a:t>التخطيط</a:t></a:r></a:p></d:t></d:pt></d:ptLst></d:dataModel>',
