@@ -1,5 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
-
 const REPO = "ECHOAIII/ECHO-PUBLIC";
 const ACCOUNT_ID = "cbcc9afc324daa662dff58e766937cbe";
 const EVOLUTION_BRANCH = "echo-evolution";
@@ -80,7 +78,7 @@ function parseJson(raw) {
 }
 function safePatch(candidate, source) {
   if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
-  if (Object.keys(candidate).sort().join(",") !== "after,before,path,reason") return null;
+  if (Object.keys(candidate).sort().join(",") !== "after,before,path,reason,researchSummary") return null;
   if (!ALLOWED.has(candidate.path)) return null;
   if (typeof candidate.before !== "string" || candidate.before.length < 16 || candidate.before.length > 10000) return null;
   if (typeof candidate.after !== "string" || !candidate.after.trim() || candidate.after.length > 10000) return null;
@@ -156,7 +154,7 @@ const issueBody = [
   ...unique.map(item => "- [" + item.title.replace(/[\[\]]/g, "") + "](" + item.link + ") — " + item.source)
 ].join("\n");
 if (!issue) {
-  issue = await github("/repos/" + REPO + "/issues", { method: "POST", body: JSON.stringify({ title: issueTitle, body: issueBody, labels: ["automated-research"] }) });
+  issue = await github("/repos/" + REPO + "/issues", { method: "POST", body: JSON.stringify({ title: issueTitle, body: issueBody }) });
 } else {
   await github("/repos/" + REPO + "/issues/" + issue.number + "/comments", { method: "POST", body: JSON.stringify({ body: "### Research cycle — " + now.toISOString() + "\n\n" + researchSummary }) });
 }
