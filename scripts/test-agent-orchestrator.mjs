@@ -201,7 +201,10 @@ const boundedPacket = buildSharedAgentContext([
   { role: "programmer", content: "y".repeat(3500) }
 ], 900);
 assert.ok(boundedPacket.characters <= 900);
+
 assert.ok(boundedPacket.used);
+const boundedLines = boundedPacket.text.split("\\n").slice(1);
+for (const line of boundedLines) assert.doesNotThrow(() => JSON.parse(line));
 
 const emptyPacket = buildSharedAgentContext([{ role: "unknown", content: "  " }, null]);
 assert.equal(emptyPacket.used, false);
