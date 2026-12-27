@@ -49,7 +49,7 @@ Do not reuse the ingestion secret. Never expose this secret to the browser.
 
 The Worker has exactly ten allowlisted D1 bindings and no R2, KV, Durable Object, queue, or `echo-api` service binding. Database access is available only through the signed administration routes described above.
 
-The automated editor cannot modify the Worker runtime, security boundary, package manifest, workflows, deployment configuration, tests, secrets, or database files. It cannot deploy the main ECHO application. No automated process may modify database schemas or records.
+The autonomous extension editor remains unable to modify the Worker runtime, security boundary, package manifest, workflows, deployment configuration, tests, secrets, or database files. Signed database administration requests are handled separately by the allowlisted D1 administration module. Evolution cannot deploy the main ECHO application.
 
 The dependency proposal route may open a draft pull request for review, but does not merge it or install packages.
 
@@ -60,8 +60,9 @@ The Worker requires:
 - Workers AI binding named `AI`.
 - Secret `EVOLUTION_INGEST_SECRET`: a random value of at least 32 bytes, shared only with the server-side `echo-api` Worker.
 - Secret `GITHUB_TOKEN`: a fine-grained GitHub token scoped to this repository with only the contents and pull-request permissions needed by the extension editor and draft dependency proposals.
+- Secret `EVOLUTION_DB_ADMIN_SECRET`: a separate random value of at least 32 bytes for signed D1 administration. Do not reuse the ingestion secret.
 
-Never put either secret in browser JavaScript, GitHub source, logs, or chat messages.
+Never put any secret in browser JavaScript, GitHub source, logs, or chat messages.
 
 The Wrangler configuration enables Workers Logs and Issues, redacts query strings, and samples 5% of traces to limit telemetry volume.
 
