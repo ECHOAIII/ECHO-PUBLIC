@@ -2975,6 +2975,7 @@ let liveSdkPromise=null,liveSession=null,liveClient=null,liveStream=null;
 let liveAuth="",liveInteraction="",liveConversationId=null,liveClosing=false;
 let liveStreams=new Map(),pendingUserTranscript="",liveReconnects=0;
 let activeVoiceAudio=null,activeVoiceObjectUrl="";
+let speechOutputToken=0;
 async function liveApi(path,data,secure=false){
  let challenge="";
  if(secure){challenge=await waitForTurnstile();if(!challenge)throw Error("أكمل التحقق الأمني أولًا")}
@@ -3167,7 +3168,7 @@ function openVoiceMode(){
 async function closeVoiceMode(){
  voiceMode=false;shouldSendVoice=false;await stopGeminiVoice();if(voiceRecorder){try{voiceRecorder.stop()}catch(e){}voiceRecorder=null}if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}voiceFallbackMode="";
  if(recognition&&listening){try{recognition.stop()}catch(e){}}
- if(window.speechSynthesis)window.speechSynthesis.cancel();
+ speechOutputToken++;if(window.speechSynthesis)window.speechSynthesis.cancel();
  if(activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio.pause();activeVoiceAudio.removeAttribute("src");activeVoiceAudio=null}
  if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
  $("voiceModal").classList.remove("show");$("voiceModeBtn").classList.remove("active");
@@ -3226,11 +3227,13 @@ function stopListening(){
 }
 function speakText(text,onEnd){
  if(!window.speechSynthesis){if(onEnd)onEnd();return}
+ const outputToken=++speechOutputToken;
  window.speechSynthesis.cancel();
  const cleanText=String(text).replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_`>]/g," ");
  const u=new SpeechSynthesisUtterance(cleanText);u.lang=voiceLastDialect!=="und"?voiceLastDialect:(voiceLastLanguage!=="und"?voiceLastLanguage:"ar-EG");u.rate=1;u.pitch=1;
- u.onstart=()=>{if(voiceMode)setVoiceState("ECHO يتحدث الآن","استمع إلى الرد.","speaking")};
- u.onend=()=>{if(onEnd)onEnd()};u.onerror=()=>{if(onEnd)onEnd()};
+ u.onstart=()=>{if(voiceMode&&outputToken===speechOutputToken)setVoiceState("ECHO يتحدث الآن","استمع إلى الرد.","speaking")};
+ const finish=()=>{if(outputToken===speechOutputToken&&onEnd)onEnd()};
+ u.onend=finish;u.onerror=finish;
  window.speechSynthesis.speak(u);
 }
 $("micBtn").onclick=()=>{if(listening)stopListening();else startListening()};
@@ -3251,7 +3254,7 @@ $("stopVoiceBtn").onclick=async()=>{
  else if(voiceFallbackMode==="server")void stopVoiceFallback();else stopListening();
 };
 $("stopAudioBtn").onclick=()=>{
- if(window.speechSynthesis)window.speechSynthesis.cancel();
+ speechOutputToken++;if(window.speechSynthesis)window.speechSynthesis.cancel();
  if(activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio.pause();activeVoiceAudio.removeAttribute("src");activeVoiceAudio=null}
  if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
  const liveAudio=$("liveVoiceAudio");if(liveAudio&&!liveAudio.paused)liveAudio.pause();
