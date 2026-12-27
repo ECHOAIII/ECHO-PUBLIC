@@ -3855,3 +3855,15 @@ export default {
     }
   }
 };
+
+// Named pure helpers are exported for isolated regression tests.
+// The default Worker fetch handler and dashboard deployment contract remain unchanged.
+export {
+  getReasoningEffort,
+  getModelRoutingText,
+  classifyModelTask,
+  selectModelRoute,
+  getModelRequestOptions,
+  isGlobalQuotaError,
+  extractModelReply
+};
