@@ -173,6 +173,7 @@ jobs:
           set -euo pipefail
           test "$(wc -l < /tmp/changed-files.txt | tr -d ' ')" = "1"
           FILE="$(cat /tmp/changed-files.txt)"
+          export FILE
           case "$FILE" in
             evolution-worker/extensions/diagnostics.js|evolution-worker/extensions/prompt-library.js|evolution-worker/extensions/tool-registry.js) ;;
             *) echo "Research proposal changed a file outside the extension allowlist."; exit 1 ;;
