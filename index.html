@@ -3250,7 +3250,7 @@ async function cloudPost(path,payload){
 }
 async function uploadFileToCloud(file){
  if(file.size>5*1024*1024)throw Error("الملف "+file.name+" أكبر من 5 ميجابايت.");
- const dataUrl=await dataURL(file);
+ const dataUrl=await dataUrl(file);
  const encoded=String(dataUrl).split(",")[1]||"";
  if(!encoded)throw Error("تعذر قراءة الملف "+file.name);
  return cloudPost("/files/upload",{fileName:file.name,contentType:file.type||"application/octet-stream",data:encoded});
