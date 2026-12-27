@@ -2428,7 +2428,7 @@ async function extractPdfText(file){
  const pages=[],needsOcr=[];
  for(let n=1;n<=pdf.numPages;n++){
   const page=await pdf.getPage(n),content=await page.getTextContent();
-  const text=content.items.map(x=>x.str||"").join(" ").replace(/\\s+/g," ").trim();
+  const text=content.items.map(x=>x.str||"").join(" ").replace(/\s+/g," ").trim();
   pages.push({number:n,text});
   if(text.length<25)needsOcr.push(n);
  }
@@ -2453,9 +2453,9 @@ async function extractPdfText(file){
    if(!ocrDone)throw Error("تعذر تشغيل OCR للـPDF المصوّر: "+String(error.message||error).slice(0,180));
   }finally{if(ocrWorker)await ocrWorker.terminate().catch(()=>{})}
  }
- let out=pages.map(p=>"\\n[صفحة "+p.number+(p.ocr?" — OCR":"")+"]\\n"+(p.text||"[لم يُستخرج نص من هذه الصفحة]")).join("\\n");
- if(ocrSkipped)out+="\\n[ملاحظة: لم تتم معالجة OCR لعدد "+ocrSkipped+" صفحة بسبب حد المعالجة البالغ 40 صفحة مصوّرة.]";
- if(needsOcr.length&&!ocrDone)out+="\\n[ملاحظة: صفحات PDF المصوّرة لم تُقرأ بصرياً؛ النص أعلاه يعكس طبقة النص فقط.]";
+ let out=pages.map(p=>"\n[صفحة "+p.number+(p.ocr?" — OCR":"")+"]\n"+(p.text||"[لم يُستخرج نص من هذه الصفحة]")).join("\n");
+ if(ocrSkipped)out+="\n[ملاحظة: لم تتم معالجة OCR لعدد "+ocrSkipped+" صفحة بسبب حد المعالجة البالغ 40 صفحة مصوّرة.]";
+ if(needsOcr.length&&!ocrDone)out+="\n[ملاحظة: صفحات PDF المصوّرة لم تُقرأ بصرياً؛ النص أعلاه يعكس طبقة النص فقط.]";
  return out;
 }
 async function extractFile(file){
@@ -2465,7 +2465,7 @@ async function extractFile(file){
  if(ext==="docx"){
   if(!window.mammoth)throw Error("تعذر تحميل قارئ Word");
   const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
-  return result.value+"\\n"+(result.messages?.length?"\\n[ملاحظات الاستخراج]\\n"+result.messages.map(x=>x.message).join("\\n"):"");
+  return result.value+"\n"+(result.messages?.length?"\n[ملاحظات الاستخراج]\n"+result.messages.map(x=>x.message).join("\n"):"");
  }
  if(["xlsx","xls","xlsb","xlsm","ods"].includes(ext)){
   if(!window.XLSX)throw Error("تعذر تحميل قارئ الجداول");
@@ -2474,8 +2474,8 @@ async function extractFile(file){
   return book.SheetNames.map(name=>{
    const csv=XLSX.utils.sheet_to_csv(book.Sheets[name],{blankrows:false});
    const part=csv.slice(0,remaining);remaining-=part.length;
-   return "الورقة: "+name+"\\n"+part+(csv.length>part.length?"\\n[تم اختصار بقية هذه الورقة بسبب حد حجم الاستخراج.]":"");
-  }).join("\\n\\n");
+   return "الورقة: "+name+"\n"+part+(csv.length>part.length?"\n[تم اختصار بقية هذه الورقة بسبب حد حجم الاستخراج.]":"");
+  }).join("\n\n");
  }
  if(["pptx","odt","odp","epub","zip"].includes(ext))return await extractZipText(file,ext);
  if(ext==="rtf")return decodeRtf(await file.text());
@@ -2506,15 +2506,15 @@ async function extractZipText(file,ext){
   const doc=new DOMParser().parseFromString(raw,"application/xml");
   if(doc.querySelector("parsererror"))return raw.replace(/<[^>]+>/g," ");
   const paragraphs=[...doc.getElementsByTagName("*")].filter(n=>["p","h","title"].includes(n.localName)&&n.textContent?.trim());
-  if(paragraphs.length)return paragraphs.map(n=>n.textContent.trim()).join("\\n");
+  if(paragraphs.length)return paragraphs.map(n=>n.textContent.trim()).join("\n");
   return [...doc.getElementsByTagName("*")].filter(n=>n.localName==="t"&&n.textContent?.trim()).map(n=>n.textContent.trim()).join(" ");
  };
  const out=[];
  if(ext==="pptx"){
-  const slides=paths.filter(p=>/^ppt\\/slides\\/slide\\d+\\.xml$/i.test(p)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-  for(const p of slides)out.push("[الشريحة "+p.match(/slide(\\d+)/i)[1]+"]\\n"+xml(await read(p)));
-  const notes=paths.filter(p=>/^ppt\\/notesSlides\\/notesSlide\\d+\\.xml$/i.test(p)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-  for(const p of notes)out.push("[ملاحظات المتحدث — "+p.match(/notesSlide(\\d+)/i)[1]+"]\\n"+xml(await read(p)));
+  const slides=paths.filter(p=>/^ppt\/slides\/slide\d+\.xml$/i.test(p)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  for(const p of slides)out.push("[الشريحة "+p.match(/slide(\d+)/i)[1]+"]\n"+xml(await read(p)));
+  const notes=paths.filter(p=>/^ppt\/notesSlides\/notesSlide\d+\.xml$/i.test(p)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  for(const p of notes)out.push("[ملاحظات المتحدث — "+p.match(/notesSlide(\d+)/i)[1]+"]\n"+xml(await read(p)));
  }else if(ext==="odt"||ext==="odp")out.push(xml(await read("content.xml")));
  else if(ext==="epub"){
   const container=await read("META-INF/container.xml");
@@ -2524,22 +2524,22 @@ async function extractZipText(file,ext){
    const manifest=[...new DOMParser().parseFromString(opf,"application/xml").getElementsByTagName("*")].filter(n=>n.localName==="item");
    const spine=[...new DOMParser().parseFromString(opf,"application/xml").getElementsByTagName("*")].filter(n=>n.localName==="itemref").map(n=>n.getAttribute("idref"));
    const byId=new Map(manifest.map(n=>[n.getAttribute("id"),n.getAttribute("href")]));
-   for(const id of spine){const href=byId.get(id);if(href){const path=base+decodeURIComponent(href.split("#")[0]);if(paths.includes(path))out.push("[قسم الكتاب: "+path+"]\\n"+(new DOMParser().parseFromString(await read(path),"text/html").body?.textContent||""));}}
+   for(const id of spine){const href=byId.get(id);if(href){const path=base+decodeURIComponent(href.split("#")[0]);if(paths.includes(path))out.push("[قسم الكتاب: "+path+"]\n"+(new DOMParser().parseFromString(await read(path),"text/html").body?.textContent||""));}}
   }
-  if(!out.length)for(const p of paths.filter(p=>/\\.(xhtml|html|htm)$/i.test(p)).sort())out.push((new DOMParser().parseFromString(await read(p),"text/html").body?.textContent||""));
+  if(!out.length)for(const p of paths.filter(p=>/\.(xhtml|html|htm)$/i.test(p)).sort())out.push((new DOMParser().parseFromString(await read(p),"text/html").body?.textContent||""));
  }else if(ext==="zip"){
-  const list=paths.filter(p=>/\\.(txt|md|csv|json|jsonl|xml|html|htm|rtf|log|yaml|yml|ini|cfg|sql|js|ts|py|java|c|cpp|cs|css|sh|ps1|toml)$/i.test(p)).slice(0,80);
-  for(const p of list)out.push("\\n--- "+p+" ---\\n"+await read(p));
+  const list=paths.filter(p=>/\.(txt|md|csv|json|jsonl|xml|html|htm|rtf|log|yaml|yml|ini|cfg|sql|js|ts|py|java|c|cpp|cs|css|sh|ps1|toml)$/i.test(p)).slice(0,80);
+  for(const p of list)out.push("\n--- "+p+" ---\n"+await read(p));
  }
- return out.join("\\n").replace(/\\u0000/g," ").trim();
+ return out.join("\n").replace(/\u0000/g," ").trim();
 }
 function decodeRtf(v){
- return v.replace(/\\'[0-9a-f]{2}/gi,m=>String.fromCharCode(parseInt(m.slice(2),16))).replace(/\\par[d]?|\\line/g,"\\n").replace(/\\tab/g,"\\t").replace(/\\u(-?\\d+)\\??/g,(_,n)=>String.fromCharCode((+n+65536)%65536)).replace(/\\[a-zA-Z]+-?\\d* ?/g,"").replace(/[{}]/g,"").trim();
+ return v.replace(/\'[0-9a-f]{2}/gi,m=>String.fromCharCode(parseInt(m.slice(2),16))).replace(/\par[d]?|\line/g,"\n").replace(/\tab/g,"\t").replace(/\u(-?\d+)\??/g,(_,n)=>String.fromCharCode((+n+65536)%65536)).replace(/\[a-zA-Z]+-?\d* ?/g,"").replace(/[{}]/g,"").trim();
 }
 async function fallbackExtractText(file){
  const ext=(file.name.split(".").pop()||"").toLowerCase();
  const textTypes=["txt","md","csv","json","jsonl","log","yaml","yml","ini","cfg","xml","html","htm","svg","js","ts","py","java","c","cpp","cs","css","sql","sh","ps1","bat","toml","env","properties","rtf","eml","ics"];
- if(textTypes.includes(ext)||/^text\\//i.test(file.type||"")){
+ if(textTypes.includes(ext)||/^text\//i.test(file.type||"")){
   const value=await file.text();
   if(value.trim()&&value.length>0)return value;
  }
@@ -2547,7 +2547,7 @@ async function fallbackExtractText(file){
 }
 async function prepareFiles(input){
  const attachments=[],images=[],previews=[],names=[];
- const imageFiles=input.filter(f=>(f.type||"").startsWith("image/")||/\\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name));
+ const imageFiles=input.filter(f=>(f.type||"").startsWith("image/")||/\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name));
  for(const f of imageFiles){
   names.push(f.name);
   if(images.length>=MAX_IMAGES){
@@ -2558,7 +2558,7 @@ async function prepareFiles(input){
    const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data);
    let ocrText="";
    try{ocrText=await ocrImageSource(data)}catch(ocrError){console.warn("Image OCR:",ocrError)}
-   if(ocrText.trim())attachments.push({name:f.name,status:"ocr_extracted",method:"tesseract_ocr_ar_en",text:"[نص OCR المستخرج من الصورة]\\n"+ocrText});
+   if(ocrText.trim())attachments.push({name:f.name,status:"ocr_extracted",method:"tesseract_ocr_ar_en",text:"[نص OCR المستخرج من الصورة]\n"+ocrText});
    else attachments.push({name:f.name,status:"image_attached",method:"gemini_vision",text:"الصورة أُرفقت للتحليل المرئي. لا يوجد نص OCR موثوق مستخرج منها."});
   }catch(error){
    attachments.push({name:f.name,status:"image_preparation_failed",method:"image",text:"تعذر تجهيز الصورة: "+String(error.message||error).slice(0,240)});
@@ -2569,10 +2569,10 @@ async function prepareFiles(input){
   let text="",status="extracted",method="browser_parser";
   try{
    text=await extractFile(f);
-   if(/\\[صفحة \\d+ — OCR\\]/.test(text))method="pdf_text_and_ocr";
-   else if(/\\[صفحة \\d+\\]/.test(text)&&f.name.toLowerCase().endsWith(".pdf"))method="pdf_text_layer";
-   else if(/\\.(pptx|odt|odp|epub|zip)$/i.test(f.name))method="zip_xml_parser";
-   else if(/\\.(xlsx|xls|xlsb|xlsm|ods)$/i.test(f.name))method="spreadsheet_parser";
+   if(/\[صفحة \d+ — OCR\]/.test(text))method="pdf_text_and_ocr";
+   else if(/\[صفحة \d+\]/.test(text)&&f.name.toLowerCase().endsWith(".pdf"))method="pdf_text_layer";
+   else if(/\.(pptx|odt|odp|epub|zip)$/i.test(f.name))method="zip_xml_parser";
+   else if(/\.(xlsx|xls|xlsb|xlsm|ods)$/i.test(f.name))method="spreadsheet_parser";
   }catch(primaryError){
    status="extraction_failed";
    text="تعذر استخراج محتوى هذا الملف: "+String(primaryError.message||primaryError).slice(0,220);
