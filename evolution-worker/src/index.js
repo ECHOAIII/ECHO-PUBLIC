@@ -5,7 +5,7 @@ import { classifyReport } from "../extensions/diagnostics.js";
 import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
 import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const MAX_BODY_BYTES = 12 * 1024;
 const MAX_CLOCK_SKEW_SECONDS = 300;
 const ALLOWED_ORIGINS = new Set([
