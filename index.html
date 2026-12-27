@@ -3671,7 +3671,7 @@ async function requestReply(prepared){
   const body={
    messages,
    attachments:prepared.attachments||[],
-   images:prepared.images||[],
+   images:[], // Free OCR text is sent as attachment context; never forward image bytes to paid vision APIs.
    turnstileToken:token,
    sessionToken,
    memoryConsent:$("memoryConsent").checked
