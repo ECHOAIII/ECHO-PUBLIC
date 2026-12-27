@@ -141,7 +141,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .popup.show{display:block}
 .popup button{display:block;width:100%;border:0;background:transparent;color:#ddd;text-align:right;padding:9px 11px;border-radius:7px;font-size:13px}
 .popup button:hover{background:#414141}
-.popup button.danger{color:#ff9292}
+.popup button.danger{color:#ff9292}.file-type-popup{min-width:235px;max-height:70vh;overflow:auto}.file-type-popup .file-type-title{padding:9px 11px 6px;color:#999;font-size:11px;text-align:right}.file-type-popup button{display:flex;align-items:center;gap:10px}.file-type-popup button span:first-child{width:22px;text-align:center;font-size:16px}.file-type-popup button small{margin-right:auto;color:#888;font-size:10px}
 .overlay{display:none;position:fixed;inset:0;background:#0008;z-index:20}
 .voice-modal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.78);backdrop-filter:blur(12px);padding:20px}
 .voice-modal.show{display:flex}
@@ -1923,7 +1923,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
    <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
    <div class="voice-status" id="voiceStatus">🎙️ أستمع إليك الآن...</div>
    <div class="composer">
-    <button class="tool-btn" id="attachBtn">＋</button>
+    <button class="tool-btn" id="attachBtn" type="button" aria-label="إضافة ملفات" title="إضافة ملفات">＋</button>
     <input type="file" id="fileInput" multiple accept="image/*,.pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.xlsb,.xlsm,.ods,.odt,.odp,.csv,.txt,.md,.json,.jsonl,.rtf,.epub,.zip,.log,.yaml,.yml,.xml,.html,.htm,.svg,.js,.ts,.py,.java,.c,.cpp,.cs,.css,.sql,.sh,.ps1,.bat,.toml,.env,.properties,.eml,.ics">
     <textarea id="prompt" rows="1" placeholder="اسأل ECHO أي شيء"></textarea>
     <button class="tool-btn" id="micBtn" title="إملاء صوتي" aria-label="إملاء صوتي">🎙</button>
@@ -1936,6 +1936,19 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
 </main>
 </div>
 
+<div class="popup file-type-popup" id="fileTypePopup" role="menu" aria-label="اختيار نوع الملف">
+<div class="file-type-title">اختر نوع الملف المراد رفعه</div>
+<button type="button" data-file-accept="image/*"><span>🖼️</span> الصور <small>PNG, JPG, WEBP وغيرها</small></button>
+<button type="button" data-file-accept=".pdf"><span>📕</span> PDF</button>
+<button type="button" data-file-accept=".doc,.docx,.odt,.rtf"><span>📝</span> Word ومستندات</button>
+<button type="button" data-file-accept=".xls,.xlsx,.xlsb,.xlsm,.ods,.csv"><span>📊</span> Excel وجداول البيانات</button>
+<button type="button" data-file-accept=".ppt,.pptx,.odp"><span>📽️</span> PowerPoint وعروض</button>
+<button type="button" data-file-accept=".txt,.md,.log,.eml,.ics"><span>📄</span> ملفات نصية</button>
+<button type="button" data-file-accept=".json,.jsonl,.yaml,.yml,.xml,.html,.htm,.svg,.toml,.env,.properties"><span>🧩</span> بيانات وملفات إعداد</button>
+<button type="button" data-file-accept=".js,.ts,.py,.java,.c,.cpp,.cs,.css,.sql,.sh,.ps1,.bat"><span>💻</span> أكواد وبرمجة</button>
+<button type="button" data-file-accept=".zip,.epub"><span>🗜️</span> مضغوط وكتب إلكترونية</button>
+<button type="button" data-file-accept="image/*,.pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.xlsb,.xlsm,.ods,.odt,.odp,.csv,.txt,.md,.json,.jsonl,.rtf,.epub,.zip,.log,.yaml,.yml,.xml,.html,.htm,.svg,.js,.ts,.py,.java,.c,.cpp,.cs,.css,.sql,.sh,.ps1,.bat,.toml,.env,.properties,.eml,.ics"><span>📁</span> كل الملفات المدعومة</button>
+</div>
 <div class="popup" id="chatPopup">
  <button data-action="rename">✎ إعادة تسمية</button>
  <button data-action="export">⇩ تصدير المحادثة</button>
@@ -2431,7 +2444,19 @@ $("cloudFilesClose").onclick=()=>$("cloudFilesModal").classList.remove("show");
 $("cloudFilesModal").addEventListener("click",e=>{if(e.target===$("cloudFilesModal"))$("cloudFilesModal").classList.remove("show")});
 
 /* FILES */
-$("attachBtn").onclick=()=>$("fileInput").click();
+const fileTypePopup=$("fileTypePopup");
+function closeFileTypePopup(){fileTypePopup.classList.remove("show")}
+$("attachBtn").onclick=e=>{
+ e.stopPropagation();
+ const r=$("attachBtn").getBoundingClientRect();
+ fileTypePopup.style.left=Math.max(10,Math.min(window.innerWidth-250,r.left))+"px";
+ fileTypePopup.style.bottom=Math.max(12,window.innerHeight-r.top+8)+"px";
+ fileTypePopup.style.top="auto";
+ fileTypePopup.classList.toggle("show");
+};
+fileTypePopup.querySelectorAll("[data-file-accept]").forEach(button=>{button.onclick=()=>{$("fileInput").accept=button.dataset.fileAccept;closeFileTypePopup();$("fileInput").click()}});
+document.addEventListener("click",e=>{if(!fileTypePopup.contains(e.target)&&e.target!==$("attachBtn"))closeFileTypePopup()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeFileTypePopup()});
 $("fileInput").onchange=e=>{
  const incoming=Array.from(e.target.files||[]);
  if(files.length+incoming.length>MAX_FILES){alert("الحد الأقصى 5 ملفات.");e.target.value="";return}
