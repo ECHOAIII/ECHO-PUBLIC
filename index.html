@@ -3794,6 +3794,27 @@ $("themeToggleBtn").onclick=()=>{
  document.body.appendChild(layer);
 })();
 
+/* BUTTON LABEL VISIBILITY FIX
+   Keep textual button labels painted and prevent clipping across themes/browsers. */
+button{
+ -webkit-text-fill-color:currentColor!important;
+ text-rendering:optimizeLegibility;
+}
+.side-action,.share-btn,.voice-control,.popup button,
+.account-panel button,.memory-action,.code-head button,
+.message-tools button,.cloud-file-row button,.cloud-files-close,
+.device-modal button,.memory-tab{
+ -webkit-text-fill-color:currentColor!important;
+ line-height:1.45!important;
+ text-overflow:clip!important;
+}
+.side-action,.share-btn,.voice-control,.popup button,
+.account-panel button,.memory-action,.code-head button,
+.cloud-file-row button,.cloud-files-close,.device-modal button{
+ white-space:normal!important;
+ overflow:visible!important;
+}
+
 /* GLOBAL */
 document.addEventListener("click",e=>{
  if(!e.target.closest(".popup")&&!e.target.closest(".chat-more")&&!e.target.closest("#profileButton"))closePopups();
