@@ -175,13 +175,13 @@ const sharedPacket = buildSharedAgentContext([
   { role: "analyst", content: "  نقطة تحليلية\\nمع تفاصيل " },
   { role: "programmer", content: "تحذير من حالة حدية" },
   { role: "analyst", content: "  نقطة تحليلية\\nمع تفاصيل " },
-  { role: "reviewer", content: "ملاحظة\\u0000 غير ضارة" }
+  { role: "reviewer", content: "ملاحظة\u0000 غير ضارة" }
 ]);
 assert.equal(sharedPacket.used, true);
 assert.deepEqual(sharedPacket.roles, ["analyst", "programmer", "reviewer"]);
 assert.ok(sharedPacket.text.includes("احتفظ بنقاط الاختلاف"));
 assert.ok(sharedPacket.text.includes("حالة حدية"));
-assert.ok(!sharedPacket.text.includes("\\u0000"));
+assert.ok(!/[\u0000-\u001f]/.test(sharedPacket.text));
 assert.ok(sharedPacket.characters <= 6000);
 
 const boundedPacket = buildSharedAgentContext([
