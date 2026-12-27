@@ -2630,7 +2630,7 @@ button{
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
-   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label></div>
+   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label><label class="memory-consent-inline vision-consent-inline" title="عند التفعيل تُرسل الصور المرفقة إلى نموذج Moondream على Cloudflare لتحليلها. لا تُستخدم Gemini ولا توجد خدمة مدفوعة بديلة تلقائية."><input id="visionConsent" type="checkbox"> السماح بتحليل الصور عبر Cloudflare AI (الحصة المجانية)</label></div>
   </div>
  </section>
 </main>
@@ -3715,7 +3715,8 @@ async function requestReply(prepared){
   const body={
    messages,
    attachments:prepared.attachments||[],
-   images:[], // Free OCR text is sent as attachment context; never forward image bytes to paid vision APIs.
+   images:$("visionConsent")?.checked===true?(prepared.images||[]):[],
+   imageAnalysisConsent:$("visionConsent")?.checked===true, // Explicit per-message consent; Cloudflare Workers AI only, no Gemini fallback.
    turnstileToken:token,
    sessionToken,
    memoryConsent:$("memoryConsent").checked
