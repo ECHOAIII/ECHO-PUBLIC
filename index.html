@@ -3664,7 +3664,7 @@ $("startDeviceVoice").onclick=()=>{
 $("stopDeviceVoice").onclick=()=>stopDeviceRecognition("تم إيقاف الاستماع.");
 $("captureDeviceScreen").onclick=async()=>{
  const token=localStorage.getItem(DEVICE_TOKEN_KEY),button=$("captureDeviceScreen"),preview=$("deviceScreenPreview");
- if(!token){$("deviceVoiceTranscript").textContent="اربط جهاز Windows أولًا.";return}
+ if(!token){autoExecuteDeviceAction=false;$("deviceVoiceTranscript").textContent="اربط جهاز Windows أولًا.";return}
  button.disabled=true;button.textContent="جارٍ التقاط الشاشة...";
  try{
   const response=await deviceAgentRequest("/screen",{headers:{"Authorization":"Bearer "+token}},12000);
@@ -3677,8 +3677,8 @@ $("captureDeviceScreen").onclick=async()=>{
 $("analyzeDeviceScreen").onclick=async()=>{
  const token=localStorage.getItem(DEVICE_TOKEN_KEY),goal=$("deviceVisionGoal").value.trim(),button=$("analyzeDeviceScreen");
  if(!token){$("deviceVoiceTranscript").textContent="اربط جهاز Windows أولًا.";return}
- if(!echoAccount.authenticated||!sessionToken){showAccountModal();$("deviceVoiceTranscript").textContent="سجّل الدخول إلى ECHO أولًا.";return}
- if(!goal){$("deviceVoiceTranscript").textContent="اكتب المهمة التي تريد تنفيذها أولًا.";return}
+ if(!echoAccount.authenticated||!sessionToken){autoExecuteDeviceAction=false;showAccountModal();$("deviceVoiceTranscript").textContent="سجّل الدخول إلى ECHO أولًا.";return}
+ if(!goal){autoExecuteDeviceAction=false;$("deviceVoiceTranscript").textContent="اكتب المهمة التي تريد تنفيذها أولًا.";return}
  button.disabled=true;button.textContent="✦ ECHO يحلل الشاشة...";
  clearPendingDeviceAction();setDeviceVisual("working","أحلل الشاشة وأحدد خطوة واحدة");
  try{
@@ -3692,6 +3692,7 @@ $("analyzeDeviceScreen").onclick=async()=>{
   });
   $("deviceVoiceTranscript").textContent=result.observation||"تم تحليل الشاشة.";
   if(!result.action){
+   autoExecuteDeviceAction=false;
    $("deviceVoiceAction").textContent=(result.reason||"لم أجد خطوة آمنة وواضحة للتنفيذ.")+" يمكنك تعديل المهمة أو التقاط شاشة جديدة.";
    setDeviceVisual("idle","بانتظار توجيهك");return;
   }
