@@ -2120,6 +2120,168 @@ button{
  :root[data-theme^="mono"] .welcome{min-height:38vh!important}
 }
 
+
+/* POLISHED DIALOGS & MENUS — keep all existing modal behavior and IDs */
+:root[data-theme^="mono"]{
+ --dialog-bg:var(--surface,#2f2f2f);
+ --dialog-border:var(--border,#454545);
+ --dialog-shadow:0 28px 90px rgba(0,0,0,.38);
+ --dialog-muted:var(--muted,#aaa);
+}
+:root[data-theme="mono-dark"]{
+ --dialog-bg:#252525;--dialog-border:#3e3e3e;--dialog-muted:#a6a6a6;
+}
+:root[data-theme="mono-light"]{
+ --dialog-bg:#fff;--dialog-border:#e6e6e6;--dialog-muted:#737373;
+}
+:root[data-theme^="mono"] .voice-modal,
+:root[data-theme^="mono"] .device-modal,
+:root[data-theme^="mono"] .memory-modal,
+:root[data-theme^="mono"] .account-modal,
+:root[data-theme^="mono"] .cloud-files-modal{
+ background:rgba(0,0,0,.48)!important;
+ -webkit-backdrop-filter:blur(9px)!important;
+ backdrop-filter:blur(9px)!important;
+}
+:root[data-theme^="mono"] .voice-panel,
+:root[data-theme^="mono"] .device-panel,
+:root[data-theme^="mono"] .memory-panel,
+:root[data-theme^="mono"] .account-panel,
+:root[data-theme^="mono"] .cloud-files-panel{
+ color:var(--text)!important;background:var(--dialog-bg)!important;
+ border:1px solid var(--dialog-border)!important;
+ border-radius:20px!important;box-shadow:var(--dialog-shadow)!important;
+}
+:root[data-theme^="mono"] .voice-panel{
+ width:min(520px,100%)!important;min-height:0!important;max-height:min(90dvh,820px)!important;
+ overflow-y:auto!important;align-items:stretch!important;justify-content:flex-start!important;
+ padding:22px!important;gap:12px!important
+}
+:root[data-theme^="mono"] .device-panel{width:min(520px,100%)!important;max-height:min(90dvh,820px)!important;padding:22px!important}
+:root[data-theme^="mono"] .memory-panel{width:min(920px,100%)!important;max-height:min(88dvh,860px)!important;padding:22px!important}
+:root[data-theme^="mono"] .account-panel{width:min(440px,100%)!important;padding:24px!important}
+:root[data-theme^="mono"] .cloud-files-panel{width:min(680px,100%)!important;max-height:min(86dvh,800px)!important;padding:20px!important}
+:root[data-theme^="mono"] .voice-modal-head,
+:root[data-theme^="mono"] .cloud-files-head,
+:root[data-theme^="mono"] .memory-head{padding-bottom:13px!important;border-bottom:1px solid var(--dialog-border)!important}
+:root[data-theme^="mono"] .voice-modal-title,
+:root[data-theme^="mono"] .device-panel h2,
+:root[data-theme^="mono"] .account-panel h2,
+:root[data-theme^="mono"] .cloud-files-head h2,
+:root[data-theme^="mono"] .memory-title h2{color:var(--text)!important;font-weight:650!important;letter-spacing:-.2px}
+:root[data-theme^="mono"] .voice-description,
+:root[data-theme^="mono"] .voice-memory-hint,
+:root[data-theme^="mono"] .voice-modal-note,
+:root[data-theme^="mono"] .device-panel header p,
+:root[data-theme^="mono"] .device-explain,
+:root[data-theme^="mono"] .device-note,
+:root[data-theme^="mono"] .account-panel p,
+:root[data-theme^="mono"] .cloud-files-empty,
+:root[data-theme^="mono"] .memory-title p{color:var(--dialog-muted)!important}
+:root[data-theme^="mono"] .voice-close,
+:root[data-theme^="mono"] .memory-close,
+:root[data-theme^="mono"] .device-panel header button,
+:root[data-theme^="mono"] .cloud-files-close{
+ display:grid;place-items:center;width:36px;height:36px;min-width:36px;
+ border:1px solid var(--dialog-border)!important;border-radius:10px!important;
+ background:transparent!important;color:var(--text)!important;
+ transition:background .15s,border-color .15s,transform .15s
+}
+:root[data-theme^="mono"] .voice-close:hover,
+:root[data-theme^="mono"] .memory-close:hover,
+:root[data-theme^="mono"] .device-panel header button:hover,
+:root[data-theme^="mono"] .cloud-files-close:hover{background:var(--surface2)!important;transform:translateY(-1px)}
+:root[data-theme^="mono"] .voice-session-label{margin:8px 0!important}
+:root[data-theme^="mono"] .voice-orb-area{padding:8px 0!important;gap:8px!important}
+:root[data-theme^="mono"] .voice-visual-stage{width:170px!important;height:170px!important}
+:root[data-theme^="mono"] .voice-orb{width:94px!important;height:94px!important}
+:root[data-theme^="mono"] .voice-controls{width:100%!important}
+:root[data-theme^="mono"] .voice-control,
+:root[data-theme^="mono"] .device-actions button,
+:root[data-theme^="mono"] .device-voice-controls button,
+:root[data-theme^="mono"] .device-panel>button,
+:root[data-theme^="mono"] .account-actions button,
+:root[data-theme^="mono"] .cloud-file-row button{
+ min-height:40px;border:1px solid var(--dialog-border)!important;border-radius:11px!important;
+ background:var(--surface2)!important;color:var(--text)!important;font-weight:600!important;
+ transition:background .15s,border-color .15s,transform .15s
+}
+:root[data-theme^="mono"] .voice-control.primary,
+:root[data-theme^="mono"] .device-actions button:first-child,
+:root[data-theme^="mono"] .device-voice-controls button:first-child,
+:root[data-theme^="mono"] .account-actions button:not(.secondary){
+ background:#10a37f!important;border-color:#10a37f!important;color:#fff!important
+}
+:root[data-theme^="mono"] .voice-control:hover,
+:root[data-theme^="mono"] .device-actions button:hover,
+:root[data-theme^="mono"] .device-voice-controls button:hover,
+:root[data-theme^="mono"] .account-actions button:hover,
+:root[data-theme^="mono"] .cloud-file-row button:hover{transform:translateY(-1px);border-color:#888!important}
+:root[data-theme^="mono"] .device-panel input,
+:root[data-theme^="mono"] .account-panel input{
+ background:var(--bg)!important;color:var(--text)!important;
+ border:1px solid var(--dialog-border)!important;border-radius:11px!important
+}
+:root[data-theme^="mono"] .recovery-code{background:var(--surface2)!important;border-color:#10a37f!important}
+:root[data-theme^="mono"] .popup{
+ min-width:190px;padding:6px!important;border:1px solid var(--dialog-border)!important;
+ border-radius:13px!important;background:var(--dialog-bg)!important;color:var(--text)!important;
+ box-shadow:0 16px 48px rgba(0,0,0,.28)!important;
+ -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)
+}
+:root[data-theme^="mono"] .popup button{
+ min-height:38px;padding:9px 11px!important;border-radius:8px!important;
+ color:var(--text)!important;font-size:13px!important;text-align:right!important;
+ transition:background .14s,color .14s
+}
+:root[data-theme^="mono"] .popup button:hover{background:var(--surface2)!important}
+:root[data-theme^="mono"] .popup button.danger{color:#e56b6b!important}
+:root[data-theme^="mono"] .file-type-popup{width:min(300px,calc(100vw - 24px))!important;max-height:min(72dvh,580px)!important;overflow-y:auto!important}
+:root[data-theme^="mono"] .file-type-popup .file-type-title{padding:11px!important;color:var(--dialog-muted)!important;font-weight:600}
+:root[data-theme^="mono"] .file-type-popup button{gap:10px!important}
+:root[data-theme^="mono"] .file-type-popup button span:first-child{
+ display:grid;place-items:center;width:30px;height:30px;border-radius:9px;
+ background:var(--surface2);font-size:15px!important
+}
+:root[data-theme^="mono"] .file-type-popup button small{color:var(--dialog-muted)!important}
+:root[data-theme^="mono"] .cloud-file-row{border-color:var(--dialog-border)!important}
+:root[data-theme^="mono"] .cloud-file-row:hover{background:var(--surface2)!important;border-radius:10px}
+:root[data-theme^="mono"] .cloud-file-meta{color:var(--dialog-muted)!important}
+:root[data-theme^="mono"] .memory-status{border-radius:12px!important}
+:root[data-theme^="mono"] .memory-tab{border-radius:9px!important}
+@keyframes echoDialogIn{from{opacity:0;transform:translateY(9px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+:root[data-theme^="mono"] .voice-modal.show .voice-panel,
+:root[data-theme^="mono"] .device-modal.show .device-panel,
+:root[data-theme^="mono"] .memory-modal.show .memory-panel,
+:root[data-theme^="mono"] .account-modal.show .account-panel,
+:root[data-theme^="mono"] .cloud-files-modal.show .cloud-files-panel{
+ animation:echoDialogIn .18s ease-out both
+}
+@media(max-width:600px){
+ :root[data-theme^="mono"] .voice-modal,
+ :root[data-theme^="mono"] .device-modal,
+ :root[data-theme^="mono"] .memory-modal,
+ :root[data-theme^="mono"] .account-modal,
+ :root[data-theme^="mono"] .cloud-files-modal{padding:10px!important}
+ :root[data-theme^="mono"] .voice-panel,
+ :root[data-theme^="mono"] .device-panel,
+ :root[data-theme^="mono"] .memory-panel,
+ :root[data-theme^="mono"] .account-panel,
+ :root[data-theme^="mono"] .cloud-files-panel{
+  width:100%!important;max-height:calc(100dvh - 20px)!important;
+  padding:17px!important;border-radius:17px!important
+ }
+ :root[data-theme^="mono"] .voice-visual-stage{width:145px!important;height:145px!important}
+ :root[data-theme^="mono"] .voice-orb{width:82px!important;height:82px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ :root[data-theme^="mono"] .voice-modal.show .voice-panel,
+ :root[data-theme^="mono"] .device-modal.show .device-panel,
+ :root[data-theme^="mono"] .memory-modal.show .memory-panel,
+ :root[data-theme^="mono"] .account-modal.show .account-panel,
+ :root[data-theme^="mono"] .cloud-files-modal.show .cloud-files-panel{animation:none!important}
+}
+
 </style>
 </head>
 
