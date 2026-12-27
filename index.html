@@ -1943,6 +1943,11 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
   <label for="devicePairCode">رمز الربط المكوّن من 6 أرقام</label>
   <input id="devicePairCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
   <div class="device-actions"><button id="pairDeviceBtn" type="button">ربط الجهاز</button><button id="disconnectDeviceBtn" type="button">فصل الجهاز</button></div>
+  <div style="margin-top:12px;padding:12px;border:1px solid var(--border,#555);border-radius:10px">
+   <strong style="font-size:13px">أول مرة تستخدم التحكم؟</strong>
+   <p class="device-note">نزّل نسخة Windows مرة واحدة، شغّلها، ثم ارجع هنا وأدخل رمز الربط. بعد تثبيتها سيكتشفها الموقع تلقائيًا عند الضغط لاحقًا.</p>
+   <button id="downloadDeviceAgent" type="button" style="width:100%;padding:10px;border:0;border-radius:9px;background:var(--green,#10a37f);color:white;font-weight:700">فتح تنزيل وسيط Windows</button>
+  </div>
   <div class="device-status" id="deviceStatus" role="status">لم يتم فحص البرنامج المحلي بعد.</div>
   <p class="device-note">كل حركة أو نقرة أو كتابة ستحتاج موافقتك من نافذة Windows. هذا الربط المحلي لا يعني بعد أن أوامر الذكاء السحابي أصبحت متصلة.</p>
  </section>
@@ -3013,6 +3018,7 @@ $("mouseControlBtn").onclick=async()=>{
  }
  await checkDeviceAgent();
 };
+$("downloadDeviceAgent").onclick=()=>window.open("https://github.com/ECHOAIII/ECHO-PUBLIC/actions/workflows/build-device-agent.yml","_blank","noopener");
 $("closeDeviceModal").onclick=()=>{
  $("deviceModal").classList.remove("show");
  document.body.style.overflow="";
