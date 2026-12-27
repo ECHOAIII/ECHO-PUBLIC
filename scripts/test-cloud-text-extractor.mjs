@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { extractCloudText, getCloudTextExtension, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "../src/files/cloud-text-extractor.js";
+const enc = new TextEncoder();
+assert.equal(getCloudTextExtension("folder/REPORT.CSV"), "csv");
+assert.equal(isCloudTextFile("notes.txt"), true);
+assert.equal(isCloudTextFile("report.pdf", "application/pdf"), false);
+assert.deepEqual(extractCloudText(enc.encode("\\uFEFFhello\\r\\nworld"), "a.txt").text, "hello\\nworld");
+assert.equal(extractCloudText(enc.encode("{\\"ok\\":true}"), "data.json", "application/json").supported, true);
+assert.equal(extractCloudText(enc.encode("%PDF-1.7"), "x.pdf").supported, false);
+assert.throws(() => extractCloudText(new Uint8Array([0,0,0,0]), "x.txt"), /valid text/);
+assert.throws(() => extractCloudText(new Uint8Array(MAX_CLOUD_TEXT_BYTES + 1), "x.txt"), /size/);
+const long = extractCloudText(enc.encode("a".repeat(31000)), "long.txt");
+assert.equal(long.text.length, 30000);
+assert.equal(long.truncated, true);
+console.log("ECHO cloud text extraction tests passed.");
