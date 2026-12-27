@@ -1913,7 +1913,7 @@ button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3p
    <div class="voice-status" id="voiceStatus">🎙️ أستمع إليك الآن...</div>
    <div class="composer">
     <button class="tool-btn" id="attachBtn">＋</button>
-    <input type="file" id="fileInput" multiple accept="image/*,.pdf,.docx,.doc,.xlsx,.xls,.csv,.txt,.md,.json">
+    <input type="file" id="fileInput" multiple accept="image/*,.pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.xlsb,.xlsm,.ods,.odt,.odp,.csv,.txt,.md,.json,.jsonl,.rtf,.epub,.zip,.log,.yaml,.yml,.xml,.html,.htm,.svg,.js,.ts,.py,.java,.c,.cpp,.cs,.css,.sql,.sh,.ps1,.bat,.toml,.env,.properties,.eml,.ics">
     <textarea id="prompt" rows="1" placeholder="اسأل ECHO أي شيء"></textarea>
     <button class="tool-btn" id="micBtn" title="إملاء صوتي" aria-label="إملاء صوتي">🎙</button>
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
@@ -2391,96 +2391,194 @@ async function extractZipText(file,ext){
 function decodeRtf(v){
  return v.replace(/\\'[0-9a-f]{2}/gi,m=>String.fromCharCode(parseInt(m.slice(2),16))).replace(/\\par[d]?|\\line/g,"\n").replace(/\\tab/g,"\t").replace(/\\u(-?\d+)\??/g,(_,n)=>String.fromCharCode((+n+65536)%65536)).replace(/\\[a-zA-Z]+-?\d* ?/g,"").replace(/[{}]/g,"").trim();
 }
-async function extractFile(file){
- const ext=file.name.split(".").pop().toLowerCase();
- if(file.size>10*1024*1024)throw Error("الملف أكبر من 10 ميجابايت: "+file.name);
- if(ext==="pdf"){
-  if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF");
-  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let out="";
-  for(let n=1;n<=pdf.numPages;n++){const p=await pdf.getPage(n),d=await p.getTextContent();out+="\n[صفحة "+n+"]\n"+d.items.map(x=>x.str).join(" ")}
-  return out;
+let echoOcrLibraryPromise=null;
+async function loadEchoOcr(){
+ if(window.Tesseract)return window.Tesseract;
+ if(!echoOcrLibraryPromise){
+  echoOcrLibraryPromise=new Promise((resolve,reject)=>{
+   const script=document.createElement("script");
+   script.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+   script.onload=()=>window.Tesseract?resolve(window.Tesseract):reject(Error("مكتبة OCR لم تكتمل."));
+   script.onerror=()=>reject(Error("تعذر تحميل مكتبة OCR."));
+   document.head.appendChild(script);
+  });
  }
- if(ext==="docx"){if(!window.mammoth)throw Error("تعذر تحميل قارئ Word");return (await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value}
- if(["xlsx","xls"].includes(ext)){if(!window.XLSX)throw Error("تعذر تحميل قارئ Excel");const w=XLSX.read(await file.arrayBuffer(),{type:"array"});return w.SheetNames.map(n=>"الورقة: "+n+"\n"+XLSX.utils.sheet_to_csv(w.Sheets[n])).join("\n")}
- if(["pptx","odt","odp","epub","zip"].includes(ext))return await extractZipText(file,ext);
- if(ext==="rtf")return decodeRtf(await file.text());
- if(["txt","md","csv","json","log","yaml","yml","ini","cfg","xml","html","htm","js","ts","py","java","c","cpp","cs","css","sql","sh","ps1","bat","toml","env","properties"].includes(ext)){const t=await file.text();return ["html","htm","xml"].includes(ext)?(new DOMParser().parseFromString(t,"text/html").body?.textContent||t):t}
- if(["doc","ppt","xlsb"].includes(ext))throw Error("هذا تنسيق قديم أو ثنائي. احفظه بصيغة DOCX أو PPTX أو XLSX ثم ارفعه.");
- throw Error("صيغة الملف غير مدعومة حالياً: "+ext+". جرّب PDF أو DOCX أو PPTX أو XLSX أو TXT.");
+ return echoOcrLibraryPromise;
 }
-async function renderScannedPdf(file){
+async function createEchoOcrWorker(){
+ const T=await loadEchoOcr();
+ return T.createWorker("ara+eng",1,{
+  langPath:"https://tessdata.projectnaptha.com/4.0.0",
+  workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+  corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1"
+ });
+}
+async function ocrImageSource(source){
+ let worker;
+ try{
+  worker=await createEchoOcrWorker();
+  const result=await worker.recognize(source);
+  return String(result?.data?.text||"").trim();
+ }finally{if(worker)await worker.terminate().catch(()=>{})}
+}
+async function extractPdfText(file){
  if(!window.pdfjsLib)throw Error("تعذر تحميل قارئ PDF.");
  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
- const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,processed=Math.min(pdf.numPages,9),sheets=[];
- for(let first=1;first<=processed;first+=3){
-  const cs=[];let w=0,h=0;
-  for(let n=first;n<=Math.min(first+2,processed);n++){const p=await pdf.getPage(n),base=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(1.1,1000/base.width)}),c=document.createElement("canvas");c.width=Math.ceil(v.width);c.height=Math.ceil(v.height);await p.render({canvasContext:c.getContext("2d"),viewport:v}).promise;cs.push(c);w=Math.max(w,c.width);h+=c.height+14}
-  const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);let y=0;cs.forEach(p=>{x.drawImage(p,0,y);y+=p.height+14});
-  let q=.75,data=c.toDataURL("image/jpeg",q);while(data.length*.75>MAX_IMAGE_BYTES&&q>.3){q-=.1;data=c.toDataURL("image/jpeg",q)}
-  if(data.length*.75>MAX_IMAGE_BYTES)throw Error("قسّم ملف PDF إلى أجزاء أصغر.");
-  sheets.push({data,first,last:Math.min(first+2,processed)});
+ const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+ const pages=[],needsOcr=[];
+ for(let n=1;n<=pdf.numPages;n++){
+  const page=await pdf.getPage(n),content=await page.getTextContent();
+  const text=content.items.map(x=>x.str||"").join(" ").replace(/\\s+/g," ").trim();
+  pages.push({number:n,text});
+  if(text.length<25)needsOcr.push(n);
  }
- return {sheets,total:pdf.numPages,processed};
+ let ocrWorker=null,ocrDone=0,ocrSkipped=0;
+ if(needsOcr.length){
+  try{
+   ocrWorker=await createEchoOcrWorker();
+   for(const number of needsOcr){
+    if(ocrDone>=40){ocrSkipped++;continue}
+    const page=await pdf.getPage(number);
+    const viewport=page.getViewport({scale:1.55});
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+    await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
+    const result=await ocrWorker.recognize(canvas);
+    pages[number-1].text=String(result?.data?.text||"").trim();
+    pages[number-1].ocr=true;ocrDone++;
+    canvas.width=1;canvas.height=1;
+   }
+  }catch(error){
+   console.warn("ECHO PDF OCR:",error);
+   if(!ocrDone)throw Error("تعذر تشغيل OCR للـPDF المصوّر: "+String(error.message||error).slice(0,180));
+  }finally{if(ocrWorker)await ocrWorker.terminate().catch(()=>{})}
+ }
+ let out=pages.map(p=>"\\n[صفحة "+p.number+(p.ocr?" — OCR":"")+"]\\n"+(p.text||"[لم يُستخرج نص من هذه الصفحة]")).join("\\n");
+ if(ocrSkipped)out+="\\n[ملاحظة: لم تتم معالجة OCR لعدد "+ocrSkipped+" صفحة بسبب حد المعالجة البالغ 40 صفحة مصوّرة.]";
+ if(needsOcr.length&&!ocrDone)out+="\\n[ملاحظة: صفحات PDF المصوّرة لم تُقرأ بصرياً؛ النص أعلاه يعكس طبقة النص فقط.]";
+ return out;
 }
-function isReadableText(value){
- const sample=String(value||"").slice(0,12000);
- if(!sample.trim())return false;
- let printable=0;
- for(const ch of sample){const n=ch.charCodeAt(0);if(ch==="\n"||ch==="\r"||ch==="\t"||n>=32)printable++}
- return printable/Math.max(1,sample.length)>.92;
+async function extractFile(file){
+ const ext=(file.name.split(".").pop()||"").toLowerCase();
+ if(file.size>10*1024*1024)throw Error("الملف أكبر من 10 ميجابايت: "+file.name);
+ if(ext==="pdf")return await extractPdfText(file);
+ if(ext==="docx"){
+  if(!window.mammoth)throw Error("تعذر تحميل قارئ Word");
+  const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
+  return result.value+"\\n"+(result.messages?.length?"\\n[ملاحظات الاستخراج]\\n"+result.messages.map(x=>x.message).join("\\n"):"");
+ }
+ if(["xlsx","xls","xlsb","xlsm","ods"].includes(ext)){
+  if(!window.XLSX)throw Error("تعذر تحميل قارئ الجداول");
+  const book=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
+  let remaining=30000;
+  return book.SheetNames.map(name=>{
+   const csv=XLSX.utils.sheet_to_csv(book.Sheets[name],{blankrows:false});
+   const part=csv.slice(0,remaining);remaining-=part.length;
+   return "الورقة: "+name+"\\n"+part+(csv.length>part.length?"\\n[تم اختصار بقية هذه الورقة بسبب حد حجم الاستخراج.]":"");
+  }).join("\\n\\n");
+ }
+ if(["pptx","odt","odp","epub","zip"].includes(ext))return await extractZipText(file,ext);
+ if(ext==="rtf")return decodeRtf(await file.text());
+ if(["txt","md","csv","json","jsonl","log","yaml","yml","ini","cfg","xml","html","htm","svg","js","ts","py","java","c","cpp","cs","css","sql","sh","ps1","bat","toml","env","properties","eml","ics"].includes(ext)){
+  const t=await file.text();
+  if(["html","htm","xml","svg"].includes(ext)){
+   const doc=new DOMParser().parseFromString(t,"text/html");
+   return (doc.body?.textContent||doc.documentElement?.textContent||t).trim();
+  }
+  return t;
+ }
+ if(["doc","ppt"].includes(ext))throw Error("هذا تنسيق Microsoft Office قديم غير مدعوم مباشرة. حوّله إلى DOCX أو PPTX مع الاحتفاظ بالأصل.");
+ throw Error("صيغة الملف غير مدعومة بعد: "+ext+". يمكن قراءة PDF وDOCX وXLSX/XLS/XLSB/XLSM/ODS وPPTX وODT/ODP وEPUB وZIP والصيغ النصية الشائعة.");
+}
+async function extractZipText(file,ext){
+ if(!window.JSZip)throw Error("تعذر تحميل مكتبة قراءة الأرشيف.");
+ const zip=await JSZip.loadAsync(await file.arrayBuffer());
+ const paths=Object.keys(zip.files).filter(p=>!zip.files[p].dir);
+ if(paths.length>250)throw Error("الأرشيف يحتوي أكثر من 250 ملفاً.");
+ let total=0;
+ const read=async p=>{
+  const entry=zip.file(p);if(!entry)return "";
+  const value=await entry.async("string");total+=value.length;
+  if(total>8*1024*1024)throw Error("المحتوى النصي داخل الأرشيف أكبر من 8MB.");
+  return value;
+ };
+ const xml=raw=>{
+  const doc=new DOMParser().parseFromString(raw,"application/xml");
+  if(doc.querySelector("parsererror"))return raw.replace(/<[^>]+>/g," ");
+  const paragraphs=[...doc.getElementsByTagName("*")].filter(n=>["p","h","title"].includes(n.localName)&&n.textContent?.trim());
+  if(paragraphs.length)return paragraphs.map(n=>n.textContent.trim()).join("\\n");
+  return [...doc.getElementsByTagName("*")].filter(n=>n.localName==="t"&&n.textContent?.trim()).map(n=>n.textContent.trim()).join(" ");
+ };
+ const out=[];
+ if(ext==="pptx"){
+  const slides=paths.filter(p=>/^ppt\\/slides\\/slide\\d+\\.xml$/i.test(p)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  for(const p of slides)out.push("[الشريحة "+p.match(/slide(\\d+)/i)[1]+"]\\n"+xml(await read(p)));
+  const notes=paths.filter(p=>/^ppt\\/notesSlides\\/notesSlide\\d+\\.xml$/i.test(p)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  for(const p of notes)out.push("[ملاحظات المتحدث — "+p.match(/notesSlide(\\d+)/i)[1]+"]\\n"+xml(await read(p)));
+ }else if(ext==="odt"||ext==="odp")out.push(xml(await read("content.xml")));
+ else if(ext==="epub"){
+  const container=await read("META-INF/container.xml");
+  const opfPath=container.match(/full-path=["']([^"']+\.opf)["']/i)?.[1];
+  if(opfPath){
+   const opf=await read(opfPath),base=opfPath.includes("/")?opfPath.slice(0,opfPath.lastIndexOf("/")+1):"";
+   const manifest=[...new DOMParser().parseFromString(opf,"application/xml").getElementsByTagName("*")].filter(n=>n.localName==="item");
+   const spine=[...new DOMParser().parseFromString(opf,"application/xml").getElementsByTagName("*")].filter(n=>n.localName==="itemref").map(n=>n.getAttribute("idref"));
+   const byId=new Map(manifest.map(n=>[n.getAttribute("id"),n.getAttribute("href")]));
+   for(const id of spine){const href=byId.get(id);if(href){const path=base+decodeURIComponent(href.split("#")[0]);if(paths.includes(path))out.push("[قسم الكتاب: "+path+"]\\n"+(new DOMParser().parseFromString(await read(path),"text/html").body?.textContent||""));}}
+  }
+  if(!out.length)for(const p of paths.filter(p=>/\\.(xhtml|html|htm)$/i.test(p)).sort())out.push((new DOMParser().parseFromString(await read(p),"text/html").body?.textContent||""));
+ }else if(ext==="zip"){
+  const list=paths.filter(p=>/\\.(txt|md|csv|json|jsonl|xml|html|htm|rtf|log|yaml|yml|ini|cfg|sql|js|ts|py|java|c|cpp|cs|css|sh|ps1|toml)$/i.test(p)).slice(0,80);
+  for(const p of list)out.push("\\n--- "+p+" ---\\n"+await read(p));
+ }
+ return out.join("\\n").replace(/\\u0000/g," ").trim();
+}
+function decodeRtf(v){
+ return v.replace(/\\'[0-9a-f]{2}/gi,m=>String.fromCharCode(parseInt(m.slice(2),16))).replace(/\\par[d]?|\\line/g,"\\n").replace(/\\tab/g,"\\t").replace(/\\u(-?\\d+)\\??/g,(_,n)=>String.fromCharCode((+n+65536)%65536)).replace(/\\[a-zA-Z]+-?\\d* ?/g,"").replace(/[{}]/g,"").trim();
 }
 async function fallbackExtractText(file){
  const ext=(file.name.split(".").pop()||"").toLowerCase();
- const textTypes=["txt","md","csv","json","log","yaml","yml","ini","cfg","xml","html","htm","js","ts","py","java","c","cpp","cs","css","sql","sh","ps1","bat","toml","env","properties","rtf"];
- if(textTypes.includes(ext)||/^text\//i.test(file.type||"")){
+ const textTypes=["txt","md","csv","json","jsonl","log","yaml","yml","ini","cfg","xml","html","htm","svg","js","ts","py","java","c","cpp","cs","css","sql","sh","ps1","bat","toml","env","properties","rtf","eml","ics"];
+ if(textTypes.includes(ext)||/^text\\//i.test(file.type||"")){
   const value=await file.text();
-  if(isReadableText(value))return value;
+  if(value.trim()&&value.length>0)return value;
  }
  return "";
 }
 async function prepareFiles(input){
  const attachments=[],images=[],previews=[],names=[];
- const imageFiles=input.filter(f=>(f.type||"").startsWith("image/")||/\.(png|jpe?g|webp)$/i.test(f.name));
+ const imageFiles=input.filter(f=>(f.type||"").startsWith("image/")||/\\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name));
  for(const f of imageFiles){
   names.push(f.name);
   if(images.length>=MAX_IMAGES){
-   attachments.push({name:f.name,status:"not_sent_image_limit",text:"لم تُرسل الصورة لأن حد الصور في الرسالة ممتلئ. أرسلها في رسالة مستقلة لتحليلها."});
+   attachments.push({name:f.name,status:"image_not_sent",method:"limit",text:"لم تُرسل الصورة للتحليل المرئي لأن حد الصور في الرسالة ممتلئ. أرسلها في رسالة مستقلة."});
    continue;
   }
-  try{const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data)}
-  catch(error){attachments.push({name:f.name,status:"image_preparation_failed",text:"تعذر تجهيز الصورة للتحليل المرئي: "+String(error.message||error).slice(0,240)})}
+  try{
+   const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(data);
+   let ocrText="";
+   try{ocrText=await ocrImageSource(data)}catch(ocrError){console.warn("Image OCR:",ocrError)}
+   if(ocrText.trim())attachments.push({name:f.name,status:"ocr_extracted",method:"tesseract_ocr_ar_en",text:"[نص OCR المستخرج من الصورة]\\n"+ocrText});
+   else attachments.push({name:f.name,status:"image_attached",method:"gemini_vision",text:"الصورة أُرفقت للتحليل المرئي. لا يوجد نص OCR موثوق مستخرج منها."});
+  }catch(error){
+   attachments.push({name:f.name,status:"image_preparation_failed",method:"image",text:"تعذر تجهيز الصورة: "+String(error.message||error).slice(0,240)});
+  }
  }
  for(const f of input.filter(x=>!imageFiles.includes(x))){
   names.push(f.name);
-  let text="",status="extracted",method="primary";
-  try{text=await extractFile(f)}
-  catch(primaryError){
-   status="fallback";
-   try{text=await fallbackExtractText(f);method="text_fallback"}
-   catch(fallbackError){text=""}
-   if(!text.trim())text="لم تنجح أدوات الاستخراج المتاحة في قراءة محتوى هذا الملف. اسم الملف ونوعه محفوظان للسياق، لكن لا يجوز افتراض محتواه.";
+  let text="",status="extracted",method="browser_parser";
+  try{
+   text=await extractFile(f);
+   if(/\\[صفحة \\d+ — OCR\\]/.test(text))method="pdf_text_and_ocr";
+   else if(/\\[صفحة \\d+\\]/.test(text)&&f.name.toLowerCase().endsWith(".pdf"))method="pdf_text_layer";
+   else if(/\\.(pptx|odt|odp|epub|zip)$/i.test(f.name))method="zip_xml_parser";
+   else if(/\\.(xlsx|xls|xlsb|xlsm|ods)$/i.test(f.name))method="spreadsheet_parser";
+  }catch(primaryError){
+   status="extraction_failed";
+   text="تعذر استخراج محتوى هذا الملف: "+String(primaryError.message||primaryError).slice(0,220);
   }
-  if(f.name.toLowerCase().endsWith(".pdf")&&text.replace(/\[صفحة \d+\]/g,"").trim().length<80){
-   try{
-    const scan=await renderScannedPdf(f);
-    const available=Math.max(0,MAX_IMAGES-images.length);
-    const selected=scan.sheets.slice(0,available);
-    selected.forEach(z=>{images.push({data:z.data,type:"image/jpeg"});previews.push(z.data)});
-    if(selected.length){
-     method="pdf_ocr_images";
-     text="PDF ممسوح ضوئياً؛ أُرسلت الصفحات "+selected.map(z=>z.first+"-"+z.last).join("، ")+" للتحليل المصوّر. تمت معالجة "+scan.processed+" من "+scan.total+" صفحة في تجهيز الصور.";
-     if(selected.length<scan.sheets.length)text+=" لم تتسع الرسالة لبقية مجموعات الصفحات؛ يمكن إرسال الملف على أجزاء.";
-    }else{
-     status="partial";
-     text="PDF ممسوح ضوئياً، لكن حد الصور في الرسالة ممتلئ. أرسل PDF وحده حتى يمكن تحليل صفحاته.";
-    }
-   }catch(scanError){
-    status="partial";
-    text="تعذر تحويل صفحات PDF المصورة إلى صور للتحليل. "+String(scanError.message||scanError).slice(0,180);
-   }
-  }
-  attachments.push({name:f.name,status,method,text:(text.trim()?text:"لم يتم العثور على نص قابل للاستخراج.").slice(0,20000)});
+  if(!text.trim())text="لم يتم العثور على نص قابل للاستخراج. لا يجوز افتراض محتوى الملف.";
+  attachments.push({name:f.name,status,method,text:text.slice(0,30000)});
  }
  return {attachments,images,previews,names};
 }
