@@ -58,6 +58,9 @@ const provenance = JSON.parse(provenanceInsert.values[5]);
 assert.equal(provenance.sourceType, "user_message");
 assert.equal(provenance.captureMethod, "model_extracted_candidate");
 assert.equal(provenance.reviewRequired, true);
+const pendingMetadataInsert = calls.find(call => call.sql.includes("INSERT OR IGNORE INTO memory_metadata"));
+assert.match(pendingMetadataInsert.sql, /'pending_review'/);
+assert.doesNotMatch(pendingMetadataInsert.sql, /'active'/);
 
 const countBeforeShort = calls.length;
 assert.equal(await saveMemory(env, "visitor-A", "قصير"), false);
