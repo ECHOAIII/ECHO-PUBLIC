@@ -36,7 +36,10 @@ jobs:
         ) ||
         (
           github.event.pull_request.base.ref == 'echo-evolution' &&
-          startsWith(github.event.pull_request.head.ref, 'echo-evolution/dependencies-')
+          (
+            startsWith(github.event.pull_request.head.ref, 'echo-evolution/dependencies-') ||
+            startsWith(github.event.pull_request.head.ref, 'echo-evolution/improvement-')
+          )
         )
       )
     runs-on: ubuntu-latest
@@ -122,7 +125,7 @@ jobs:
           npm test
 
       - name: Validate dependency-only Evolution proposal
-        if: steps.proposal.outputs.base == 'echo-evolution'
+        if: steps.proposal.outputs.base == 'echo-evolution' && startsWith(steps.proposal.outputs.head, 'echo-evolution/dependencies-')
         env:
           HEAD_BRANCH: ${{ steps.proposal.outputs.head }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -154,6 +157,42 @@ jobs:
                 throw new Error("New dependencies must use exact semver versions: " + name);
               }
             }
+          }
+          NODE
+          cd evolution-worker
+          npm install --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+          npm run check
+          npm test
+
+      - name: Validate research-driven extension improvement
+        if: steps.proposal.outputs.base == 'echo-evolution' && startsWith(steps.proposal.outputs.head, 'echo-evolution/improvement-')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test "$(wc -l < /tmp/changed-files.txt | tr -d ' ')" = "1"
+          FILE="$(cat /tmp/changed-files.txt)"
+          case "$FILE" in
+            evolution-worker/extensions/diagnostics.js|evolution-worker/extensions/prompt-library.js|evolution-worker/extensions/tool-registry.js) ;;
+            *) echo "Research proposal changed a file outside the extension allowlist."; exit 1 ;;
+          esac
+          git fetch --no-tags origin "$BASE_SHA"
+          git diff --check "$BASE_SHA"...HEAD
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const file = process.env.FILE;
+          const source = fs.readFileSync(file, "utf8");
+          const forbidden = [
+            /\\bfetch\\s*\\(/i, /\\bimport\\s*\\(/i, /\\bprocess\\b/i,
+            /\\bglobalThis\\b/i, /\\beval\\s*\\(/i, /\\bFunction\\s*\\(/i,
+            /\\brequire\\s*\\(/i, /\\bXMLHttpRequest\\b/i, /\\bWebSocket\\b/i,
+            /\\bcrypto\\b/i, /\\bdocument\\b/i, /\\blocalStorage\\b/i,
+            /\\bsessionStorage\\b/i, /\\bindexedDB\\b/i, /\\bWebAssembly\\b/i,
+            /^\\s*import\\s/m, /\\bexport\\s+\\*/i
+          ];
+          if (forbidden.some(pattern => pattern.test(source))) {
+            throw new Error("Research proposal introduced a forbidden runtime capability.");
           }
           NODE
           cd evolution-worker
