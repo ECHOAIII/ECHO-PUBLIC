@@ -2590,6 +2590,7 @@ export default {
       path === "/auth/me" ||
       path === "/voice/providers" ||
       path === "/conversations" ||
+      path === "/files/download" ||
       isConversationItem;
 
     const allowed =
@@ -2606,6 +2607,10 @@ export default {
       path === "/memory/delete" ||
       path === "/conversations" ||
       path === "/conversations/delete" ||
+      path === "/files/upload-url" ||
+      path === "/files/complete" ||
+      path === "/files/download" ||
+      path === "/files/delete" ||
       isConversationItem;
 
     if (!allowed) {
@@ -2757,6 +2762,65 @@ export default {
       // Route every account-scoped read/write to the database that authenticated
       // this session. Unprefixed historical sessions remain on env.DB.
       env = makeDatabaseEnv(env, session.db);
+
+      // =================================
+      // PRIVATE BACKBLAZE B2 FILE STORAGE
+      // =================================
+
+      if (path.startsWith("/files/") && (!env.B2_KEY_ID || !env.B2_APPLICATION_KEY || !env.B2_BUCKET_NAME)) {
+        throw new EchoError("تخزين الملفات غير مُهيأ بالكامل.", 503);
+      }
+
+      if (path === "/files/upload-url") {
+        const fileName = typeof body.fileName === "string" ? body.fileName.trim().slice(0, 255) : "";
+        const contentType = typeof body.contentType === "string" ? body.contentType.trim().slice(0, 160) : "application/octet-stream";
+        const sizeBytes = Number(body.sizeBytes);
+        if (!fileName || !Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 100 * 1024 * 1024) {
+          throw new EchoError("اسم الملف أو حجمه غير صالح. الحد الأقصى لهذه المرحلة 100 ميجابايت.", 400);
+        }
+        if (!contentType.includes("/") || /[\r\n]/.test(contentType)) {
+          throw new EchoError("نوع الملف غير صالح.", 400);
+        }
+        const fileId = crypto.randomUUID();
+        const objectKey = visitorId + "/" + fileId;
+        await env.DB.prepare("INSERT INTO file_objects (file_id, visitor_id, object_key, file_name, content_type, size_bytes, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')")
+          .bind(fileId, visitorId, objectKey, fileName, contentType, sizeBytes).run();
+        const uploadUrl = await createB2PresignedUrl(env, "PUT", objectKey, 600);
+        return json({ service: "ECHO", fileId, uploadUrl, method: "PUT", contentType, expiresIn: 600, maxSizeBytes: 100 * 1024 * 1024 }, 200, origin);
+      }
+
+      if (path === "/files/complete") {
+        const fileId = typeof body.fileId === "string" ? body.fileId : "";
+        const row = await env.DB.prepare("SELECT file_id, object_key, size_bytes, status FROM file_objects WHERE file_id = ? AND visitor_id = ? AND deleted_at IS NULL LIMIT 1").bind(fileId, visitorId).first();
+        if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
+        if (row.status === "ready") return json({ service: "ECHO", fileId, ready: true }, 200, origin);
+        const headUrl = await createB2PresignedUrl(env, "HEAD", row.object_key, 120);
+        const head = await fetch(headUrl, { method: "HEAD" });
+        if (!head.ok) throw new EchoError("لم نعثر على الملف المرفوع في التخزين. أعد الرفع ثم حاول مجددًا.", 409);
+        const actualSize = Number(head.headers.get("Content-Length"));
+        if (!Number.isSafeInteger(actualSize) || actualSize !== Number(row.size_bytes)) throw new EchoError("حجم الملف المخزن لا يطابق الحجم المتوقع.", 409);
+        await env.DB.prepare("UPDATE file_objects SET status = 'ready', updated_at = CURRENT_TIMESTAMP WHERE file_id = ? AND visitor_id = ? AND status = 'pending'").bind(fileId, visitorId).run();
+        return json({ service: "ECHO", fileId, ready: true, sizeBytes: actualSize }, 200, origin);
+      }
+
+      if (path === "/files/download") {
+        const fileId = url.searchParams.get("id") || "";
+        const row = await env.DB.prepare("SELECT file_id, object_key, file_name, content_type, size_bytes FROM file_objects WHERE file_id = ? AND visitor_id = ? AND status = 'ready' AND deleted_at IS NULL LIMIT 1").bind(fileId, visitorId).first();
+        if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
+        const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 300);
+        return json({ service: "ECHO", fileId: row.file_id, fileName: row.file_name, contentType: row.content_type, sizeBytes: row.size_bytes, downloadUrl, expiresIn: 300 }, 200, origin);
+      }
+
+      if (path === "/files/delete") {
+        const fileId = typeof body.fileId === "string" ? body.fileId : "";
+        const row = await env.DB.prepare("SELECT file_id, object_key FROM file_objects WHERE file_id = ? AND visitor_id = ? AND status != 'deleted' AND deleted_at IS NULL LIMIT 1").bind(fileId, visitorId).first();
+        if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
+        const deleteUrl = await createB2PresignedUrl(env, "DELETE", row.object_key, 120);
+        const deleted = await fetch(deleteUrl, { method: "DELETE" });
+        if (!deleted.ok && deleted.status !== 404) throw new EchoError("تعذر حذف الملف من التخزين.", 502);
+        await env.DB.prepare("UPDATE file_objects SET status = 'deleted', deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE file_id = ? AND visitor_id = ?").bind(fileId, visitorId).run();
+        return json({ service: "ECHO", fileId, deleted: true }, 200, origin);
+      }
 
       // =================================
       // VOICE PROVIDER DISCOVERY
