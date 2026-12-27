@@ -155,6 +155,19 @@ function extractPptx(files) {
     if (descriptions.length) output.push("[أوصاف الصور والعناصر: " + descriptions.join("؛ ") + "]");
   }
 
+  // Read cached chart labels/values and text stored in SmartArt data parts.
+  const chartEntries = [...files.entries()].map(([path, bytes]) => ({ path, bytes, match: path.match(/^ppt\/charts\/chart(\d+)\.xml$/i) })).filter(item => item.match).sort((a, b) => Number(a.match[1]) - Number(b.match[1]));
+  for (const chart of chartEntries.slice(0, 100)) {
+    const xml = decodeUtf8(chart.bytes);
+    const values = [...xml.matchAll(/<(?:[A-Za-z0-9_]+:)?(?:v|t)(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?(?:v|t)>/g)].map(match => xmlDecode(match[1]).trim()).filter(Boolean);
+    if (values.length) output.push("[بيانات المخطط " + Number(chart.match[1]) + "]\n" + values.join(" | "));
+  }
+  const diagramEntries = [...files.entries()].map(([path, bytes]) => ({ path, bytes, match: path.match(/^ppt\/diagrams\/data(\d+)\.xml$/i) })).filter(item => item.match).sort((a, b) => Number(a.match[1]) - Number(b.match[1]));
+  for (const diagram of diagramEntries.slice(0, 100)) {
+    const values = [...decodeUtf8(diagram.bytes).matchAll(/<(?:[A-Za-z0-9_]+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?t>/g)].map(match => xmlDecode(match[1]).trim()).filter(Boolean);
+    if (values.length) output.push("[نصوص SmartArt " + Number(diagram.match[1]) + "]\n" + values.join(" | "));
+  }
+
   const noteEntries = [...files.entries()]
     .map(([path, bytes]) => ({ path, bytes, match: path.match(/^ppt\/notesSlides\/notesSlide(\d+)\.xml$/i) }))
     .filter(item => item.match)
