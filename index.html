@@ -3273,9 +3273,14 @@ function dataURL(file){
 async function compressImage(file){
  const src=await dataURL(file),img=new Image();img.src=src;
  await new Promise((res,rej)=>{img.onload=res;img.onerror=rej});
- const scale=Math.min(1,1500/Math.max(img.width,img.height));
- const c=document.createElement("canvas");c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
- c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+ const memory=Number(navigator.deviceMemory)||0;
+ const mobile=window.matchMedia?.("(max-width: 760px)").matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+ const maxSide=mobile||(memory>0&&memory<=4)?1100:1500;
+ const scale=Math.min(1,maxSide/Math.max(img.width,img.height));
+ const c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
+ const ctx=c.getContext("2d",{alpha:false});
+ if(!ctx)throw Error("المتصفح لا يدعم تجهيز الصور.");
+ ctx.drawImage(img,0,0,c.width,c.height);
  let q=.82,result=c.toDataURL("image/jpeg",q);
  while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){q-=.1;result=c.toDataURL("image/jpeg",q)}
  if(result.length*.75>MAX_IMAGE_BYTES)throw Error("تعذر ضغط الصورة إلى الحجم المسموح.");
