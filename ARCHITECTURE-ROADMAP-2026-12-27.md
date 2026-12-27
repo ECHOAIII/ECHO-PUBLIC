@@ -249,3 +249,13 @@ Track active source lines separately from tests and documentation. Do not count 
 3. Add focused tests for model routing and request validation without changing runtime behavior.
 4. Extract one pure Worker subsystem at a time, beginning with helpers without D1 or external-service dependencies.
 5. Keep the standalone Worker deployable throughout the transition.
+
+
+## Cloud text extraction milestone — 2026-12-27
+
+- Added `src/files/cloud-text-extractor.js` for bounded UTF-8 / Windows-1252 text extraction from approved text formats (TXT, Markdown, CSV/TSV, JSON, XML/HTML, source files and configuration formats).
+- Added authenticated `POST /files/extract-text` in the Cloudflare Worker. It resolves the file through the current authenticated visitor's D1 shard, requires a ready file, signs a short-lived private B2 GET, streams at most 5 MiB, checks stored byte length, and returns at most 30,000 characters.
+- The UI invokes cloud extraction for supported text files only when the user has enabled cloud file saving. If cloud extraction fails or the format is binary, the existing browser extraction remains the fallback.
+- Added unit tests and CI steps. No D1 schema or user data changes.
+- PDF, DOCX, XLSX, images and other binary formats are not yet server-extracted; they still use the browser parser/vision path. This is an explicit limitation, not a claimed feature.
+- Source changes do not deploy the dashboard Worker automatically. A generated bundle and production deployment are still separate steps.
