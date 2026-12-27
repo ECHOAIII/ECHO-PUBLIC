@@ -222,7 +222,19 @@ export default {
     }
 
     if (!env.EVOLUTION_INGEST_SECRET) {
-      return send({ error: "Evolution ingestion is not configured." }, 503, origin);
+      return send({ error: "Evolution ingestion is not configured." }, 503);
+    }
+
+    const timestampHeader = request.headers.get("X-Echo-Timestamp");
+    const signatureHeader = request.headers.get("X-Echo-Signature");
+    const timestampSeconds = Number(timestampHeader);
+    if (typeof env.EVOLUTION_INGEST_SECRET !== "string" ||
+        new TextEncoder().encode(env.EVOLUTION_INGEST_SECRET).length < 32 ||
+        !/^\d{10}$/.test(timestampHeader || "") ||
+        !Number.isSafeInteger(timestampSeconds) ||
+        Math.abs(Math.floor(Date.now() / 1000) - timestampSeconds) > MAX_CLOCK_SKEW_SECONDS ||
+        !signatureHeader) {
+      return send({ error: "Unauthorized" }, 401);
     }
 
     const boundedBody = await readBoundedJsonBody(request, MAX_BODY_BYTES);
