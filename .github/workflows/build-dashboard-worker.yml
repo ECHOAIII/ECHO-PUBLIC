@@ -1,6 +1,7 @@
 name: Build Cloudflare Dashboard Worker
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - cloudflare-dashboard-build
