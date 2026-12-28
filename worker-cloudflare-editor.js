@@ -3254,8 +3254,11 @@ if (path === "/tasks") {
             priorResearch.map((item, index) =>
               (index + 1) + ". " + item.title + "\nالمصدر: " + item.url +
               "\nتاريخ الاسترجاع: " + item.retrieved_at +
+              "\nمفاهيم مستخرجة آليًا (للتنظيم وليست حقائق مؤكدة): " + (item.concepts || []).join("، ") +
+              "\nمقاطع معرفية من النص الأصلي: " + (item.claims || []).join(" | ") +
+              "\nمصادر مرتبطة بمفاهيم مشتركة: " + (item.related_sources || []).map(source => source.title + " (" + source.url + "; " + source.shared_concepts.join("، ") + ")").join(" | ") +
               "\nمقتطف محفوظ: " + item.snippet
-            ).join("\n\n").slice(0, 14000);
+            ).join("\n\n").slice(0, 18000);
         }
 
         // File content extracted by the frontend.
