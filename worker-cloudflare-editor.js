@@ -2661,12 +2661,16 @@ export default {
           env, visitorId, body.conversationId, "محادثة صوتية"
         );
 
-        await env.DB.prepare(`
+        const voiceConsentWrite = env.DB.prepare(`
           UPDATE visitors
           SET memory_consent = ?
           WHERE visitor_id = ?
             AND (memory_consent IS NULL OR memory_consent != ?)
-        `).bind(memoryConsent ? 1 : 0, visitorId, memoryConsent ? 1 : 0).run();
+        `).bind(memoryConsent ? 1 : 0, visitorId, memoryConsent ? 1 : 0).run().catch(error => {
+          console.warn("ECHO voice consent persistence:", error?.message || error);
+        });
+        if (ctx?.waitUntil) ctx.waitUntil(voiceConsentWrite);
+        else await voiceConsentWrite;
 
         const trustedHistory = await loadTrustedConversationHistory(
           env, visitorId, conversationId, 12
