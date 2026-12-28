@@ -52,7 +52,7 @@ const normalOptions = getModelRequestOptions(
   "medium",
   false
 );
-assert.equal(normalOptions.max_completion_tokens, 3072);
+assert.equal(normalOptions.max_completion_tokens, 4096);
 assert.equal(normalOptions.chat_template_kwargs.enable_thinking, true);
 
 const fallbackOptions = getModelRequestOptions(
@@ -61,7 +61,7 @@ const fallbackOptions = getModelRequestOptions(
   "low",
   true
 );
-assert.equal(fallbackOptions.max_tokens, 1024);
+assert.equal(fallbackOptions.max_tokens, 2048);
 
 assert.equal(isGlobalQuotaError(new Error("Daily neuron quota exceeded")), true);
 assert.equal(isGlobalQuotaError(new Error("Temporary network timeout")), false);
