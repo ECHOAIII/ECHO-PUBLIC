@@ -4552,6 +4552,7 @@ var worker_cloudflare_editor_default = {
         return json({ service: "ECHO", version: VERSION, tasks }, 200, origin);
       }
       if (path === "/chat") {
+        const requestStartedAt = Date.now();
         const messages = validateMessages(
           body.messages
         );
@@ -4620,6 +4621,7 @@ var worker_cloudflare_editor_default = {
         let imageWarning = "";
         let searchSources = [];
         let searchWarning = "";
+        const contextStartedAt = Date.now();
         const [memoryResult, imageAnalysis, webSearch] = await Promise.all([
           memoryConsent ? (async () => {
             const candidates = await loadMemoryCandidates(env, visitorId, 100);
@@ -4641,6 +4643,7 @@ var worker_cloudflare_editor_default = {
           }),
           webSearchEnabled ? searchWebWithGemini(env, userText) : Promise.resolve({ text: "", sources: [], warning: "" })
         ]);
+        console.info("ECHO chat context latency:", Date.now() - contextStartedAt, "ms");
         const memories = memoryResult.memories || [];
         const memoryGraph = buildMemoryKnowledgeGraph(memoryResult.graphMemories || memories);
         const memoryLifecycle = assessMemoryLifecycle(memoryResult.graphMemories || memories, memoryGraph);
@@ -4735,8 +4738,8 @@ var worker_cloudflare_editor_default = {
               const provider = await env.AI.run(model, { ...getModelRequestOptions(model, streamMessages, route.reasoningEffort, false), stream: true });
               if (provider && typeof provider.getReader === "function") {
                 const encoder2 = new TextEncoder(), bodyStream = new ReadableStream({ async start(controller) {
-                  const reader = provider.getReader(), decoder = new TextDecoder();
-                  let buffer = "", full = "";
+                  const streamStartedAt = Date.now(), reader = provider.getReader(), decoder = new TextDecoder();
+                  let buffer = "", full = "", firstTokenMs = null;
                   const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
                   const line = (raw) => {
                     const s = raw.trim();
@@ -4746,6 +4749,7 @@ var worker_cloudflare_editor_default = {
                     try {
                       const x = JSON.parse(v), t = typeof x.response === "string" ? x.response : typeof x.choices?.[0]?.delta?.content === "string" ? x.choices[0].delta.content : typeof x.choices?.[0]?.message?.content === "string" ? x.choices[0].message.content : "";
                       if (t) {
+                        if (firstTokenMs === null) firstTokenMs = Date.now() - streamStartedAt;
                         full += t;
                         emit("delta", { text: t });
                       }
@@ -4765,6 +4769,7 @@ var worker_cloudflare_editor_default = {
                     if (buffer.trim()) line(buffer);
                     if (!full.trim()) throw Error("Empty stream");
                     await saveConversationMessages(env, visitorId, conversationId, userText, full.trim());
+                    console.info("ECHO stream latency:", JSON.stringify({ firstTokenMs, totalMs: Date.now() - streamStartedAt, contextMs: streamStartedAt - requestStartedAt }));
                     emit("done", { conversationId, memorySaveQueued: Boolean(memoryConsent && userText.trim()) });
                   } catch (e) {
                     console.error("ECHO stream failed:", String(e?.message || e).slice(0, 160));
@@ -4788,12 +4793,14 @@ var worker_cloudflare_editor_default = {
             }
           }
         }
+        const generationStartedAt = Date.now();
         const reply = await generateReply(
           env,
           trustedMessages,
           context,
           { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction }
         );
+        console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
         let finalReply = reply;
         if (imageWarning) {
           finalReply += "\n\n" + imageWarning;
