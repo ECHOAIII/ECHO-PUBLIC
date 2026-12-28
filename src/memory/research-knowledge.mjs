@@ -6,8 +6,8 @@ const MAX_QUERY_TERMS = 6;
 
 function cleanText(value, limit) {
   return String(value || "")
-    .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, limit);
 }
@@ -20,7 +20,7 @@ function getDomain(url) {
 function queryTerms(query) {
   const terms = cleanText(query, 1000)
     .toLowerCase()
-    .split(/[^\\p{L}\\p{N}]+/u)
+    .split(/[^\p{L}\p{N}]+/u)
     .filter(term => term.length >= 3 && term.length <= 40);
   return [...new Set(terms)].slice(0, MAX_QUERY_TERMS);
 }
