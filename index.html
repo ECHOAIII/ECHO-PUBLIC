@@ -3224,7 +3224,7 @@ function createMessage(m,index){
    const pages=Number(m.research.pagesRead)||0;
    const elapsed=Number(m.research.elapsedMs)||0;
    const meta=document.createElement("div");meta.className="task-history-meta";
-   meta.textContent="بحث الويب متعدد المحركات: "+succeeded+"/"+engines.length+" محركات استجابت · "+results+" نتيجة مرشحة · "+pages+" صفحات قُرئت فعليًا"+(elapsed?" · "+(elapsed/1000).toFixed(1)+" ثانية":"")+(Number(m.research.knowledgeRetrieved)>0?" · "+Number(m.research.knowledgeRetrieved)+" مصادر من الذاكرة البحثية":"");
+   meta.textContent="بحث الويب متعدد المحركات: "+succeeded+"/"+engines.length+" محركات استجابت · "+results+" نتيجة مرشحة · "+pages+" صفحات قُرئت فعليًا"+(elapsed?" · "+(elapsed/1000).toFixed(1)+" ثانية":"")+(Number(m.research.knowledgeRetrieved)>0?" · "+Number(m.research.knowledgeRetrieved)+" مصادر من الذاكرة البحثية":"")+(m.research.evidenceMode==="search_snippets_only"?" · تنبيه: مقتطفات بحث فقط، لم تُفتح المقالات كاملة":m.research.evidenceMode==="none"?" · لم يُستخرج محتوى قابل للاستخدام":"");
    body.append(meta);
   }
   if(m.calculation?.verified){const calc=document.createElement("div");calc.className="task-history-meta";calc.textContent="✓ حساب آلي تم التحقق منه: "+(m.calculation.expression||"")+" = "+(m.calculation.value||"");body.append(calc)}
@@ -3931,7 +3931,7 @@ async function requestReply(prepared){
   if(!reply)throw Error("لم يصل رد من ECHO");
 
   $("typing")?.remove();
-  addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null,research:{diagnostics:Array.isArray(data.searchDiagnostics)?data.searchDiagnostics:[],pagesRead:Array.isArray(data.searchSources)?data.searchSources.length:0,elapsedMs:Number(data.searchElapsedMs)||0,knowledgeRetrieved:Number(data.researchKnowledgeRetrieved)||0}});
+  addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null,research:{diagnostics:Array.isArray(data.searchDiagnostics)?data.searchDiagnostics:[],pagesRead:Array.isArray(data.searchSources)?data.searchSources.length:0,elapsedMs:Number(data.searchElapsedMs)||0,knowledgeRetrieved:Number(data.researchKnowledgeRetrieved)||0,evidenceMode:String(data.searchEvidenceMode||"none")}});
   if(data.memorySaveQueued===true && body.memoryConsent===true){
    void pollPendingMemorySuggestions();
   }
