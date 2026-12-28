@@ -6,8 +6,8 @@ const MAX_LEDGER_CHARS = 14000;
 
 function clean(value, limit = 5000) {
   return String(value ?? "")
-    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, limit);
 }
@@ -91,10 +91,10 @@ export function buildEvidenceInstruction(ledger) {
 }
 
 const INTERNAL_TRACE_PATTERNS = [
-  /^\\s*(?:refinement of the final output|self[- ]correction|alternative:|decision:|my role is to|i will output|let's go with a balanced approach)\\b/im,
-  /^\\s*(?:تحليل داخلي|التفكير الداخلي|مسودة التفكير|خطة التوجيه الداخلية)\\s*[:：]/im,
-  /^\\s*(?:tool result|tool output|developer message|system prompt)\\s*[:：]/im,
-  /\\b(?:thought trace|chain[- ]of[- ]thought|hidden reasoning)\\b/i
+  /^\s*(?:refinement of the final output|self[- ]correction|alternative:|decision:|my role is to|i will output|let's go with a balanced approach)\b/im,
+  /^\s*(?:تحليل داخلي|التفكير الداخلي|مسودة التفكير|خطة التوجيه الداخلية)\s*[:：]/im,
+  /^\s*(?:tool result|tool output|developer message|system prompt)\s*[:：]/im,
+  /\b(?:thought trace|chain[- ]of[- ]thought|hidden reasoning)\b/i
 ];
 
 export function containsInternalTraceLeak(value) {
@@ -108,10 +108,10 @@ export function guardModelOutput(value) {
   if (!containsInternalTraceLeak(text)) return { accepted: true, text, reason: null };
   // Do not expose a raw internal trace. Preserve any user-facing text before it.
   const markers = [
-    /^\\s*(?:refinement of the final output|self[- ]correction|alternative:|decision:|my role is to|i will output|let's go with a balanced approach)\\b/im,
-    /^\\s*(?:تحليل داخلي|التفكير الداخلي|مسودة التفكير|خطة التوجيه الداخلية)\\s*[:：]/im,
-    /^\\s*(?:tool result|tool output|developer message|system prompt)\\s*[:：]/im,
-    /\\b(?:thought trace|chain[- ]of[- ]thought|hidden reasoning)\\b/i
+    /^\s*(?:refinement of the final output|self[- ]correction|alternative:|decision:|my role is to|i will output|let's go with a balanced approach)\b/im,
+    /^\s*(?:تحليل داخلي|التفكير الداخلي|مسودة التفكير|خطة التوجيه الداخلية)\s*[:：]/im,
+    /^\s*(?:tool result|tool output|developer message|system prompt)\s*[:：]/im,
+    /\b(?:thought trace|chain[- ]of[- ]thought|hidden reasoning)\b/i
   ];
   let cut = text.length;
   for (const pattern of markers) {
