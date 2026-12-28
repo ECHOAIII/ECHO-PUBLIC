@@ -225,7 +225,7 @@ assert.ok(freeStyleInstruction.includes("لا تفرض أسلوباً أو طو�
 assert.ok(freeStyleInstruction.includes("استجب بحرية"));
 console.log("ECHO flexible conversation guidance tests passed.");
 
-import { buildEvidenceLedger, buildEvidenceInstruction, guardModelOutput, containsInternalTraceLeak } from "../src/brain/evidence-trust.js";
+import { buildEvidenceLedger, buildEvidenceInstruction } from "../src/brain/evidence-trust.js";
 
 const evidenceLedger = buildEvidenceLedger({
   memories: [{ category: "project", content: "مشروع ECHO" }],
@@ -248,11 +248,12 @@ const emptyLedger = buildEvidenceLedger({});
 assert.ok(emptyLedger.text.includes("NO_EXTERNAL_EVIDENCE_ATTACHED"));
 assert.equal(emptyLedger.counts.attachments, 0);
 
-assert.equal(containsInternalTraceLeak("Refinement of the final output based on the plan"), true);
-assert.equal(containsInternalTraceLeak("خليني أوضح لك رأيي بصراحة."), false);
-const safeOutput = guardModelOutput("إليك النتيجة التي طلبتها.\n\nRefinement of the final output based on the plan:\ninternal notes");
-assert.equal(safeOutput.accepted, true);
-assert.equal(safeOutput.text, "إليك النتيجة التي طلبتها.");
-const traceOnly = guardModelOutput("Self-Correction: I should not expose this.");
-assert.equal(traceOnly.accepted, false);
+assert.ok(evidenceInstruction.includes("لا تصف معالجة النص بأنها فك تشفير"));
+assert.ok(evidenceInstruction.includes("تسجيل الرسالة في المحادثة لا يثبت صحة مضمونها"));
+assert.ok(evidenceInstruction.includes("يمكنك شرح المنهج والأسباب والافتراضات والاعتراضات"));
+const calculationLedger = buildEvidenceLedger({
+  calculationResult: { supported: true, expression: "2+2", formatted: "4", verified: true }
+});
+assert.equal(calculationLedger.counts.calculation, true);
+assert.ok(calculationLedger.text.includes("expression=2+2"));
 console.log("ECHO Evidence & Trust Engine tests passed.");
