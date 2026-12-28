@@ -2525,6 +2525,123 @@ async function retrieveResearchKnowledge(env, visitorId, query, limit = 5) {
   }
 }
 
+// src/research/content-quality.mjs
+var STOP_WORDS3 = /* @__PURE__ */ new Set([
+  "\u0645\u0627",
+  "\u0645\u0627\u0630\u0627",
+  "\u0645\u062A\u0649",
+  "\u0623\u064A\u0646",
+  "\u0643\u064A\u0641",
+  "\u0647\u0644",
+  "\u0639\u0646",
+  "\u0641\u064A",
+  "\u0645\u0646",
+  "\u0625\u0644\u0649",
+  "\u0639\u0644\u0649",
+  "\u0645\u0639",
+  "\u0622\u062E\u0631",
+  "\u0627\u062E\u0631",
+  "\u062D\u062F\u062B",
+  "\u062D\u0635\u0644",
+  "\u0627\u0644\u0644\u064A",
+  "\u0627\u0628\u062D\u062B",
+  "\u0646\u062A\u064A\u062C\u0629",
+  "\u0646\u062A\u0627\u0626\u062C",
+  "\u0645\u0628\u0627\u0631\u0627\u0629",
+  "\u0645\u0628\u0627\u0631\u064A\u0627\u062A",
+  "\u0636\u062F",
+  "\u0628\u064A\u0646",
+  "\u0622\u062E\u0631",
+  "\u0627\u062E\u0628\u0627\u0631",
+  "\u0623\u062E\u0628\u0627\u0631",
+  "\u0627\u0644\u064A\u0648\u0645",
+  "\u0623\u0645\u0633",
+  "\u0627\u0645\u0633",
+  "\u0627\u0644\u0622\u0646",
+  "\u0627\u0644\u0627\u0646",
+  "the",
+  "a",
+  "an",
+  "and",
+  "or",
+  "of",
+  "to",
+  "in",
+  "on",
+  "for",
+  "with",
+  "what",
+  "when",
+  "where",
+  "who",
+  "how",
+  "is",
+  "are",
+  "was",
+  "were",
+  "latest",
+  "news",
+  "result",
+  "results",
+  "match",
+  "vs",
+  "search",
+  "find"
+]);
+var ALIASES = /* @__PURE__ */ new Map([
+  ["\u0643\u0648\u0628\u0627", "cuba"],
+  ["\u0627\u0644\u0632\u0645\u0627\u0644\u0643", "zamalek"],
+  ["\u0632\u0645\u0627\u0644\u0643", "zamalek"],
+  ["\u0628\u064A\u0631\u0627\u0645\u064A\u062F\u0632", "pyramids"],
+  ["\u0628\u0631\u0627\u0645\u064A\u062F\u0632", "pyramids"],
+  ["\u0647\u0627\u0641\u0627\u0646\u0627", "havana"]
+]);
+function researchTerms(value) {
+  const normalized2 = String(value || "").toLowerCase().normalize("NFKC").replace(/[أإآ]/g, "\u0627").replace(/ى/g, "\u064A").replace(/[ًٌٍَُِّْـ]/g, "");
+  const raw = normalized2.match(/[\p{L}\p{N}]{2,}/gu) || [];
+  const terms = [];
+  for (const token of raw) {
+    if (STOP_WORDS3.has(token)) continue;
+    for (const candidate of [token, ALIASES.get(token)].filter(Boolean)) {
+      if (!terms.includes(candidate)) terms.push(candidate);
+    }
+  }
+  return terms;
+}
+function decodeEntities(value) {
+  return String(value || "").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+}
+function plainText(html) {
+  return decodeEntities(String(html || "").replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|canvas|iframe|template|form|nav|footer|header|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/article|\/section|\/main)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")).replace(/[\t\r ]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+}
+function scoreResearchRelevance(query, candidate) {
+  const terms = researchTerms(query);
+  if (!terms.length) return { score: 0, matched: [], total: 0, relevant: false };
+  const haystack = String(candidate || "").toLowerCase().normalize("NFKC").replace(/[أإآ]/g, "\u0627").replace(/ى/g, "\u064A");
+  const matched = terms.filter((term) => haystack.includes(term));
+  const ratio = matched.length / terms.length;
+  const required = terms.length === 1 ? 1 : Math.min(2, Math.ceil(terms.length * 0.34));
+  return { score: ratio, matched, total: terms.length, relevant: matched.length >= required && ratio >= 0.3 };
+}
+function extractReadablePage(html, fallbackTitle, query) {
+  const source = String(html || "");
+  const title = decodeEntities(
+    (source.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || (source.match(/<meta\b[^>]*property=["']og:title["'][^>]*content=["']([^"']+)/i) || [])[1] || fallbackTitle || ""
+  ).replace(/<[^>]+>/g, " ").trim().slice(0, 240);
+  const description = decodeEntities(
+    (source.match(/<meta\b[^>]*name=["']description["'][^>]*content=["']([^"']+)/i) || [])[1] || (source.match(/<meta\b[^>]*property=["']og:description["'][^>]*content=["']([^"']+)/i) || [])[1] || ""
+  );
+  const cleaned = source.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|canvas|iframe|template|form|nav|footer|header|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
+  const mainMatch = cleaned.match(/<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i);
+  const bodyMatch = cleaned.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+  const primaryHtml = mainMatch?.[2] || bodyMatch?.[1] || cleaned;
+  let text = plainText(primaryHtml);
+  if (description && !text.toLowerCase().includes(description.toLowerCase().slice(0, 50))) text = description + "\n" + text;
+  text = text.replace(/(?:[.#]?[a-zA-Z_-][\w.#:-]*\s*\{[^{}]{0,500}\})/g, " ").replace(/\b(?:display|font-family|font-size|line-height|margin|padding|border|background-color|webkit|stylesheet)\s*:/gi, " ").replace(/\s+/g, " ").trim().slice(0, 12e3);
+  const relevance = scoreResearchRelevance(query, title + " " + text);
+  return { title: title || fallbackTitle || "\u0635\u0641\u062D\u0629 \u0648\u064A\u0628", text, relevance };
+}
+
 // src/auth/session-core.js
 function base64url(bytes) {
   let binary = "";
@@ -3524,14 +3641,14 @@ function decodeHtmlEntities(value) {
 function stripHtml(html) {
   return decodeHtmlEntities(String(html || "").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ").replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ").replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, " ").replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/article|\/section)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")).replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
 }
-async function fetchPublicPage(url) {
+async function fetchPublicPage(url, query = "") {
   const safeUrl = normalizeWebUrl(url);
   if (!safeUrl) return null;
   try {
     const response = await fetch(safeUrl, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9" },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/2.0)", "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9" },
       redirect: "follow",
-      signal: AbortSignal.timeout(6500)
+      signal: AbortSignal.timeout(7e3)
     });
     if (!response.ok || !normalizeWebUrl(response.url)) return null;
     const type = response.headers.get("content-type") || "";
@@ -3540,10 +3657,10 @@ async function fetchPublicPage(url) {
     if (!reader) return null;
     const chunks = [];
     let size = 0;
-    while (size < 26e4) {
+    while (size < 32e4) {
       const { value, done } = await reader.read();
       if (done) break;
-      const part = value.slice(0, 26e4 - size);
+      const part = value.slice(0, 32e4 - size);
       chunks.push(part);
       size += part.byteLength;
       if (part.byteLength < value.byteLength) break;
@@ -3555,12 +3672,18 @@ async function fetchPublicPage(url) {
       offset += chunk.byteLength;
     }
     const raw = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-    const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    const title = titleMatch ? stripHtml(titleMatch[1]).slice(0, 240) : new URL(response.url).hostname;
-    const text = stripHtml(raw).slice(0, 1e4);
+    const parsed = extractReadablePage(raw, new URL(response.url).hostname, query);
+    if (parsed.text.length < 180 || !parsed.relevance.relevant) return null;
     const links = extractPageLinks(raw, response.url, 4);
-    return text.length > 180 ? { title, url: response.url, text, links } : null;
-  } catch {
+    return {
+      title: parsed.title,
+      url: response.url,
+      text: parsed.text,
+      relevanceScore: parsed.relevance.score,
+      matchedTerms: parsed.relevance.matched,
+      links
+    };
+  } catch (error) {
     return null;
   }
 }
@@ -3728,7 +3851,7 @@ async function searchWebWithGemini(env, userText) {
       searchMojeek
     ];
     const engineRuns = await Promise.all(engineFunctions.map((search) => search(queries[0])));
-    const candidates = directUrls.map((url) => ({ title: "\u0631\u0627\u0628\u0637 \u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645", url, engine: "Direct URL" }));
+    const candidates = directUrls.map((url) => ({ title: "\u0631\u0627\u0628\u0637 \u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645", url, engine: "Direct URL", direct: true }));
     for (const run of engineRuns) for (const item of run.results || []) {
       if (!candidates.some((existing) => existing.url === item.url)) candidates.push(item);
     }
@@ -3739,7 +3862,11 @@ async function searchWebWithGemini(env, userText) {
       resultCount: (run.results || []).length,
       error: run.error || ""
     }));
-    const firstPages = (await Promise.all(candidates.slice(0, 5).map((item) => fetchPublicPage(item.url)))).filter(Boolean);
+    const rankedCandidates = candidates.map((item) => ({
+      ...item,
+      relevance: scoreResearchRelevance(queries[0], item.title + " " + item.url)
+    })).filter((item) => item.direct || item.relevance.relevant).sort((a, b) => Number(b.direct) - Number(a.direct) || b.relevance.score - a.relevance.score);
+    const firstPages = (await Promise.all(rankedCandidates.slice(0, 12).map((item) => fetchPublicPage(item.url, queries[0])))).filter(Boolean).sort((a, b) => b.relevanceScore - a.relevanceScore).slice(0, 5);
     const deepResearch = /(?:بحث شامل|بحث عميق|تقرير شامل|اجمع أكبر عدد|مصادر كثيرة|deep research|comprehensive research|in depth)/i.test(String(userText || ""));
     let followUpPages = [];
     if (deepResearch && firstPages.length) {
@@ -3747,7 +3874,7 @@ async function searchWebWithGemini(env, userText) {
       for (const page of firstPages) for (const link of page.links || []) {
         if (!firstPages.some((existing) => existing.url === link.url) && !discovered.some((existing) => existing.url === link.url)) discovered.push(link);
       }
-      followUpPages = (await Promise.all(discovered.slice(0, 2).map((item) => fetchPublicPage(item.url)))).filter(Boolean);
+      followUpPages = (await Promise.all(discovered.slice(0, 4).map((item) => fetchPublicPage(item.url, queries[0])))).filter(Boolean);
     }
     const successful = [...firstPages, ...followUpPages].slice(0, 7);
     const sources = successful.map((page) => ({ title: page.title, url: page.url }));
