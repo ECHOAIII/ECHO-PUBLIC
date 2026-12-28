@@ -1,6 +1,7 @@
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
 import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
+import { buildEvidenceLedger, buildEvidenceInstruction, guardModelOutput } from "./src/brain/evidence-trust.js";
 import { createTaskPlan, buildTaskExecutionInstruction, transitionTaskStep } from "./src/brain/task-runtime.js";
 import { calculateFromUserText } from "./src/brain/calculator.js";
 import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } from "./src/brain/task-store.js";
@@ -1504,7 +1505,7 @@ async function generateReply(env, messages, context, options = {}) {
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + (options.taskInstruction || "")
+      content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
     },
 
     ...messages.map(message => ({
@@ -1569,7 +1570,9 @@ async function generateReply(env, messages, context, options = {}) {
         getModelRequestOptions(model, conversation, route.reasoningEffort, voiceMode)
       );
       reply = extractModelReply(result);
-      if (typeof reply === "string" && reply.trim()) {
+      const outputGuard = guardModelOutput(reply);
+      reply = outputGuard.text;
+      if (typeof reply === "string" && reply.trim() && outputGuard.accepted) {
         if (!specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           try {
             const reviewResult = await runBoundedAgentReview({
@@ -1580,7 +1583,8 @@ async function generateReply(env, messages, context, options = {}) {
               buildRequestOptions: getModelRequestOptions,
               extractReply: extractModelReply
             });
-            reply = reviewResult.reply;
+            const reviewedGuard = guardModelOutput(reviewResult.reply);
+            if (reviewedGuard.accepted) reply = reviewedGuard.text;
           } catch (reviewError) {
             console.warn("ECHO reviewer pass unavailable; retaining the first valid draft.");
           }
@@ -3109,6 +3113,7 @@ if (path === "/tasks") {
         ];
 
         let context = "";
+        let evidenceLedger = null;
         let imageWarning = "";
         let searchSources = [];
         let searchWarning = "";
@@ -3203,6 +3208,8 @@ if (path === "/tasks") {
             searchWarning;
         }
 
+        evidenceLedger = buildEvidenceLedger({ memories, attachments, imageAnalysis, webSearch, imageCount: images.length });
+
         // Voice language/dialect hints are accepted only as short locale codes.
         if (body.voiceMode === true) {
           const voiceLanguage = typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage)
@@ -3265,7 +3272,7 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
  const route=selectModelRoute(lastUser?.content||"",false,cognitionPlan),model=route.models[0];
  if(model){
-  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
+  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
   if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
   try{
    const provider=await env.AI.run(model,{...getModelRequestOptions(model,streamMessages,route.reasoningEffort,false),stream:true});
@@ -3291,11 +3298,13 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction }
+          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger }
         );
         console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
 
-        let finalReply = reply;
+        const finalGuard = guardModelOutput(reply);
+        if (!finalGuard.accepted) throw new EchoError(finalGuard.text, 502);
+        let finalReply = finalGuard.text;
 
         if (imageWarning) {
           finalReply +=
