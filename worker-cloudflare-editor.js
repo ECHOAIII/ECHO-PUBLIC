@@ -3268,6 +3268,31 @@ if (taskPlan?.intent === "research") {
   }
 }
 taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
+// SSE fast path: only uncomplicated text chats, with the regular JSON route as fallback.
+if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan&&cognitionPlan.complexity!=="high"){
+ const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
+ const route=selectModelRoute(lastUser?.content||"",false,cognitionPlan),model=route.models[0];
+ if(model){
+  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
+  if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
+  try{
+   const provider=await env.AI.run(model,{...getModelRequestOptions(model,streamMessages,route.reasoningEffort,false),stream:true});
+   if(provider&&typeof provider.getReader==="function"){
+    const encoder=new TextEncoder(),bodyStream=new ReadableStream({async start(controller){
+     const reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="";
+     const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
+     const line=raw=>{const s=raw.trim();if(!s.startsWith("data:"))return;const v=s.slice(5).trim();if(!v||v==="[DONE]")return;try{const x=JSON.parse(v),t=typeof x.response==="string"?x.response:typeof x.choices?.[0]?.delta?.content==="string"?x.choices[0].delta.content:typeof x.choices?.[0]?.message?.content==="string"?x.choices[0].message.content:"";if(t){full+=t;emit("delta",{text:t})}}catch{}};
+     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
+     catch(e){console.error("ECHO stream failed:",String(e?.message||e).slice(0,160));emit("error",{error:"انقطع توليد الرد أو تعذر إكماله. يمكنك إعادة المحاولة."})}
+     finally{try{reader.releaseLock()}catch{}controller.close()}
+    }});
+    if(memoryConsent&&userText.trim()&&ctx?.waitUntil)ctx.waitUntil(saveExtractedMemories(env,visitorId,userText).catch(e=>{console.error("Background memory save:",e?.message||e);return 0}));
+    return new Response(bodyStream,{headers:{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no",...cors(origin)}});
+   }
+  }catch(e){console.warn("ECHO streaming unavailable; JSON fallback:",String(e?.message||e).slice(0,160))}
+ }
+}
+
 // Generate the answer using trusted history.
         const reply = await generateReply(
           env,
