@@ -27,12 +27,17 @@ jobs:
         with:
           node-version: 22
 
-      - name: Run focused regression tests
-        run: |
-          node scripts/test-model-router.mjs
-          node scripts/test-semantic-memory.mjs
-          node scripts/test-agent-orchestrator.mjs
-          node scripts/test-brain-orchestrator.mjs
+      - name: Test model router
+        run: node scripts/test-model-router.mjs
+
+      - name: Test semantic memory
+        run: node scripts/test-semantic-memory.mjs
+
+      - name: Test agent orchestrator
+        run: node scripts/test-agent-orchestrator.mjs
+
+      - name: Test brain orchestrator
+        run: node scripts/test-brain-orchestrator.mjs
 
       - name: Build single-file Worker
         run: node scripts/build-worker.mjs
