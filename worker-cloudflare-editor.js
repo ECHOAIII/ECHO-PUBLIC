@@ -3610,6 +3610,7 @@ if (taskPlan) {
           webSearchEnabled,
           searchSources,
           searchDiagnostics: webSearch.searchDiagnostics || [],
+          searchEvidenceMode: webSearch.evidenceMode || (webSearch.text ? "full_pages" : "none"),
           searchElapsedMs: Number(webSearch.searchElapsedMs) || 0,
           researchKnowledgeRetrieved: priorResearch.length,
           taskCheckpointSaved,
