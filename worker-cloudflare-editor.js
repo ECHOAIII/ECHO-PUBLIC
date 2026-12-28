@@ -3312,8 +3312,8 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
           trustedMessages,
           context,
           { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction }
-        console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
         );
+        console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
 
         let finalReply = reply;
 
