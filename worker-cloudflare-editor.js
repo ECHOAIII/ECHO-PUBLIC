@@ -1273,7 +1273,7 @@ async function fetchPublicPage(url, query = "") {
     });
     if (!response.ok || !normalizeWebUrl(response.url)) return null;
     const type = response.headers.get("content-type") || "";
-    if (!/text\\/(html|plain)|application\\/xhtml\\+xml/i.test(type)) return null;
+    if (!/text\/(html|plain)|application\/xhtml\+xml/i.test(type)) return null;
     const reader = response.body?.getReader();
     if (!reader) return null;
     const chunks = [];
