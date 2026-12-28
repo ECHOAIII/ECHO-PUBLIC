@@ -3501,23 +3501,6 @@ function decodeHtmlEntities(value) {
 function stripHtml(html) {
   return decodeHtmlEntities(String(html || "").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ").replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ").replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, " ").replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/article|\/section)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")).replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
 }
-function extractSearchLinks(html, baseUrl, limit = 8) {
-  const found = [];
-  const pattern = /<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  let match;
-  while ((match = pattern.exec(html)) && found.length < limit * 2) {
-    let href = decodeHtmlEntities(match[1]);
-    try {
-      const parsed = new URL(href, baseUrl);
-      if (parsed.hostname.includes("duckduckgo.com") && parsed.searchParams.has("uddg")) href = parsed.searchParams.get("uddg");
-    } catch {
-    }
-    const url = normalizeWebUrl(href);
-    const title = stripHtml(match[2]).slice(0, 240);
-    if (url && title && !found.some((item) => item.url === url)) found.push({ title, url });
-  }
-  return found.slice(0, limit);
-}
 async function fetchPublicPage(url) {
   const safeUrl = normalizeWebUrl(url);
   if (!safeUrl) return null;
@@ -3558,40 +3541,121 @@ async function fetchPublicPage(url) {
     return null;
   }
 }
-async function searchDuckDuckGo(query) {
-  const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
+function extractEngineSearchLinks(html, baseUrl, engine, limit = 8) {
+  const found = [];
+  const pattern = /<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const blocked = /(^|\.)((google|bing|yahoo|search\.brave|brave|startpage|ecosia|yandex|duckduckgo|mojeek)\.)/i;
+  let match;
+  while ((match = pattern.exec(html)) && found.length < limit * 5) {
+    const anchorHtml = match[0];
+    const anchorText = stripHtml(match[2]).replace(/\s+/g, " ").trim();
+    const hasHeading = /<h[1-6]\b/i.test(anchorHtml);
+    if (!anchorText || anchorText.length < 4 || !hasHeading && anchorText.length > 500) continue;
+    let href = decodeHtmlEntities(match[1]).replace(/&amp;/g, "&");
+    try {
+      const parsed = new URL(href, baseUrl);
+      const host2 = parsed.hostname.toLowerCase();
+      if (host2.includes("google.") && parsed.pathname === "/url") {
+        href = parsed.searchParams.get("q") || parsed.searchParams.get("url") || href;
+      } else if (host2.includes("bing.com") && parsed.pathname.startsWith("/ck/a")) {
+        const encoded = parsed.searchParams.get("u") || "";
+        if (encoded.startsWith("a1")) {
+          try {
+            href = atob(encoded.slice(2));
+          } catch {
+          }
+        }
+      }
+    } catch {
+    }
+    const url = normalizeWebUrl(href);
+    if (!url) continue;
+    let host = "";
+    try {
+      host = new URL(url).hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (blocked.test(host) || /(^|\.)google\.[a-z.]+$/i.test(host) || /(^|\.)bing\.com$/i.test(host) || /(^|\.)search\.yahoo\.com$/i.test(host)) continue;
+    const title = anchorText.slice(0, 240);
+    if (!found.some((item) => item.url === url)) found.push({ title, url, engine });
+  }
+  return found.slice(0, limit);
+}
+async function fetchSearchHtml(endpoint, engine, limit = 8) {
   try {
     const response = await fetch(endpoint, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html" },
-      signal: AbortSignal.timeout(8e3)
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9,ar;q=0.8"
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(1e4)
     });
-    return response.ok ? extractSearchLinks(await response.text(), endpoint, 8) : [];
-  } catch {
-    return [];
+    if (!response.ok) return { engine, ok: false, status: response.status, results: [] };
+    const html = await response.text();
+    return { engine, ok: true, status: response.status, results: extractEngineSearchLinks(html, response.url || endpoint, engine, limit) };
+  } catch (error) {
+    return { engine, ok: false, status: 0, error: String(error?.message || error).slice(0, 180), results: [] };
   }
 }
-async function searchMojeek(query) {
-  const endpoint = "https://www.mojeek.com/search?q=" + encodeURIComponent(query.slice(0, 500));
+async function searchGoogle(query) {
+  const q = encodeURIComponent(query.slice(0, 500));
+  const endpoint = "https://www.google.com/search?q=" + q + "&num=10&hl=en";
+  const result = await fetchSearchHtml(endpoint, "Google", 10);
+  if (result.results.length) return result;
   try {
-    const response = await fetch(endpoint, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html" },
-      signal: AbortSignal.timeout(8e3)
+    const rssUrl = "https://news.google.com/rss/search?q=" + q + "&hl=en-US&gl=US&ceid=US:en";
+    const response = await fetch(rssUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "application/rss+xml,application/xml,text/xml" },
+      signal: AbortSignal.timeout(9e3)
     });
-    if (!response.ok) return [];
-    const html = await response.text();
-    const found = [];
-    const pattern = /<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-    let match;
-    while ((match = pattern.exec(html)) && found.length < 12) {
-      const url = normalizeWebUrl(decodeHtmlEntities(match[1]));
-      const title = stripHtml(match[2]).slice(0, 240);
-      if (!url || !title || new URL(url).hostname.endsWith("mojeek.com")) continue;
-      if (!found.some((item) => item.url === url)) found.push({ title, url });
+    if (response.ok) {
+      const xml = await response.text();
+      const items = [];
+      const itemPattern = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+      let itemMatch;
+      while ((itemMatch = itemPattern.exec(xml)) && items.length < 8) {
+        const title = (itemMatch[1].match(/<title>([\s\S]*?)<\/title>/i) || [])[1];
+        const link = (itemMatch[1].match(/<link>([\s\S]*?)<\/link>/i) || [])[1];
+        const url = link ? normalizeWebUrl(decodeHtmlEntities(link.trim())) : null;
+        const cleanTitle = title ? stripHtml(decodeHtmlEntities(title)).trim() : "";
+        if (url && cleanTitle) items.push({ title: cleanTitle.slice(0, 240), url, engine: "Google News" });
+      }
+      if (items.length) return { engine: "Google + Google News", ok: true, status: response.status, results: items };
     }
-    return found.slice(0, 8);
-  } catch {
-    return [];
+  } catch (error) {
+    result.newsError = String(error?.message || error).slice(0, 180);
   }
+  return result;
+}
+async function searchBing(query) {
+  return fetchSearchHtml("https://www.bing.com/search?q=" + encodeURIComponent(query.slice(0, 500)), "Bing", 8);
+}
+async function searchYahoo(query) {
+  return fetchSearchHtml("https://search.yahoo.com/search?p=" + encodeURIComponent(query.slice(0, 500)), "Yahoo", 8);
+}
+async function searchBrave(query) {
+  return fetchSearchHtml("https://search.brave.com/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&source=web", "Brave", 8);
+}
+async function searchStartpage(query) {
+  return fetchSearchHtml("https://www.startpage.com/sp/search?query=" + encodeURIComponent(query.slice(0, 500)), "Startpage", 8);
+}
+async function searchEcosia(query) {
+  return fetchSearchHtml("https://www.ecosia.org/search?q=" + encodeURIComponent(query.slice(0, 500)), "Ecosia", 8);
+}
+async function searchYandex(query) {
+  return fetchSearchHtml("https://yandex.com/search/?text=" + encodeURIComponent(query.slice(0, 500)), "Yandex", 8);
+}
+async function searchDuckDuckGo(query) {
+  const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
+  const result = await fetchSearchHtml(endpoint, "DuckDuckGo", 8);
+  if (result.results.length) return result;
+  return result;
+}
+async function searchMojeek(query) {
+  return fetchSearchHtml("https://www.mojeek.com/search?q=" + encodeURIComponent(query.slice(0, 500)), "Mojeek", 8);
 }
 function extractPageLinks(html, baseUrl, limit = 4) {
   const found = [];
@@ -3619,7 +3683,7 @@ async function planResearchQueries(env, userText) {
         headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{
-            text: '\u0642\u0631\u0631 \u0647\u0644 \u0627\u0644\u0628\u062D\u062B \u0639\u0644\u0649 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A \u0645\u0641\u064A\u062F \u0644\u0644\u0625\u062C\u0627\u0628\u0629. \u0623\u0639\u062F JSON \u0641\u0642\u0637 \u0628\u0627\u0644\u0634\u0643\u0644 {"search":true|false,"queries":["..."]}. \u0625\u0630\u0627 \u0643\u0627\u0646 \u0645\u0641\u064A\u062F\u0627\u064B\u060C \u0627\u062E\u062A\u0631 \u062D\u062A\u0649 4 \u0627\u0633\u062A\u0639\u0644\u0627\u0645\u0627\u062A \u0628\u062D\u062B \u0645\u062A\u0646\u0648\u0639\u0629 \u0648\u062F\u0642\u064A\u0642\u0629 \u0648\u064A\u0645\u0643\u0646 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0628\u0644\u063A\u0627\u062A \u0645\u062E\u062A\u0644\u0641\u0629. \u0644\u0627 \u062A\u0633\u062A\u062E\u062F\u0645 Google \u0623\u0648 Google Search. \u0644\u0627 \u062A\u0643\u062A\u0628 \u0634\u0631\u062D\u0627\u064B \u062E\u0627\u0631\u062C JSON. \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645:\n' + String(userText || "").slice(0, 6e3)
+            text: '\u0642\u0631\u0631 \u0647\u0644 \u0627\u0644\u0628\u062D\u062B \u0639\u0644\u0649 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A \u0645\u0641\u064A\u062F \u0644\u0644\u0625\u062C\u0627\u0628\u0629. \u0623\u0639\u062F JSON \u0641\u0642\u0637 \u0628\u0627\u0644\u0634\u0643\u0644 {"search":true|false,"queries":["..."]}. \u0625\u0630\u0627 \u0643\u0627\u0646 \u0645\u0641\u064A\u062F\u0627\u064B\u060C \u0627\u062E\u062A\u0631 \u062D\u062A\u0649 4 \u0627\u0633\u062A\u0639\u0644\u0627\u0645\u0627\u062A \u0628\u062D\u062B \u0645\u062A\u0646\u0648\u0639\u0629 \u0648\u062F\u0642\u064A\u0642\u0629 \u0648\u064A\u0645\u0643\u0646 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0628\u0644\u063A\u0627\u062A \u0645\u062E\u062A\u0644\u0641\u0629. \u0627\u0633\u062A\u062E\u062F\u0645 Google \u0643\u0623\u0648\u0644\u0648\u064A\u0629\u060C \u0645\u0639 \u062A\u0646\u0648\u064A\u0639 \u0645\u062D\u0631\u0643\u0627\u062A \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0623\u062E\u0631\u0649. \u0644\u0627 \u062A\u0643\u062A\u0628 \u0634\u0631\u062D\u0627\u064B \u062E\u0627\u0631\u062C JSON. \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645:\n' + String(userText || "").slice(0, 6e3)
           }] }],
           generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
         }),
@@ -3644,14 +3708,31 @@ async function searchWebWithGemini(env, userText) {
     const queries = await planResearchQueries(env, userText);
     if (!queries.length) return { text: "", sources: [], warning: "" };
     const directUrls = [...String(userText || "").matchAll(/https?:\/\/[^\s<>"']+/gi)].map((match) => normalizeWebUrl(match[0].replace(/[),.!؟]+$/, ""))).filter(Boolean);
-    const groups = await Promise.all(queries.flatMap((query) => [
-      searchDuckDuckGo(query),
-      searchMojeek(query)
-    ]));
-    const candidates = directUrls.map((url) => ({ title: "\u0631\u0627\u0628\u0637 \u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645", url }));
-    for (const group of groups) for (const item of group) {
+    const engineFunctions = [
+      searchGoogle,
+      searchBing,
+      searchYahoo,
+      searchBrave,
+      searchStartpage,
+      searchEcosia,
+      searchYandex,
+      searchDuckDuckGo,
+      searchMojeek
+    ];
+    const engineRuns = await Promise.all(queries.flatMap(
+      (query) => engineFunctions.map((search) => search(query))
+    ));
+    const candidates = directUrls.map((url) => ({ title: "\u0631\u0627\u0628\u0637 \u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645", url, engine: "Direct URL" }));
+    for (const run of engineRuns) for (const item of run.results || []) {
       if (!candidates.some((existing) => existing.url === item.url)) candidates.push(item);
     }
+    const searchDiagnostics = engineRuns.map((run) => ({
+      engine: run.engine,
+      ok: run.ok,
+      status: run.status || 0,
+      resultCount: (run.results || []).length,
+      error: run.error || run.newsError || ""
+    }));
     const firstPages = (await Promise.all(candidates.slice(0, 7).map((item) => fetchPublicPage(item.url)))).filter(Boolean);
     const discovered = [];
     for (const page of firstPages) for (const link of page.links || []) {
@@ -3668,10 +3749,16 @@ async function searchWebWithGemini(env, userText) {
     const text = successful.map(
       (page, i) => "\u0627\u0644\u0645\u0635\u062F\u0631 " + (i + 1) + ": " + page.title + "\n\u0627\u0644\u0631\u0627\u0628\u0637: " + page.url + "\n\u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0633\u062A\u062E\u0631\u062C:\n" + page.text
     ).join("\n\n").slice(0, 52e3);
-    return { text, sources, documents, warning: text ? "" : "\u0644\u0645 \u064A\u062A\u0645\u0643\u0646 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u0641\u062A\u0648\u062D \u0645\u0646 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0635\u0641\u062D\u0627\u062A \u0645\u0646\u0627\u0633\u0628\u0629\u061B \u0644\u0645 \u064A\u062A\u0645 \u062A\u0623\u0643\u064A\u062F \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0645\u0646 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A." };
+    return {
+      text,
+      sources,
+      documents,
+      searchDiagnostics,
+      warning: text ? "" : "\u0644\u0645 \u064A\u062A\u0645 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0635\u0641\u062D\u0627\u062A \u0642\u0627\u0628\u0644\u0629 \u0644\u0644\u0642\u0631\u0627\u0621\u0629. \u0646\u062A\u0627\u0626\u062C \u0627\u0644\u0645\u062D\u0631\u0643\u0627\u062A: " + searchDiagnostics.map((item) => item.engine + "=" + item.resultCount + (item.status ? " (HTTP " + item.status + ")" : item.error ? " (" + item.error + ")" : "")).join("\u060C ")
+    };
   } catch (error) {
     console.error("Open web research:", error?.message || error);
-    return { text: "", sources: [], warning: "\u062A\u0639\u0630\u0631 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u0641\u062A\u0648\u062D \u062D\u0627\u0644\u064A\u0627\u064B." };
+    return { text: "", sources: [], searchDiagnostics: [], warning: "\u062A\u0639\u0630\u0631 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u0641\u062A\u0648\u062D \u062D\u0627\u0644\u064A\u0627\u064B: " + String(error?.message || error).slice(0, 240) };
   }
 }
 function getReasoningEffort(userText) {
