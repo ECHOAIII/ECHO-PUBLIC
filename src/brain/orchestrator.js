@@ -82,7 +82,7 @@ export function buildCognitionInstruction(plan) {
     "مستوى التعقيد التقديري: " + String(plan.complexity || "medium"),
     "الأدوات التي جُهز سياقها: " + ((Array.isArray(plan.plannedTools) && plan.plannedTools.length) ? plan.plannedTools.join(", ") : "لا توجد أدوات إضافية"),
     ...(Array.isArray(plan.constraints) ? plan.constraints.map(item => "- " + String(item).slice(0, 300)) : []),
-    "هذه الخطة تقدير آلي وليست دليلاً أو درجة ثقة. استجب بحرية وبالأسلوب المناسب، مع عدم ادعاء تنفيذ شيء لم يحدث."
+    "هذه الخطة تقدير آلي وليست درجة ثقة أو دليلاً. استجب بحرية وبالأسلوب المناسب، مع عدم ادعاء تنفيذ شيء لم يحدث."
   ];
   return lines.join("\n");
 }
