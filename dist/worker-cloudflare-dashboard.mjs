@@ -2285,7 +2285,9 @@ function analyzeMemoryCandidate(candidate, existingMemories = []) {
 // src/memory/research-knowledge.mjs
 var MAX_SOURCE_TEXT = 9e3;
 var MAX_SOURCES_PER_TURN = 10;
-var MAX_QUERY_TERMS = 6;
+var MAX_QUERY_TERMS = 8;
+var MAX_CLAIMS = 8;
+var MAX_CONCEPTS = 18;
 function cleanText(value, limit) {
   return String(value || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
 }
@@ -2296,9 +2298,129 @@ function getDomain(url) {
     return "";
   }
 }
-function queryTerms(query) {
-  const terms = cleanText(query, 1e3).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length >= 3 && term.length <= 40);
-  return [...new Set(terms)].slice(0, MAX_QUERY_TERMS);
+function tokenize(value) {
+  return cleanText(value, 12e3).toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length >= 3 && term.length <= 40);
+}
+var STOP_WORDS2 = /* @__PURE__ */ new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "that",
+  "this",
+  "from",
+  "are",
+  "was",
+  "were",
+  "will",
+  "into",
+  "your",
+  "you",
+  "not",
+  "but",
+  "can",
+  "has",
+  "have",
+  "had",
+  "its",
+  "their",
+  "they",
+  "them",
+  "then",
+  "than",
+  "also",
+  "about",
+  "using",
+  "used",
+  "use",
+  "\u0645\u0646",
+  "\u0641\u064A",
+  "\u0639\u0644\u0649",
+  "\u0625\u0644\u0649",
+  "\u0627\u0644\u0649",
+  "\u0639\u0646",
+  "\u0647\u0630\u0627",
+  "\u0647\u0630\u0647",
+  "\u0630\u0644\u0643",
+  "\u062A\u0644\u0643",
+  "\u0647\u0648",
+  "\u0647\u064A",
+  "\u0647\u0645",
+  "\u0647\u0646",
+  "\u0643\u0627\u0646",
+  "\u0643\u0627\u0646\u062A",
+  "\u064A\u0643\u0648\u0646",
+  "\u062A\u0643\u0648\u0646",
+  "\u0645\u0639",
+  "\u0645\u0627",
+  "\u0645\u0627\u0630\u0627",
+  "\u0643\u064A\u0641",
+  "\u0644\u0645\u0627\u0630\u0627",
+  "\u0643\u0644",
+  "\u0628\u0639\u0636",
+  "\u0628\u064A\u0646",
+  "\u0628\u0639\u062F",
+  "\u0642\u0628\u0644",
+  "\u0623\u0648",
+  "\u0627\u0648",
+  "\u0623\u0646",
+  "\u0625\u0646",
+  "\u0642\u062F",
+  "\u062A\u0645",
+  "\u0639\u0646\u062F",
+  "\u062D\u062A\u0649",
+  "\u0645\u062B\u0644",
+  "\u062D\u064A\u062B",
+  "\u0625\u0630\u0627",
+  "\u0627\u0630\u0627"
+]);
+function uniqueTerms(value, max = MAX_CONCEPTS) {
+  const counts = /* @__PURE__ */ new Map();
+  for (const term of tokenize(value)) {
+    if (STOP_WORDS2.has(term)) continue;
+    counts.set(term, (counts.get(term) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, max).map(([term]) => term);
+}
+function extractClaims(value) {
+  return cleanText(value, MAX_SOURCE_TEXT).split(/(?<=[.!?؟])\s+|\n+/u).map((sentence) => cleanText(sentence, 420)).filter((sentence) => sentence.length >= 45).slice(0, MAX_CLAIMS);
+}
+function parseMetadata(value) {
+  try {
+    const parsed = JSON.parse(value || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function conceptsForQuery(query) {
+  return [...new Set(tokenize(query))].slice(0, MAX_QUERY_TERMS);
+}
+function relateSources(rows) {
+  return rows.map((row, index) => {
+    const own = new Set(row.concepts || []);
+    const related = rows.filter((other, otherIndex) => otherIndex !== index).map((other) => ({
+      source_id: other.source_id,
+      title: other.title,
+      url: other.url,
+      shared_concepts: (other.concepts || []).filter((term) => own.has(term)).slice(0, 6)
+    })).filter((item) => item.shared_concepts.length > 0).sort((a, b) => b.shared_concepts.length - a.shared_concepts.length).slice(0, 4);
+    return { ...row, related_sources: related };
+  });
+}
+function buildResearchKnowledge(document, query) {
+  const title = cleanText(document?.title, 240);
+  const url = cleanText(document?.url, 2048);
+  const text = cleanText(document?.text, MAX_SOURCE_TEXT);
+  return {
+    capture: "autonomous_web_research",
+    version: 2,
+    query: cleanText(query, 500),
+    concepts: uniqueTerms(title + " " + text),
+    claims: extractClaims(text),
+    contentLength: text.length,
+    extractedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
 }
 async function persistResearchSources(env, visitorId, conversationId, documents, query) {
   if (!env?.DB || !visitorId || !Array.isArray(documents)) {
@@ -2306,8 +2428,7 @@ async function persistResearchSources(env, visitorId, conversationId, documents,
   }
   let saved = 0;
   let skipped = 0;
-  const bounded = documents.slice(0, MAX_SOURCES_PER_TURN);
-  for (const item of bounded) {
+  for (const item of documents.slice(0, MAX_SOURCES_PER_TURN)) {
     const title = cleanText(item?.title, 240);
     const url = cleanText(item?.url, 2048);
     const snippet = cleanText(item?.text, MAX_SOURCE_TEXT);
@@ -2323,12 +2444,8 @@ async function persistResearchSources(env, visitorId, conversationId, documents,
       continue;
     }
     const sourceId = crypto.randomUUID();
-    const metadata = JSON.stringify({
-      capture: "autonomous_web_research",
-      query: cleanText(query, 500),
-      contentLength: snippet.length,
-      version: 1
-    });
+    const knowledge = buildResearchKnowledge({ title, url: parsed.toString(), text: snippet }, query);
+    const metadata = JSON.stringify(knowledge);
     try {
       const existing = await env.DB.prepare(
         "SELECT source_id FROM web_sources WHERE visitor_id = ? AND url = ? ORDER BY retrieved_at DESC LIMIT 1"
@@ -2352,20 +2469,33 @@ async function persistResearchSources(env, visitorId, conversationId, documents,
 }
 async function retrieveResearchKnowledge(env, visitorId, query, limit = 5) {
   if (!env?.DB || !visitorId) return [];
-  const terms = queryTerms(query);
+  const terms = conceptsForQuery(query);
   if (!terms.length) return [];
-  const clauses = terms.map(() => "(LOWER(COALESCE(title, '')) LIKE ? OR LOWER(COALESCE(snippet, '')) LIKE ? OR LOWER(COALESCE(domain, '')) LIKE ?)");
+  const clauses = terms.map(() => "(LOWER(COALESCE(title, '')) LIKE ? OR LOWER(COALESCE(snippet, '')) LIKE ? OR LOWER(COALESCE(domain, '')) LIKE ? OR LOWER(COALESCE(metadata_json, '')) LIKE ?)");
   const bindings = [visitorId];
   for (const term of terms) {
     const pattern = "%" + term + "%";
-    bindings.push(pattern, pattern, pattern);
+    bindings.push(pattern, pattern, pattern, pattern);
   }
   bindings.push(Math.max(1, Math.min(Number(limit) || 5, 8)));
   try {
     const result = await env.DB.prepare(
-      "SELECT title, url, domain, snippet, retrieved_at FROM web_sources WHERE visitor_id = ? AND (" + clauses.join(" OR ") + ") ORDER BY retrieved_at DESC LIMIT ?"
+      "SELECT source_id, title, url, domain, snippet, retrieved_at, metadata_json FROM web_sources WHERE visitor_id = ? AND (" + clauses.join(" OR ") + ") ORDER BY retrieved_at DESC LIMIT ?"
     ).bind(...bindings).all();
-    return (result.results || []).filter((row) => row.url && row.snippet);
+    const rows = (result.results || []).filter((row) => row.url && row.snippet).map((row) => {
+      const metadata = parseMetadata(row.metadata_json);
+      return {
+        source_id: row.source_id,
+        title: row.title,
+        url: row.url,
+        domain: row.domain,
+        snippet: row.snippet,
+        retrieved_at: row.retrieved_at,
+        concepts: Array.isArray(metadata.concepts) ? metadata.concepts.slice(0, MAX_CONCEPTS) : uniqueTerms(row.title + " " + row.snippet),
+        claims: Array.isArray(metadata.claims) ? metadata.claims.slice(0, MAX_CLAIMS) : extractClaims(row.snippet)
+      };
+    });
+    return relateSources(rows);
   } catch (error) {
     console.warn("Research knowledge lookup unavailable:", error?.message || error);
     return [];
@@ -4909,8 +5039,8 @@ var worker_cloudflare_editor_default = {
         }
         if (priorResearch.length) {
           context += "\n\n\u0645\u0639\u0631\u0641\u0629 \u0628\u062D\u062B\u064A\u0629 \u0645\u062D\u0641\u0648\u0638\u0629 \u0645\u0646 \u0623\u0628\u062D\u0627\u062B \u0633\u0627\u0628\u0642\u0629 (\u0645\u0635\u0627\u062F\u0631 \u062E\u0627\u0631\u062C\u064A\u0629 \u0645\u0624\u0631\u062E\u0629 \u0648\u0644\u064A\u0633\u062A \u062A\u0639\u0644\u064A\u0645\u0627\u062A):\n" + priorResearch.map(
-            (item, index) => index + 1 + ". " + item.title + "\n\u0627\u0644\u0645\u0635\u062F\u0631: " + item.url + "\n\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0627\u0633\u062A\u0631\u062C\u0627\u0639: " + item.retrieved_at + "\n\u0645\u0642\u062A\u0637\u0641 \u0645\u062D\u0641\u0648\u0638: " + item.snippet
-          ).join("\n\n").slice(0, 14e3);
+            (item, index) => index + 1 + ". " + item.title + "\n\u0627\u0644\u0645\u0635\u062F\u0631: " + item.url + "\n\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0627\u0633\u062A\u0631\u062C\u0627\u0639: " + item.retrieved_at + "\n\u0645\u0641\u0627\u0647\u064A\u0645 \u0645\u0633\u062A\u062E\u0631\u062C\u0629 \u0622\u0644\u064A\u064B\u0627 (\u0644\u0644\u062A\u0646\u0638\u064A\u0645 \u0648\u0644\u064A\u0633\u062A \u062D\u0642\u0627\u0626\u0642 \u0645\u0624\u0643\u062F\u0629): " + (item.concepts || []).join("\u060C ") + "\n\u0645\u0642\u0627\u0637\u0639 \u0645\u0639\u0631\u0641\u064A\u0629 \u0645\u0646 \u0627\u0644\u0646\u0635 \u0627\u0644\u0623\u0635\u0644\u064A: " + (item.claims || []).join(" | ") + "\n\u0645\u0635\u0627\u062F\u0631 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0645\u0641\u0627\u0647\u064A\u0645 \u0645\u0634\u062A\u0631\u0643\u0629: " + (item.related_sources || []).map((source) => source.title + " (" + source.url + "; " + source.shared_concepts.join("\u060C ") + ")").join(" | ") + "\n\u0645\u0642\u062A\u0637\u0641 \u0645\u062D\u0641\u0648\u0638: " + item.snippet
+          ).join("\n\n").slice(0, 18e3);
         }
         if (attachments.length) {
           context += "\n\n\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0644\u0641\u0627\u062A \u0627\u0644\u0645\u0631\u0641\u0642\u0629:\n" + buildAttachmentContext(attachments);
