@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { persistResearchSources, retrieveResearchKnowledge } from "../src/memory/research-knowledge.js";
+import { persistResearchSources, retrieveResearchKnowledge } from "../src/memory/research-knowledge.mjs";
 
 const calls = [];
 const env = {
