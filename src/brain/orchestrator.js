@@ -1,5 +1,10 @@
 const MAX_PLAN_TEXT = 12000;
 
+const RESEARCH_ENGINE_CATALOG = Object.freeze([
+  "Google", "Google News", "Bing", "Yahoo", "Brave",
+  "Startpage", "Ecosia", "Yandex", "DuckDuckGo", "Mojeek"
+]);
+
 function normalizeText(value) {
   if (typeof value === "string") return value.slice(0, MAX_PLAN_TEXT);
   if (Array.isArray(value)) return value.map(part => typeof part === "string" ? part : String(part?.text || "")).join(" ").slice(0, MAX_PLAN_TEXT);
@@ -45,7 +50,8 @@ export function planCognition(input = {}) {
     : text.length < 180 && (tags.has("fast") || voiceMode) ? "low" : "medium";
   const reasoningEffort = voiceMode || complexity === "low" ? "low" : complexity === "high" ? "high" : "medium";
 
-  if (webSearchRequested) tools.push("web_search");
+  if (webSearchRequested) tools.push("web_search", "multi_engine_research");
+  if (webSearchRequested && memoryConsent) tools.push("persistent_research_knowledge");
   if (attachmentCount) tools.push("file_context");
   if (imageAnalysisRequested) tools.push("image_analysis");
   if (memoryConsent) tools.push("memory_context");
@@ -69,6 +75,14 @@ export function planCognition(input = {}) {
     reasoningEffort,
     voiceMode,
     plannedTools: tools,
+    research: webSearchRequested ? {
+      enabled: true,
+      strategy: "parallel_multi_engine",
+      engines: [...RESEARCH_ENGINE_CATALOG],
+      maxInitialPages: 5,
+      maxDeepResearchFollowUpPages: 2,
+      persistentKnowledgeEnabled: memoryConsent
+    } : { enabled: false, engines: [], persistentKnowledgeEnabled: false },
     constraints,
     evidenceLevel: "heuristic_plan_not_model_confidence"
   };
@@ -81,6 +95,8 @@ export function buildCognitionInstruction(plan) {
     "نوع المهمة: " + String(plan.intent || "general_question"),
     "مستوى التعقيد التقديري: " + String(plan.complexity || "medium"),
     "الأدوات التي جُهز سياقها: " + ((Array.isArray(plan.plannedTools) && plan.plannedTools.length) ? plan.plannedTools.join(", ") : "لا توجد أدوات إضافية"),
+    ...(plan.research?.enabled ? ["مسار البحث المتاح: تشغيل متوازٍ لمحركات " + (Array.isArray(plan.research.engines) ? plan.research.engines.join("، ") : "متعددة") + ". نجاح كل محرك وقراءة الصفحات يُحسم من نتائج التنفيذ الفعلية، وليس من هذه الخطة."] : []),
+    ...(plan.research?.enabled && plan.research.persistentKnowledgeEnabled ? ["يمكن استرجاع المعرفة البحثية السابقة وحفظ مصادر البحث الجديدة وفق موافقة الذاكرة الحالية."] : []),
     ...(Array.isArray(plan.constraints) ? plan.constraints.map(item => "- " + String(item).slice(0, 300)) : []),
     "هذه الخطة تقدير آلي وليست درجة ثقة أو دليلاً. استجب بحرية وبالأسلوب المناسب، مع عدم ادعاء تنفيذ شيء لم يحدث."
   ];
