@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { planAgentTeam, buildAgentInstruction, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "../src/brain/agent-orchestrator.js";
-import { planCognition } from "../src/brain/orchestrator.js";
+import { planCognition, buildCognitionInstruction } from "../src/brain/orchestrator.js";
 
 const coding = planAgentTeam(planCognition({ text: "اكتب كود JavaScript مع اختبارات" }));
 assert.ok(coding.roles.includes("programmer"));
@@ -213,3 +213,14 @@ for (const line of boundedLines) assert.doesNotThrow(() => JSON.parse(line));
 const emptyPacket = buildSharedAgentContext([{ role: "unknown", content: "  " }, null]);
 assert.equal(emptyPacket.used, false);
 assert.equal(emptyPacket.text, "");
+
+
+const freeStylePlan = planCognition({ text: "ناقش معي فكرة فلسفية" });
+assert.deepEqual(freeStylePlan.constraints, [
+  "لا تدّع تنفيذ أداة أو إجراء لم يحدث فعلياً.",
+  "لا تكشف الأسرار أو بيانات المستخدم الخاصة."
+]);
+const freeStyleInstruction = buildCognitionInstruction(freeStylePlan);
+assert.ok(freeStyleInstruction.includes("لا يفرض أسلوباً أو طولاً معيناً"));
+assert.ok(freeStyleInstruction.includes("استجب بحرية"));
+console.log("ECHO flexible conversation guidance tests passed.");
