@@ -33,6 +33,9 @@ jobs:
       - name: Test semantic memory
         run: node scripts/test-semantic-memory.mjs
 
+      - name: Test persistent research knowledge
+        run: node scripts/test-research-knowledge.mjs
+
       - name: Test agent orchestrator
         run: node scripts/test-agent-orchestrator.mjs
 
