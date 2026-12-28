@@ -36,6 +36,9 @@ jobs:
       - name: Test persistent research knowledge
         run: node scripts/test-research-knowledge.mjs
 
+      - name: Test research content quality
+        run: node scripts/test-research-content-quality.mjs
+
       - name: Test agent orchestrator
         run: node scripts/test-agent-orchestrator.mjs
 
