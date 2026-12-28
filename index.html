@@ -3217,6 +3217,16 @@ function createMessage(m,index){
   const body=document.createElement("div");body.className="assistant-body";
   body.innerHTML=renderMarkdown(m.content||"");enhanceCode(body);
   if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}
+  if(m.research?.diagnostics?.length){
+   const engines=m.research.diagnostics;
+   const succeeded=engines.filter(item=>item&&item.ok).length;
+   const results=engines.reduce((sum,item)=>sum+(Number(item?.resultCount)||0),0);
+   const pages=Number(m.research.pagesRead)||0;
+   const elapsed=Number(m.research.elapsedMs)||0;
+   const meta=document.createElement("div");meta.className="task-history-meta";
+   meta.textContent="بحث الويب متعدد المحركات: "+succeeded+"/"+engines.length+" محركات استجابت · "+results+" نتيجة مرشحة · "+pages+" صفحات قُرئت فعليًا"+(elapsed?" · "+(elapsed/1000).toFixed(1)+" ثانية":"")+(Number(m.research.knowledgeRetrieved)>0?" · "+Number(m.research.knowledgeRetrieved)+" مصادر من الذاكرة البحثية":"");
+   body.append(meta);
+  }
   if(m.calculation?.verified){const calc=document.createElement("div");calc.className="task-history-meta";calc.textContent="✓ حساب آلي تم التحقق منه: "+(m.calculation.expression||"")+" = "+(m.calculation.value||"");body.append(calc)}
   if(m.generatedImageData){const image=document.createElement("img");image.src=m.generatedImageData;image.className="message-image";image.alt="صورة أنشأها ECHO";image.loading="lazy";body.append(image)}
   else if(m.generatedImage){const note=document.createElement("div");note.className="file-label";note.textContent="🖼 تم إنشاء الصورة في الجلسة السابقة؛ أعد إنشاءها لعرضها مرة أخرى.";body.append(note)}
@@ -3921,7 +3931,7 @@ async function requestReply(prepared){
   if(!reply)throw Error("لم يصل رد من ECHO");
 
   $("typing")?.remove();
-  addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null});
+  addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null,research:{diagnostics:Array.isArray(data.searchDiagnostics)?data.searchDiagnostics:[],pagesRead:Array.isArray(data.searchSources)?data.searchSources.length:0,elapsedMs:Number(data.searchElapsedMs)||0,knowledgeRetrieved:Number(data.researchKnowledgeRetrieved)||0}});
   if(data.memorySaveQueued===true && body.memoryConsent===true){
    void pollPendingMemorySuggestions();
   }
@@ -3943,7 +3953,7 @@ async function requestReply(prepared){
 
 function addAssistant(text,metadata={}){
  const chat=current();if(!chat)return;
- chat.messages.push({role:"assistant",content:String(text||""),taskPlan:metadata.taskPlan||null,calculation:metadata.calculation||null});
+ chat.messages.push({role:"assistant",content:String(text||""),taskPlan:metadata.taskPlan||null,calculation:metadata.calculation||null,research:metadata.research||null});
  save();renderAll();
 }
 $("sendBtn").onclick=sendMessage;
