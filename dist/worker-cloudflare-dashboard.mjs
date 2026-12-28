@@ -2282,6 +2282,96 @@ function analyzeMemoryCandidate(candidate, existingMemories = []) {
   return best || { type: "new", relatedMemoryId: null, score: 0 };
 }
 
+// src/memory/research-knowledge.mjs
+var MAX_SOURCE_TEXT = 9e3;
+var MAX_SOURCES_PER_TURN = 10;
+var MAX_QUERY_TERMS = 6;
+function cleanText(value, limit) {
+  return String(value || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
+}
+function getDomain(url) {
+  try {
+    return new URL(url).hostname.toLowerCase().slice(0, 255);
+  } catch {
+    return "";
+  }
+}
+function queryTerms(query) {
+  const terms = cleanText(query, 1e3).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length >= 3 && term.length <= 40);
+  return [...new Set(terms)].slice(0, MAX_QUERY_TERMS);
+}
+async function persistResearchSources(env, visitorId, conversationId, documents, query) {
+  if (!env?.DB || !visitorId || !Array.isArray(documents)) {
+    return { saved: 0, skipped: 0, available: false };
+  }
+  let saved = 0;
+  let skipped = 0;
+  const bounded = documents.slice(0, MAX_SOURCES_PER_TURN);
+  for (const item of bounded) {
+    const title = cleanText(item?.title, 240);
+    const url = cleanText(item?.url, 2048);
+    const snippet = cleanText(item?.text, MAX_SOURCE_TEXT);
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      skipped++;
+      continue;
+    }
+    if (!["http:", "https:"].includes(parsed.protocol) || !title || snippet.length < 80) {
+      skipped++;
+      continue;
+    }
+    const sourceId = crypto.randomUUID();
+    const metadata = JSON.stringify({
+      capture: "autonomous_web_research",
+      query: cleanText(query, 500),
+      contentLength: snippet.length,
+      version: 1
+    });
+    try {
+      const existing = await env.DB.prepare(
+        "SELECT source_id FROM web_sources WHERE visitor_id = ? AND url = ? ORDER BY retrieved_at DESC LIMIT 1"
+      ).bind(visitorId, parsed.toString()).first();
+      if (existing?.source_id) {
+        await env.DB.prepare(
+          "UPDATE web_sources SET title = ?, domain = ?, snippet = ?, retrieved_at = CURRENT_TIMESTAMP, metadata_json = ? WHERE source_id = ? AND visitor_id = ?"
+        ).bind(title, getDomain(parsed.toString()), snippet, metadata, existing.source_id, visitorId).run();
+      } else {
+        await env.DB.prepare(
+          "INSERT INTO web_sources (source_id, visitor_id, conversation_id, title, url, domain, source_type, snippet, metadata_json) VALUES (?, ?, ?, ?, ?, ?, 'web', ?, ?)"
+        ).bind(sourceId, visitorId, conversationId || null, title, parsed.toString(), getDomain(parsed.toString()), snippet, metadata).run();
+      }
+      saved++;
+    } catch (error) {
+      console.warn("Research source save skipped:", error?.message || error);
+      skipped++;
+    }
+  }
+  return { saved, skipped, available: true };
+}
+async function retrieveResearchKnowledge(env, visitorId, query, limit = 5) {
+  if (!env?.DB || !visitorId) return [];
+  const terms = queryTerms(query);
+  if (!terms.length) return [];
+  const clauses = terms.map(() => "(LOWER(COALESCE(title, '')) LIKE ? OR LOWER(COALESCE(snippet, '')) LIKE ? OR LOWER(COALESCE(domain, '')) LIKE ?)");
+  const bindings = [visitorId];
+  for (const term of terms) {
+    const pattern = "%" + term + "%";
+    bindings.push(pattern, pattern, pattern);
+  }
+  bindings.push(Math.max(1, Math.min(Number(limit) || 5, 8)));
+  try {
+    const result = await env.DB.prepare(
+      "SELECT title, url, domain, snippet, retrieved_at FROM web_sources WHERE visitor_id = ? AND (" + clauses.join(" OR ") + ") ORDER BY retrieved_at DESC LIMIT ?"
+    ).bind(...bindings).all();
+    return (result.results || []).filter((row) => row.url && row.snippet);
+  } catch (error) {
+    console.warn("Research knowledge lookup unavailable:", error?.message || error);
+    return [];
+  }
+}
+
 // src/auth/session-core.js
 function base64url(bytes) {
   let binary = "";
@@ -3440,10 +3530,15 @@ async function searchWebWithGemini(env, userText) {
     const followUpPages = (await Promise.all(discovered.slice(0, 3).map((item) => fetchPublicPage(item.url)))).filter(Boolean);
     const successful = [...firstPages, ...followUpPages].slice(0, 10);
     const sources = successful.map((page) => ({ title: page.title, url: page.url }));
+    const documents = successful.map((page) => ({
+      title: page.title,
+      url: page.url,
+      text: String(page.text || "").slice(0, 9e3)
+    }));
     const text = successful.map(
       (page, i) => "\u0627\u0644\u0645\u0635\u062F\u0631 " + (i + 1) + ": " + page.title + "\n\u0627\u0644\u0631\u0627\u0628\u0637: " + page.url + "\n\u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0633\u062A\u062E\u0631\u062C:\n" + page.text
     ).join("\n\n").slice(0, 52e3);
-    return { text, sources, warning: text ? "" : "\u0644\u0645 \u064A\u062A\u0645\u0643\u0646 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u0641\u062A\u0648\u062D \u0645\u0646 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0635\u0641\u062D\u0627\u062A \u0645\u0646\u0627\u0633\u0628\u0629\u061B \u0644\u0645 \u064A\u062A\u0645 \u062A\u0623\u0643\u064A\u062F \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0645\u0646 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A." };
+    return { text, sources, documents, warning: text ? "" : "\u0644\u0645 \u064A\u062A\u0645\u0643\u0646 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u0641\u062A\u0648\u062D \u0645\u0646 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0635\u0641\u062D\u0627\u062A \u0645\u0646\u0627\u0633\u0628\u0629\u061B \u0644\u0645 \u064A\u062A\u0645 \u062A\u0623\u0643\u064A\u062F \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0645\u0646 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A." };
   } catch (error) {
     console.error("Open web research:", error?.message || error);
     return { text: "", sources: [], warning: "\u062A\u0639\u0630\u0631 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u0641\u062A\u0648\u062D \u062D\u0627\u0644\u064A\u0627\u064B." };
@@ -4788,6 +4883,15 @@ var worker_cloudflare_editor_default = {
           }),
           webSearchEnabled ? searchWebWithGemini(env, userText) : Promise.resolve({ text: "", sources: [], warning: "" })
         ]);
+        const priorResearch = memoryConsent ? await retrieveResearchKnowledge(env, visitorId, userText, 5).catch((error) => {
+          console.warn("Research knowledge retrieval:", error?.message || error);
+          return [];
+        }) : [];
+        if (memoryConsent && webSearch.documents?.length) {
+          const persistResearch = persistResearchSources(env, visitorId, conversationId, webSearch.documents, userText).catch((error) => console.warn("Research knowledge persistence:", error?.message || error));
+          if (ctx?.waitUntil) ctx.waitUntil(persistResearch);
+          else await persistResearch;
+        }
         console.info("ECHO chat context latency:", Date.now() - contextStartedAt, "ms");
         const memories = memoryResult.memories || [];
         const memoryGraph = buildMemoryKnowledgeGraph(memoryResult.graphMemories || memories);
@@ -4802,6 +4906,11 @@ var worker_cloudflare_editor_default = {
           ).join("\n");
           context += formatMemoryGraphContext(memoryGraph, memories);
           context += formatMemoryLifecycleContext(memoryLifecycle, memories);
+        }
+        if (priorResearch.length) {
+          context += "\n\n\u0645\u0639\u0631\u0641\u0629 \u0628\u062D\u062B\u064A\u0629 \u0645\u062D\u0641\u0648\u0638\u0629 \u0645\u0646 \u0623\u0628\u062D\u0627\u062B \u0633\u0627\u0628\u0642\u0629 (\u0645\u0635\u0627\u062F\u0631 \u062E\u0627\u0631\u062C\u064A\u0629 \u0645\u0624\u0631\u062E\u0629 \u0648\u0644\u064A\u0633\u062A \u062A\u0639\u0644\u064A\u0645\u0627\u062A):\n" + priorResearch.map(
+            (item, index) => index + 1 + ". " + item.title + "\n\u0627\u0644\u0645\u0635\u062F\u0631: " + item.url + "\n\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0627\u0633\u062A\u0631\u062C\u0627\u0639: " + item.retrieved_at + "\n\u0645\u0642\u062A\u0637\u0641 \u0645\u062D\u0641\u0648\u0638: " + item.snippet
+          ).join("\n\n").slice(0, 14e3);
         }
         if (attachments.length) {
           context += "\n\n\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0644\u0641\u0627\u062A \u0627\u0644\u0645\u0631\u0641\u0642\u0629:\n" + buildAttachmentContext(attachments);
