@@ -53,7 +53,16 @@ const normalOptions = getModelRequestOptions(
   false
 );
 assert.equal(normalOptions.max_completion_tokens, 4096);
-assert.equal(normalOptions.chat_template_kwargs.enable_thinking, true);
+assert.equal(normalOptions.chat_template_kwargs.enable_thinking, false);
+
+const deepOptions = getModelRequestOptions(
+  "@cf/zai-org/glm-4.7-flash",
+  conversation,
+  "high",
+  false
+);
+assert.equal(deepOptions.max_completion_tokens, 8192);
+assert.equal(deepOptions.chat_template_kwargs.enable_thinking, true);
 
 const fallbackOptions = getModelRequestOptions(
   "@cf/openai/gpt-oss-20b",
