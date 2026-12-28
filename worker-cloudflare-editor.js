@@ -1210,131 +1210,149 @@ async function saveExtractedMemories(
 }
 
 // =====================================
-// AUTOMATIC WEB SEARCH DECISION
+// AUTONOMOUS OPEN-WEB RESEARCH (NO GOOGLE SEARCH)
 // =====================================
 
-function shouldSearchWeb(userText) {
-  const text = String(userText || "").toLowerCase();
-  const explicitSearch =
-    /(?:ابحث|دور|هات|اعثر).{0,45}(?:على النت|على الإنترنت|على الانترنت|على الويب|مصادر|مراجع|أحدث|آخر|حديثة)|(?:ابحث عن|ابحث لي عن|search the web|search online|browse the web|look up|find online)/i.test(text);
-  const freshnessIntent =
-    /(?:اليوم|الآن|حالي(?:اً|ا)?|حالياً|أحدث|آخر تحديث|آخر إصدار|هذا الأسبوع|هذا الشهر|مؤخراً|الأخبار|خبر عاجل|سعر اليوم|الأسعار الحالية|الطقس|موعد اليوم|نتائج اليوم|current|latest|today|right now|recent|breaking news|news today|current price|weather|release date)/i.test(text);
-  const sourceIntent =
-    /(?:مصادر موثوقة|مراجع حديثة|استشهد بالمصادر|مع روابط|روابط المصادر|دراسات حديثة|أبحاث حديثة|إحصائيات حديثة)/i.test(text);
-  return explicitSearch || freshnessIntent || sourceIntent;
+function normalizeWebUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+    const host = url.hostname.toLowerCase();
+    if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+        /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host) ||
+        host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return null;
+    url.hash = "";
+    return url.toString();
+  } catch { return null; }
 }
 
-// =====================================
-// GOOGLE SEARCH THROUGH GEMINI
-// =====================================
+function decodeHtmlEntities(value) {
+  return String(value || "").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+}
 
-async function searchWebWithGemini(env, userText) {
-  if (!env.GEMINI_API_KEY) {
-    return {
-      text: "",
-      sources: [],
-      warning: "البحث على الإنترنت غير مهيأ."
-    };
+function stripHtml(html) {
+  return decodeHtmlEntities(String(html || "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, " ")
+    .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/article|\/section)\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")).replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+}
+
+function extractSearchLinks(html, baseUrl, limit = 8) {
+  const found = [];
+  const pattern = /<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = pattern.exec(html)) && found.length < limit * 2) {
+    let href = decodeHtmlEntities(match[1]);
+    try {
+      const parsed = new URL(href, baseUrl);
+      if (parsed.hostname.includes("duckduckgo.com") && parsed.searchParams.has("uddg")) href = parsed.searchParams.get("uddg");
+    } catch {}
+    const url = normalizeWebUrl(href);
+    const title = stripHtml(match[2]).slice(0, 240);
+    if (url && title && !found.some(item => item.url === url)) found.push({ title, url });
   }
+  return found.slice(0, limit);
+}
 
+async function fetchPublicPage(url) {
+  const safeUrl = normalizeWebUrl(url);
+  if (!safeUrl) return null;
+  try {
+    const response = await fetch(safeUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(9000)
+    });
+    if (!response.ok || !normalizeWebUrl(response.url)) return null;
+    const type = response.headers.get("content-type") || "";
+    if (!/text\/(html|plain)|application\/xhtml\+xml/i.test(type)) return null;
+    const reader = response.body?.getReader();
+    if (!reader) return null;
+    const chunks = [];
+    let size = 0;
+    while (size < 500000) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const part = value.slice(0, 500000 - size);
+      chunks.push(part); size += part.byteLength;
+      if (part.byteLength < value.byteLength) break;
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    const raw = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const title = titleMatch ? stripHtml(titleMatch[1]).slice(0, 240) : new URL(response.url).hostname;
+    const text = stripHtml(raw).slice(0, 10000);
+    return text.length > 180 ? { title, url: response.url, text } : null;
+  } catch { return null; }
+}
+
+async function searchDuckDuckGo(query) {
+  const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
+  try {
+    const response = await fetch(endpoint, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html" },
+      signal: AbortSignal.timeout(8000)
+    });
+    return response.ok ? extractSearchLinks(await response.text(), endpoint, 8) : [];
+  } catch { return []; }
+}
+
+async function planResearchQueries(env, userText) {
+  if (!env.GEMINI_API_KEY) return [String(userText || "").slice(0, 400)];
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+      \`https://generativelanguage.googleapis.com/v1beta/models/\${GEMINI_MODEL}:generateContent\`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": env.GEMINI_API_KEY
-        },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
         body: JSON.stringify({
-          contents: [{
-            role: "user",
-            parts: [{
-              text: `
-ابحث على الإنترنت عن إجابة دقيقة وحديثة لهذا الطلب.
-استخدم مصادر موثوقة.
-اذكر التواريخ عندما تكون مهمة.
-لا تخترع مصادر أو روابط.
-إذا كانت المعلومات غير مؤكدة، وضح ذلك.
-
-طلب المستخدم:
-${userText.slice(0, 6000)}
-`
-            }]
-          }],
-          tools: [{
-            google_search: {}
-          }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 1800
-          }
-        })
+          contents: [{ role: "user", parts: [{ text:
+            'قرر هل البحث على الإنترنت مفيد للإجابة. أعد JSON فقط بالشكل {"search":true|false,"queries":["..."]}. إذا كان مفيداً، اختر حتى 4 استعلامات بحث متنوعة ودقيقة ويمكن أن تكون بلغات مختلفة. لا تستخدم Google أو Google Search. لا تكتب شرحاً خارج JSON. طلب المستخدم:\n' + String(userText || "").slice(0, 6000)
+          }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
+        }),
+        signal: AbortSignal.timeout(12000)
       }
     );
-
+    if (!response.ok) return [String(userText || "").slice(0, 400)];
     const data = await response.json();
+    const raw = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (!match) return [String(userText || "").slice(0, 400)];
+    const parsed = JSON.parse(match[0]);
+    if (parsed.search !== true) return [];
+    const queries = Array.isArray(parsed.queries) ? parsed.queries.filter(q => typeof q === "string" && q.trim()).slice(0, 4) : [];
+    return queries.length ? queries : [String(userText || "").slice(0, 400)];
+  } catch { return [String(userText || "").slice(0, 400)]; }
+}
 
-    if (!response.ok) {
-      console.error(
-        "Gemini Search:",
-        data?.error?.message || response.status
-      );
-
-      return {
-        text: "",
-        sources: [],
-        warning: "تعذر تنفيذ البحث حالياً."
-      };
+async function searchWebWithGemini(env, userText) {
+  try {
+    const queries = await planResearchQueries(env, userText);
+    if (!queries.length) return { text: "", sources: [], warning: "" };
+    const groups = await Promise.all(queries.map(searchDuckDuckGo));
+    const candidates = [];
+    for (const group of groups) for (const item of group) {
+      if (!candidates.some(existing => existing.url === item.url)) candidates.push(item);
     }
-
-    const candidate = data?.candidates?.[0];
-
-    const text = (
-      candidate?.content?.parts || []
-    )
-      .map(part => part.text || "")
-      .join("\n")
-      .trim();
-
-    const chunks =
-      candidate?.groundingMetadata?.groundingChunks || [];
-
-    const sources = chunks
-      .map(item => item.web)
-      .filter(item =>
-        item &&
-        typeof item.uri === "string" &&
-        /^https?:\/\//i.test(item.uri)
-      )
-      .map(item => ({
-        title: String(item.title || "مصدر").slice(0, 200),
-        url: item.uri
-      }));
-
-    const uniqueSources = [
-      ...new Map(
-        sources.map(source => [source.url, source])
-      ).values()
-    ].slice(0, 10);
-
-    return {
-      text,
-      sources: uniqueSources,
-      warning: text ? "" : "لم يرجع البحث نتائج نصية."
-    };
-
+    const pages = await Promise.all(candidates.slice(0, 6).map(item => fetchPublicPage(item.url)));
+    const successful = pages.filter(Boolean);
+    const sources = successful.map(page => ({ title: page.title, url: page.url }));
+    const text = successful.map((page, i) =>
+      "المصدر " + (i + 1) + ": " + page.title + "\nالرابط: " + page.url + "\nالمحتوى المستخرج:\n" + page.text
+    ).join("\n\n").slice(0, 42000);
+    return { text, sources, warning: text ? "" : "لم يتمكن البحث المفتوح من استخراج صفحات مناسبة؛ لم يتم تأكيد معلومات من الإنترنت." };
   } catch (error) {
-    console.error(
-      "Web search:",
-      error.message
-    );
-
-    return {
-      text: "",
-      sources: [],
-      warning: "حدث خطأ أثناء البحث."
-    };
+    console.error("Open web research:", error?.message || error);
+    return { text: "", sources: [], warning: "تعذر تنفيذ البحث المفتوح حالياً." };
   }
 }
 
@@ -3043,12 +3061,9 @@ if (path === "/tasks") {
         const memoryConsent =
           body.memoryConsent === true;
 
-        const explicitVoiceSearch = /(?:ابحث|دور(?:لي)?|هات\s+مصادر|مصادر\s+موثوقة|بحث\s+على\s+الإنترنت|على\s+الإنترنت|آخر\s+الأخبار|الأخبار\s+الحديثة|السعر\s+الحالي|search\s+the\s+web|look\s+up|find\s+sources)/i.test(userText);
-        const webSearchEnabled = body.voiceMode === true
-          ? body.webSearch === true || explicitVoiceSearch
-          : body.webSearch === false
-            ? false
-            : body.webSearch === true || shouldSearchWeb(userText);
+        // Autonomous open-web research is available on every turn.
+        // The research planner chooses whether searching is useful.
+        const webSearchEnabled = true;
 
         const cognitionPlan = planCognition({
           text: userText,
