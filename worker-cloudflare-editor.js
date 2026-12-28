@@ -1290,7 +1290,8 @@ async function fetchPublicPage(url) {
     const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const title = titleMatch ? stripHtml(titleMatch[1]).slice(0, 240) : new URL(response.url).hostname;
     const text = stripHtml(raw).slice(0, 10000);
-    return text.length > 180 ? { title, url: response.url, text } : null;
+    const links = extractPageLinks(raw, response.url, 4);
+    return text.length > 180 ? { title, url: response.url, text, links } : null;
   } catch { return null; }
 }
 
@@ -1303,6 +1304,41 @@ async function searchDuckDuckGo(query) {
     });
     return response.ok ? extractSearchLinks(await response.text(), endpoint, 8) : [];
   } catch { return []; }
+}
+
+async function searchMojeek(query) {
+  const endpoint = "https://www.mojeek.com/search?q=" + encodeURIComponent(query.slice(0, 500));
+  try {
+    const response = await fetch(endpoint, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) return [];
+    const html = await response.text();
+    const found = [];
+    const pattern = /<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let match;
+    while ((match = pattern.exec(html)) && found.length < 12) {
+      const url = normalizeWebUrl(decodeHtmlEntities(match[1]));
+      const title = stripHtml(match[2]).slice(0, 240);
+      if (!url || !title || new URL(url).hostname.endsWith("mojeek.com")) continue;
+      if (!found.some(item => item.url === url)) found.push({ title, url });
+    }
+    return found.slice(0, 8);
+  } catch { return []; }
+}
+
+function extractPageLinks(html, baseUrl, limit = 4) {
+  const found = [];
+  const pattern = /<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = pattern.exec(html)) && found.length < limit * 3) {
+    let url;
+    try { url = normalizeWebUrl(new URL(decodeHtmlEntities(match[1]), baseUrl).toString()); } catch { continue; }
+    const title = stripHtml(match[2]).slice(0, 180);
+    if (url && title.length > 8 && !found.some(item => item.url === url)) found.push({ title, url });
+  }
+  return found.slice(0, limit);
 }
 
 async function planResearchQueries(env, userText) {
@@ -1338,17 +1374,27 @@ async function searchWebWithGemini(env, userText) {
   try {
     const queries = await planResearchQueries(env, userText);
     if (!queries.length) return { text: "", sources: [], warning: "" };
-    const groups = await Promise.all(queries.map(searchDuckDuckGo));
-    const candidates = [];
+    const directUrls = [...String(userText || "").matchAll(/https?:\/\/[^\s<>"']+/gi)]
+      .map(match => normalizeWebUrl(match[0].replace(/[),.!؟]+$/, ""))).filter(Boolean);
+    const groups = await Promise.all(queries.flatMap(query => [
+      searchDuckDuckGo(query), searchMojeek(query)
+    ]));
+    const candidates = directUrls.map(url => ({ title: "رابط طلبه المستخدم", url }));
     for (const group of groups) for (const item of group) {
       if (!candidates.some(existing => existing.url === item.url)) candidates.push(item);
     }
-    const pages = await Promise.all(candidates.slice(0, 6).map(item => fetchPublicPage(item.url)));
-    const successful = pages.filter(Boolean);
+    const firstPages = (await Promise.all(candidates.slice(0, 7).map(item => fetchPublicPage(item.url)))).filter(Boolean);
+    const discovered = [];
+    for (const page of firstPages) for (const link of page.links || []) {
+      if (!firstPages.some(existing => existing.url === link.url) &&
+          !discovered.some(existing => existing.url === link.url)) discovered.push(link);
+    }
+    const followUpPages = (await Promise.all(discovered.slice(0, 3).map(item => fetchPublicPage(item.url)))).filter(Boolean);
+    const successful = [...firstPages, ...followUpPages].slice(0, 10);
     const sources = successful.map(page => ({ title: page.title, url: page.url }));
     const text = successful.map((page, i) =>
       "المصدر " + (i + 1) + ": " + page.title + "\nالرابط: " + page.url + "\nالمحتوى المستخرج:\n" + page.text
-    ).join("\n\n").slice(0, 42000);
+    ).join("\n\n").slice(0, 52000);
     return { text, sources, warning: text ? "" : "لم يتمكن البحث المفتوح من استخراج صفحات مناسبة؛ لم يتم تأكيد معلومات من الإنترنت." };
   } catch (error) {
     console.error("Open web research:", error?.message || error);
