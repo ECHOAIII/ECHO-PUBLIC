@@ -1478,7 +1478,7 @@ function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode 
   // Reserve extended reasoning and larger output budgets for explicitly complex work.
   const deepReasoning = !voiceMode && reasoningEffort === "high";
   // Keep routine answers short and fast; reserve larger budgets for complex tasks.
-  const outputBudget = voiceMode ? 512 : deepReasoning ? 4096 : reasoningEffort === "low" ? 640 : 1024;
+  const outputBudget = voiceMode ? 1024 : deepReasoning ? 8192 : reasoningEffort === "low" ? 2048 : 4096;
 
   if (model === MODEL) {
     return {
@@ -3078,8 +3078,9 @@ if (path === "/tasks") {
         let taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
         let taskInstruction = "";
 
-        // Persist the user's consent choice.
-        await env.DB.prepare(`
+        // Persist consent without blocking the first-token path.
+        // The current request already uses the explicit consent value above.
+        const consentWrite = env.DB.prepare(`
           UPDATE visitors
           SET memory_consent = ?
           WHERE visitor_id = ?
@@ -3088,7 +3089,11 @@ if (path === "/tasks") {
           memoryConsent ? 1 : 0,
           visitorId,
           memoryConsent ? 1 : 0
-        ).run();
+        ).run().catch(error => {
+          console.warn("ECHO consent persistence:", error?.message || error);
+        });
+        if (ctx?.waitUntil) ctx.waitUntil(consentWrite);
+        else await consentWrite;
 
         // Verify ownership or create a new conversation.
         const conversationId =
