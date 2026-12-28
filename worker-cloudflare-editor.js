@@ -75,7 +75,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.1";
+const VERSION = "12.2";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
