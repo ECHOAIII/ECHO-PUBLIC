@@ -2347,7 +2347,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.0";
+var VERSION = "12.1";
 var ALLOWED_ORIGINS = /* @__PURE__ */ new Set([
   "http://127.0.0.1:8080",
   "http://localhost:8080",
@@ -3404,13 +3404,15 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
   };
 }
 function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode = false) {
+  const deepReasoning = !voiceMode && reasoningEffort === "high";
+  const outputBudget = voiceMode ? 768 : deepReasoning ? 4096 : 1536;
   if (model === MODEL) {
     return {
       messages: conversation,
-      max_completion_tokens: voiceMode ? 1024 : reasoningEffort === "high" ? 4096 : 3072,
-      reasoning_effort: voiceMode ? "low" : reasoningEffort,
+      max_completion_tokens: outputBudget,
+      reasoning_effort: deepReasoning ? "high" : "low",
       chat_template_kwargs: {
-        enable_thinking: !voiceMode,
+        enable_thinking: deepReasoning,
         clear_thinking: true
       }
     };
@@ -3418,12 +3420,12 @@ function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode 
   if (model === REASONING_MODEL || model === "@cf/openai/gpt-oss-120b") {
     return {
       messages: conversation,
-      max_completion_tokens: 4096
+      max_completion_tokens: deepReasoning ? 3072 : outputBudget
     };
   }
   return {
     messages: conversation,
-    max_tokens: voiceMode ? 1024 : 4096
+    max_tokens: outputBudget
   };
 }
 function isGlobalQuotaError(error) {
