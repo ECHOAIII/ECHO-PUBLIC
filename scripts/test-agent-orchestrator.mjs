@@ -224,3 +224,35 @@ const freeStyleInstruction = buildCognitionInstruction(freeStylePlan);
 assert.ok(freeStyleInstruction.includes("لا تفرض أسلوباً أو طولاً معيناً"));
 assert.ok(freeStyleInstruction.includes("استجب بحرية"));
 console.log("ECHO flexible conversation guidance tests passed.");
+
+import { buildEvidenceLedger, buildEvidenceInstruction, guardModelOutput, containsInternalTraceLeak } from "../src/brain/evidence-trust.js";
+
+const evidenceLedger = buildEvidenceLedger({
+  memories: [{ category: "project", content: "مشروع ECHO" }],
+  attachments: [{ name: "notes.txt", status: "ready", method: "text", text: "النص المستخرج فعلياً" }],
+  imageAnalysis: { description: "صورة تحتوي على مخطط واضح" },
+  webSearch: { sources: [{ title: "مصدر موثق", url: "https://example.com", snippet: "مقتطف المصدر" }] },
+  calculationResult: { supported: true, expression: "2+2", formatted: "4", verified: true }
+});
+assert.equal(evidenceLedger.counts.attachments, 1);
+assert.equal(evidenceLedger.counts.imageResult, true);
+assert.equal(evidenceLedger.counts.searchSources, 1);
+assert.ok(evidenceLedger.text.includes("النص المستخرج فعلياً"));
+assert.ok(evidenceLedger.text.includes("NO_EXTERNAL_EVIDENCE_ATTACHED") === false);
+const evidenceInstruction = buildEvidenceInstruction(evidenceLedger);
+assert.ok(evidenceInstruction.includes("أنت حر تماماً"));
+assert.ok(evidenceInstruction.includes("لا تخترع أسماء"));
+assert.ok(evidenceInstruction.includes("search_sources=1"));
+
+const emptyLedger = buildEvidenceLedger({});
+assert.ok(emptyLedger.text.includes("NO_EXTERNAL_EVIDENCE_ATTACHED"));
+assert.equal(emptyLedger.counts.attachments, 0);
+
+assert.equal(containsInternalTraceLeak("Refinement of the final output based on the plan"), true);
+assert.equal(containsInternalTraceLeak("خليني أوضح لك رأيي بصراحة."), false);
+const safeOutput = guardModelOutput("إليك النتيجة التي طلبتها.\n\nRefinement of the final output based on the plan:\ninternal notes");
+assert.equal(safeOutput.accepted, true);
+assert.equal(safeOutput.text, "إليك النتيجة التي طلبتها.");
+const traceOnly = guardModelOutput("Self-Correction: I should not expose this.");
+assert.equal(traceOnly.accepted, false);
+console.log("ECHO Evidence & Trust Engine tests passed.");
