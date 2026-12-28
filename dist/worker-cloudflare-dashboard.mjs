@@ -1950,18 +1950,17 @@ async function retrieveRelevantMemories({
       const texts = [String(query).slice(0, 2e3), ...missing.map((item) => String(item.content || "").slice(0, 1500))];
       const rows = extractEmbeddingRows(await embed(texts));
       queryVector = rows[0] || null;
+      const persistenceTasks = [];
       for (let index = 0; index < missing.length; index++) {
         const vector = rows[index + 1];
         if (!vector) continue;
         missing[index].embedding = vector;
         embedded++;
         if (typeof persistEmbedding === "function") {
-          try {
-            await persistEmbedding(missing[index], vector);
-          } catch {
-          }
+          persistenceTasks.push(Promise.resolve().then(() => persistEmbedding(missing[index], vector)));
         }
       }
+      if (persistenceTasks.length) await Promise.allSettled(persistenceTasks);
     } catch {
       queryVector = null;
     }
@@ -3405,7 +3404,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
 }
 function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode = false) {
   const deepReasoning = !voiceMode && reasoningEffort === "high";
-  const outputBudget = voiceMode ? 512 : deepReasoning ? 4096 : reasoningEffort === "low" ? 640 : 1024;
+  const outputBudget = voiceMode ? 1024 : deepReasoning ? 8192 : reasoningEffort === "low" ? 2048 : 4096;
   if (model === MODEL) {
     return {
       messages: conversation,
@@ -4580,7 +4579,7 @@ var worker_cloudflare_editor_default = {
         const agentPlan = planAgentTeam(cognitionPlan);
         let taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
         let taskInstruction = "";
-        await env.DB.prepare(`
+        const consentWrite = env.DB.prepare(`
           UPDATE visitors
           SET memory_consent = ?
           WHERE visitor_id = ?
@@ -4589,7 +4588,11 @@ var worker_cloudflare_editor_default = {
           memoryConsent ? 1 : 0,
           visitorId,
           memoryConsent ? 1 : 0
-        ).run();
+        ).run().catch((error) => {
+          console.warn("ECHO consent persistence:", error?.message || error);
+        });
+        if (ctx?.waitUntil) ctx.waitUntil(consentWrite);
+        else await consentWrite;
         const conversationId = await getOrCreateConversation(
           env,
           visitorId,
