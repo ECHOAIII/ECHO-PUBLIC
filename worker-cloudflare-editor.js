@@ -1313,6 +1313,11 @@ function extractEngineSearchLinks(html, baseUrl, engine, limit = 8) {
   while ((match = pattern.exec(html)) && found.length < limit * 5) {
     const anchorHtml = match[0];
     const anchorText = stripHtml(match[2]).replace(/\s+/g, " ").trim();
+    const nearbyHtml = html.slice(Math.max(0, match.index - 1100), Math.min(html.length, pattern.lastIndex + 1100));
+    const nearbyText = stripHtml(nearbyHtml).replace(/\s+/g, " ").trim();
+    const snippet = nearbyText.replace(anchorText, " ")
+      .replace(/(?:cached|translate this result)/gi, " ")
+      .replace(/\s+/g, " ").trim().slice(0, 420);
     const hasHeading = /<h[1-6]\b/i.test(anchorHtml);
     if (!anchorText || anchorText.length < 4 || (!hasHeading && anchorText.length > 500)) continue;
     let href = decodeHtmlEntities(match[1]).replace(/&amp;/g, "&");
@@ -1335,7 +1340,7 @@ function extractEngineSearchLinks(html, baseUrl, engine, limit = 8) {
     if (blocked.test(host) || /(^|\.)google\.[a-z.]+$/i.test(host) ||
         /(^|\.)bing\.com$/i.test(host) || /(^|\.)search\.yahoo\.com$/i.test(host)) continue;
     const title = anchorText.slice(0, 240);
-    if (!found.some(item => item.url === url)) found.push({ title, url, engine });
+    if (!found.some(item => item.url === url)) found.push({ title, url, engine, snippet });
   }
   return found.slice(0, limit);
 }
@@ -1483,6 +1488,10 @@ async function searchWebWithGemini(env, userText) {
     const firstPages = (await Promise.all(rankedCandidates.slice(0, 12).map(item => fetchPublicPage(item.url, queries[0])))).filter(Boolean)
       .sort((a, b) => b.relevanceScore - a.relevanceScore)
       .slice(0, 5);
+    const snippetEvidence = firstPages.length ? [] : rankedCandidates
+      .filter(item => item.snippet && item.snippet.length >= 35)
+      .filter(item => scoreResearchRelevance(queries[0], item.title + " " + item.snippet).relevant)
+      .slice(0, 5);
     const deepResearch = /(?:بحث شامل|بحث عميق|تقرير شامل|اجمع أكبر عدد|مصادر كثيرة|deep research|comprehensive research|in depth)/i.test(String(userText || ""));
     let followUpPages = [];
     if (deepResearch && firstPages.length) {
@@ -1500,13 +1509,19 @@ async function searchWebWithGemini(env, userText) {
       url: page.url,
       text: String(page.text || "").slice(0, 7000)
     }));
-    const text = successful.map((page, i) =>
-      "المصدر " + (i + 1) + ": " + page.title + "\nالرابط: " + page.url + "\nالمحتوى المستخرج:\n" + page.text
-    ).join("\n\n").slice(0, 36000);
+    const pageText = successful.map((page, i) =>
+      "المصدر " + (i + 1) + ": " + page.title + "\nالرابط: " + page.url + "\nالمحتوى المستخرج من الصفحة:\n" + page.text
+    ).join("\n\n");
+    const snippetText = snippetEvidence.map((item, i) =>
+      "نتيجة بحث مقتطفة " + (i + 1) + " (لم تُفتح الصفحة كاملة): " + item.title +
+      "\nالرابط: " + item.url + "\nالمقتطف الظاهر في محرك البحث: " + item.snippet
+    ).join("\n\n");
+    const text = (pageText || snippetText).slice(0, 36000);
+    const evidenceMode = pageText ? "full_pages" : snippetText ? "search_snippets_only" : "none";
     return {
-      text, sources, documents, searchDiagnostics,
+      text, sources: sources.length ? sources : snippetEvidence.map(item => ({ title: item.title, url: item.url, evidenceType: "search_snippet" })), documents, searchDiagnostics, evidenceMode,
       searchElapsedMs: Date.now() - startedAt,
-      warning: text ? "" : "لم يتم استخراج صفحات قابلة للقراءة. نتائج المحركات: " +
+      warning: evidenceMode === "search_snippets_only" ? "تعذر فتح صفحات الناشرين؛ المتاح مقتطفات نتائج بحث فقط ولم تُقرأ المقالات كاملة." : evidenceMode === "none" ? "لم يتم استخراج صفحات قابلة للقراءة أو مقتطفات صالحة. نتائج المحركات: " +
         searchDiagnostics.map(item => item.engine + "=" + item.resultCount + (item.status ? " (HTTP " + item.status + ")" : item.error ? " (" + item.error + ")" : "")).join("، ")
     };
   } catch (error) {
