@@ -25,9 +25,17 @@ function tokenize(value) {
     .filter(term => term.length >= 3 && term.length <= 40);
 }
 
+const STOP_WORDS = new Set([
+  "the","and","for","with","that","this","from","are","was","were","will","into","your","you","not","but","can","has","have","had","its","their","they","them","then","than","also","about","using","used","use",
+  "من","في","على","إلى","الى","عن","هذا","هذه","ذلك","تلك","هو","هي","هم","هن","كان","كانت","يكون","تكون","مع","ما","ماذا","كيف","لماذا","كل","بعض","بين","بعد","قبل","أو","او","أن","إن","قد","تم","عند","حتى","مثل","حيث","إذا","اذا"
+]);
+
 function uniqueTerms(value, max = MAX_CONCEPTS) {
   const counts = new Map();
-  for (const term of tokenize(value)) counts.set(term, (counts.get(term) || 0) + 1);
+  for (const term of tokenize(value)) {
+    if (STOP_WORDS.has(term)) continue;
+    counts.set(term, (counts.get(term) || 0) + 1);
+  }
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, max)
