@@ -1419,7 +1419,7 @@ async function searchEcosia(query) {
 async function searchYandex(query) {
   return fetchSearchHtml("https://yandex.com/search/?text=" + encodeURIComponent(query.slice(0, 500)), "Yandex", 8);
 }
-async async function searchDuckDuckGo(query) {
+async function searchDuckDuckGo(query) {
   const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
   const result = await fetchSearchHtml(endpoint, "DuckDuckGo", 8);
   if (result.results.length) return result;
