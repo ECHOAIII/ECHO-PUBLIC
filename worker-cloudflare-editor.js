@@ -3292,7 +3292,7 @@ if (taskPlan?.intent === "research") {
 }
 taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
 // SSE fast path: only uncomplicated text chats, with the regular JSON route as fallback.
-if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan&&cognitionPlan.complexity!=="high"){
+if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
  const route=selectModelRoute(lastUser?.content||"",false,cognitionPlan),model=route.models[0];
  if(model){
