@@ -1296,37 +1296,118 @@ async function fetchPublicPage(url) {
   } catch { return null; }
 }
 
-async function searchDuckDuckGo(query) {
-  const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
-  try {
-    const response = await fetch(endpoint, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html" },
-      signal: AbortSignal.timeout(8000)
-    });
-    return response.ok ? extractSearchLinks(await response.text(), endpoint, 8) : [];
-  } catch { return []; }
+function extractEngineSearchLinks(html, baseUrl, engine, limit = 8) {
+  const found = [];
+  const pattern = /<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const blocked = /(^|\.)((google|bing|yahoo|search\.brave|brave|startpage|ecosia|yandex|duckduckgo|mojeek)\.)/i;
+  let match;
+  while ((match = pattern.exec(html)) && found.length < limit * 5) {
+    const anchorHtml = match[0];
+    const anchorText = stripHtml(match[2]).replace(/\s+/g, " ").trim();
+    const hasHeading = /<h[1-6]\b/i.test(anchorHtml);
+    if (!anchorText || anchorText.length < 4 || (!hasHeading && anchorText.length > 500)) continue;
+    let href = decodeHtmlEntities(match[1]).replace(/&amp;/g, "&");
+    try {
+      const parsed = new URL(href, baseUrl);
+      const host = parsed.hostname.toLowerCase();
+      if (host.includes("google.") && parsed.pathname === "/url") {
+        href = parsed.searchParams.get("q") || parsed.searchParams.get("url") || href;
+      } else if (host.includes("bing.com") && parsed.pathname.startsWith("/ck/a")) {
+        const encoded = parsed.searchParams.get("u") || "";
+        if (encoded.startsWith("a1")) {
+          try { href = atob(encoded.slice(2)); } catch {}
+        }
+      }
+    } catch {}
+    const url = normalizeWebUrl(href);
+    if (!url) continue;
+    let host = "";
+    try { host = new URL(url).hostname.toLowerCase(); } catch { continue; }
+    if (blocked.test(host) || /(^|\.)google\.[a-z.]+$/i.test(host) ||
+        /(^|\.)bing\.com$/i.test(host) || /(^|\.)search\.yahoo\.com$/i.test(host)) continue;
+    const title = anchorText.slice(0, 240);
+    if (!found.some(item => item.url === url)) found.push({ title, url, engine });
+  }
+  return found.slice(0, limit);
 }
 
-async function searchMojeek(query) {
-  const endpoint = "https://www.mojeek.com/search?q=" + encodeURIComponent(query.slice(0, 500));
+async function fetchSearchHtml(endpoint, engine, limit = 8) {
   try {
     const response = await fetch(endpoint, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html" },
-      signal: AbortSignal.timeout(8000)
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9,ar;q=0.8"
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(10000)
     });
-    if (!response.ok) return [];
+    if (!response.ok) return { engine, ok: false, status: response.status, results: [] };
     const html = await response.text();
-    const found = [];
-    const pattern = /<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-    let match;
-    while ((match = pattern.exec(html)) && found.length < 12) {
-      const url = normalizeWebUrl(decodeHtmlEntities(match[1]));
-      const title = stripHtml(match[2]).slice(0, 240);
-      if (!url || !title || new URL(url).hostname.endsWith("mojeek.com")) continue;
-      if (!found.some(item => item.url === url)) found.push({ title, url });
+    return { engine, ok: true, status: response.status, results: extractEngineSearchLinks(html, response.url || endpoint, engine, limit) };
+  } catch (error) {
+    return { engine, ok: false, status: 0, error: String(error?.message || error).slice(0, 180), results: [] };
+  }
+}
+
+async function searchGoogle(query) {
+  const q = encodeURIComponent(query.slice(0, 500));
+  const endpoint = "https://www.google.com/search?q=" + q + "&num=10&hl=en";
+  const result = await fetchSearchHtml(endpoint, "Google", 10);
+  if (result.results.length) return result;
+  // Google News RSS is a separate Google endpoint and often works when the web SERP is challenged.
+  try {
+    const rssUrl = "https://news.google.com/rss/search?q=" + q + "&hl=en-US&gl=US&ceid=US:en";
+    const response = await fetch(rssUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "application/rss+xml,application/xml,text/xml" },
+      signal: AbortSignal.timeout(9000)
+    });
+    if (response.ok) {
+      const xml = await response.text();
+      const items = [];
+      const itemPattern = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+      let itemMatch;
+      while ((itemMatch = itemPattern.exec(xml)) && items.length < 8) {
+        const title = (itemMatch[1].match(/<title>([\s\S]*?)<\/title>/i) || [])[1];
+        const link = (itemMatch[1].match(/<link>([\s\S]*?)<\/link>/i) || [])[1];
+        const url = link ? normalizeWebUrl(decodeHtmlEntities(link.trim())) : null;
+        const cleanTitle = title ? stripHtml(decodeHtmlEntities(title)).trim() : "";
+        if (url && cleanTitle) items.push({ title: cleanTitle.slice(0, 240), url, engine: "Google News" });
+      }
+      if (items.length) return { engine: "Google + Google News", ok: true, status: response.status, results: items };
     }
-    return found.slice(0, 8);
-  } catch { return []; }
+  } catch (error) {
+    result.newsError = String(error?.message || error).slice(0, 180);
+  }
+  return result;
+}
+
+async function searchBing(query) {
+  return fetchSearchHtml("https://www.bing.com/search?q=" + encodeURIComponent(query.slice(0, 500)), "Bing", 8);
+}
+async function searchYahoo(query) {
+  return fetchSearchHtml("https://search.yahoo.com/search?p=" + encodeURIComponent(query.slice(0, 500)), "Yahoo", 8);
+}
+async function searchBrave(query) {
+  return fetchSearchHtml("https://search.brave.com/search?q=" + encodeURIComponent(query.slice(0, 500)) + "&source=web", "Brave", 8);
+}
+async function searchStartpage(query) {
+  return fetchSearchHtml("https://www.startpage.com/sp/search?query=" + encodeURIComponent(query.slice(0, 500)), "Startpage", 8);
+}
+async function searchEcosia(query) {
+  return fetchSearchHtml("https://www.ecosia.org/search?q=" + encodeURIComponent(query.slice(0, 500)), "Ecosia", 8);
+}
+async function searchYandex(query) {
+  return fetchSearchHtml("https://yandex.com/search/?text=" + encodeURIComponent(query.slice(0, 500)), "Yandex", 8);
+}
+async function searchDuckDuckGo(query) {
+  const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
+  const result = await fetchSearchHtml(endpoint, "DuckDuckGo", 8);
+  if (result.results.length) return result;
+  return result;
+}
+async function searchMojeek(query) {
+  return fetchSearchHtml("https://www.mojeek.com/search?q=" + encodeURIComponent(query.slice(0, 500)), "Mojeek", 8);
 }
 
 function extractPageLinks(html, baseUrl, limit = 4) {
@@ -1352,7 +1433,7 @@ async function planResearchQueries(env, userText) {
         headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text:
-            'قرر هل البحث على الإنترنت مفيد للإجابة. أعد JSON فقط بالشكل {"search":true|false,"queries":["..."]}. إذا كان مفيداً، اختر حتى 4 استعلامات بحث متنوعة ودقيقة ويمكن أن تكون بلغات مختلفة. لا تستخدم Google أو Google Search. لا تكتب شرحاً خارج JSON. طلب المستخدم:\n' + String(userText || "").slice(0, 6000)
+            'قرر هل البحث على الإنترنت مفيد للإجابة. أعد JSON فقط بالشكل {"search":true|false,"queries":["..."]}. إذا كان مفيداً، اختر حتى 4 استعلامات بحث متنوعة ودقيقة ويمكن أن تكون بلغات مختلفة. استخدم Google كأولوية، مع تنويع محركات البحث الأخرى. لا تكتب شرحاً خارج JSON. طلب المستخدم:\n' + String(userText || "").slice(0, 6000)
           }] }],
           generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
         }),
@@ -1377,13 +1458,23 @@ async function searchWebWithGemini(env, userText) {
     if (!queries.length) return { text: "", sources: [], warning: "" };
     const directUrls = [...String(userText || "").matchAll(/https?:\/\/[^\s<>"']+/gi)]
       .map(match => normalizeWebUrl(match[0].replace(/[),.!؟]+$/, ""))).filter(Boolean);
-    const groups = await Promise.all(queries.flatMap(query => [
-      searchDuckDuckGo(query), searchMojeek(query)
-    ]));
-    const candidates = directUrls.map(url => ({ title: "رابط طلبه المستخدم", url }));
-    for (const group of groups) for (const item of group) {
+    // Query every available public search engine in parallel. A blocked engine must not stop the others.
+    const engineFunctions = [
+      searchGoogle, searchBing, searchYahoo, searchBrave,
+      searchStartpage, searchEcosia, searchYandex,
+      searchDuckDuckGo, searchMojeek
+    ];
+    const engineRuns = await Promise.all(queries.flatMap(query =>
+      engineFunctions.map(search => search(query))
+    ));
+    const candidates = directUrls.map(url => ({ title: "رابط طلبه المستخدم", url, engine: "Direct URL" }));
+    for (const run of engineRuns) for (const item of (run.results || [])) {
       if (!candidates.some(existing => existing.url === item.url)) candidates.push(item);
     }
+    const searchDiagnostics = engineRuns.map(run => ({
+      engine: run.engine, ok: run.ok, status: run.status || 0,
+      resultCount: (run.results || []).length, error: run.error || run.newsError || ""
+    }));
     const firstPages = (await Promise.all(candidates.slice(0, 7).map(item => fetchPublicPage(item.url)))).filter(Boolean);
     const discovered = [];
     for (const page of firstPages) for (const link of page.links || []) {
@@ -1401,10 +1492,14 @@ async function searchWebWithGemini(env, userText) {
     const text = successful.map((page, i) =>
       "المصدر " + (i + 1) + ": " + page.title + "\nالرابط: " + page.url + "\nالمحتوى المستخرج:\n" + page.text
     ).join("\n\n").slice(0, 52000);
-    return { text, sources, documents, warning: text ? "" : "لم يتمكن البحث المفتوح من استخراج صفحات مناسبة؛ لم يتم تأكيد معلومات من الإنترنت." };
+    return {
+      text, sources, documents, searchDiagnostics,
+      warning: text ? "" : "لم يتم استخراج صفحات قابلة للقراءة. نتائج المحركات: " +
+        searchDiagnostics.map(item => item.engine + "=" + item.resultCount + (item.status ? " (HTTP " + item.status + ")" : item.error ? " (" + item.error + ")" : "")).join("، ")
+    };
   } catch (error) {
     console.error("Open web research:", error?.message || error);
-    return { text: "", sources: [], warning: "تعذر تنفيذ البحث المفتوح حالياً." };
+    return { text: "", sources: [], searchDiagnostics: [], warning: "تعذر تنفيذ البحث المفتوح حالياً: " + String(error?.message || error).slice(0, 240) };
   }
 }
 
