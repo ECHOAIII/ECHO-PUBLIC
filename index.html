@@ -3811,7 +3811,7 @@ async function requestReply(prepared){
    const msg={role:"assistant",content:""};target.messages.push(msg);
    const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",doneData=null,queued=false;
    renderMessages();
-   const liveBody=$("chatContent")?.querySelector(".assistant-body:last-of-type");
+   const liveBody=$("chatContent")?.lastElementChild?.querySelector(".assistant-body");
    const repaint=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(current()===target&&liveBody){liveBody.innerHTML=renderMarkdown(msg.content);scrollBottom()}})};
    const consume=block=>{let ev="message",raw="";for(const l of block.split(/\r?\n/)){if(l.startsWith("event:"))ev=l.slice(6).trim();else if(l.startsWith("data:"))raw+=l.slice(5).trim()}if(!raw)return;let d;try{d=JSON.parse(raw)}catch{return}if(ev==="delta"&&typeof d.text==="string"){msg.content+=d.text;repaint()}else if(ev==="done")doneData=d;else if(ev==="error")throw Error(d.error||"انقطع الرد المتدفق.")};
    try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const blocks=buffer.split(/\r?\n\r?\n/);buffer=blocks.pop()||"";for(const b of blocks)consume(b)}buffer+=decoder.decode();if(buffer.trim())consume(buffer);if(!doneData)throw Error("انتهى الاتصال قبل اكتمال رد ECHO.");if(doneData.conversationId)target.conversationId=String(doneData.conversationId);if(!msg.content.trim())throw Error("لم يصل رد من ECHO");save();renderAll();if(doneData.memorySaveQueued&&body.memoryConsent)void pollPendingMemorySuggestions();return msg.content}
