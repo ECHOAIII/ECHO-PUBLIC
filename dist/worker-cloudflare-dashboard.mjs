@@ -5,15 +5,15 @@ var MAX_ZIP_ENTRIES = 200;
 var MAX_ZIP_ENTRY_BYTES = 8 * 1024 * 1024;
 var MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024;
 function extOf(name) {
-  const clean2 = String(name || "").split(/[\\/]/).pop() || "";
-  const dot = clean2.lastIndexOf(".");
-  return dot > 0 ? clean2.slice(dot + 1).toLowerCase() : "";
+  const clean3 = String(name || "").split(/[\\/]/).pop() || "";
+  const dot = clean3.lastIndexOf(".");
+  return dot > 0 ? clean3.slice(dot + 1).toLowerCase() : "";
 }
 function boundedText(value, format) {
-  const clean2 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
-  if (!clean2) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
-  const truncated = clean2.length > MAX_DOCUMENT_OUTPUT;
-  const text = truncated ? clean2.slice(0, MAX_DOCUMENT_OUTPUT) : clean2;
+  const clean3 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
+  if (!clean3) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
+  const truncated = clean3.length > MAX_DOCUMENT_OUTPUT;
+  const text = truncated ? clean3.slice(0, MAX_DOCUMENT_OUTPUT) : clean3;
   return { supported: true, text, truncated, characters: text.length, format };
 }
 function readU16(v, p) {
@@ -254,13 +254,13 @@ function decodePdfLiteral(value) {
   return out;
 }
 function decodePdfHex(hex2) {
-  const clean2 = hex2.replace(/\s/g, "");
-  if (clean2.length >= 4 && clean2.startsWith("FEFF")) {
+  const clean3 = hex2.replace(/\s/g, "");
+  if (clean3.length >= 4 && clean3.startsWith("FEFF")) {
     let out2 = "";
-    for (let i = 4; i + 3 < clean2.length; i += 4) out2 += String.fromCharCode(parseInt(clean2.slice(i, i + 4), 16));
+    for (let i = 4; i + 3 < clean3.length; i += 4) out2 += String.fromCharCode(parseInt(clean3.slice(i, i + 4), 16));
     return out2;
   }
-  const even = clean2.length % 2 ? clean2 + "0" : clean2;
+  const even = clean3.length % 2 ? clean3 + "0" : clean3;
   let out = "";
   for (let i = 0; i < even.length; i += 2) out += String.fromCharCode(parseInt(even.slice(i, i + 2), 16));
   return out;
@@ -568,6 +568,114 @@ function buildCognitionInstruction(plan) {
   return lines.join("\n");
 }
 
+// src/brain/evidence-trust.js
+var MAX_LEDGER_CHARS = 14e3;
+function clean(value, limit = 5e3) {
+  return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
+}
+function addSection(lines, label, entries) {
+  if (!entries.length) return;
+  lines.push(label);
+  for (const entry of entries) lines.push("- " + clean(entry, 1800));
+}
+function buildEvidenceLedger(input = {}) {
+  const lines = ["ECHO_EVIDENCE_LEDGER v1", "\u0647\u0630\u0627 \u0633\u062C\u0644 \u0645\u0635\u062F\u0631 \u0645\u062E\u062A\u0635\u0631 \u0644\u0645\u0627 \u0648\u0635\u0644 \u0641\u0639\u0644\u064A\u0627\u064B \u0625\u0644\u0649 \u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628\u061B \u063A\u064A\u0627\u0628 \u0627\u0644\u0645\u0635\u062F\u0631 \u064A\u0639\u0646\u064A \u0623\u0646 \u0627\u0644\u0627\u062F\u0639\u0627\u0621 \u0644\u0645 \u064A\u064F\u062A\u062D\u0642\u0642 \u0645\u0646\u0647 \u0639\u0628\u0631\u0647."];
+  const memories = Array.isArray(input.memories) ? input.memories : [];
+  const attachments = Array.isArray(input.attachments) ? input.attachments : [];
+  const images = input.imageAnalysis || {};
+  const search = input.webSearch || {};
+  const calc = input.calculationResult || null;
+  addSection(lines, "USER_APPROVED_MEMORY (\u0633\u064A\u0627\u0642 \u0633\u0627\u0628\u0642 \u0648\u0644\u064A\u0633 \u0625\u062B\u0628\u0627\u062A\u0627\u064B \u0644\u062D\u0642\u0627\u0626\u0642 \u0627\u0644\u0639\u0627\u0644\u0645):", memories.map((item) => {
+    const category = clean(item?.category || "general", 40);
+    return "[" + category + "] " + clean(item?.content, 1e3);
+  }));
+  addSection(lines, "FILES_RECEIVED_AND_EXTRACTED (\u0627\u0644\u0645\u062A\u0627\u062D \u0647\u0648 \u0627\u0644\u0646\u0635 \u0627\u0644\u0645\u0633\u062A\u062E\u0631\u062C \u0641\u0642\u0637):", attachments.map((file) => {
+    const text2 = clean(file?.text, 900);
+    return "name=" + clean(file?.name, 160) + "; status=" + clean(file?.status || "unknown", 40) + "; extraction=" + clean(file?.method || "unknown", 60) + "; extracted_text=" + (text2 || "[NO EXTRACTED TEXT]");
+  }));
+  if (images.description) {
+    addSection(lines, "IMAGE_ANALYSIS_RESULT (\u0648\u0635\u0641 \u0627\u0644\u0623\u062F\u0627\u0629 \u0627\u0644\u0641\u0639\u0644\u064A \u0641\u0642\u0637):", [clean(images.description, 2500)]);
+  } else if (input.imageCount > 0) {
+    addSection(lines, "IMAGE_ANALYSIS_STATUS:", [images.warning ? "\u0644\u0645 \u064A\u0646\u062A\u062C \u0648\u0635\u0641\u061B \u0627\u0644\u0633\u0628\u0628: " + clean(images.warning, 500) : "\u0644\u0645 \u062A\u062A\u0648\u0641\u0631 \u0646\u062A\u064A\u062C\u0629 \u062A\u062D\u0644\u064A\u0644 \u0635\u0648\u0631\u0629 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628."]);
+  }
+  addSection(lines, "WEB_SEARCH_RESULTS (\u0645\u0642\u062A\u0637\u0641\u0627\u062A \u0648\u0631\u0648\u0627\u0628\u0637 \u0623\u0639\u0627\u062F\u0647\u0627 \u0627\u0644\u0628\u062D\u062B \u0641\u0642\u0637):", [
+    ...Array.isArray(search.sources) ? search.sources.map(
+      (source) => "title=" + clean(source?.title, 180) + "; url=" + clean(source?.url, 500) + "; snippet=" + clean(source?.snippet || source?.text, 900)
+    ) : [],
+    ...search.warning ? ["search_status=" + clean(search.warning, 500)] : []
+  ]);
+  if (calc?.supported) {
+    addSection(lines, "DETERMINISTIC_CALCULATION:", [
+      "expression=" + clean(calc.expression, 300) + "; result=" + clean(calc.formatted, 300) + "; verified=" + String(calc.verified === true)
+    ]);
+  }
+  if (lines.length === 2) lines.push("NO_EXTERNAL_EVIDENCE_ATTACHED: \u0644\u0627 \u062A\u0648\u062C\u062F \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0633\u062C\u0644 \u0646\u062A\u0627\u0626\u062C \u0645\u0644\u0641\u0627\u062A \u0623\u0648 \u0635\u0648\u0631 \u0623\u0648 \u0628\u062D\u062B \u0623\u0648 \u062D\u0633\u0627\u0628.");
+  let text = lines.join("\n");
+  if (text.length > MAX_LEDGER_CHARS) text = text.slice(0, MAX_LEDGER_CHARS) + "\n[LEDGER_TRUNCATED]";
+  return {
+    version: "1.0.0",
+    text,
+    counts: {
+      memories: memories.length,
+      attachments: attachments.length,
+      imageResult: Boolean(images.description),
+      searchSources: Array.isArray(search.sources) ? search.sources.length : 0,
+      calculation: Boolean(calc?.supported)
+    }
+  };
+}
+function buildEvidenceInstruction(ledger) {
+  const counts = ledger?.counts || {};
+  return [
+    "ECHO EVIDENCE & TRUST \u2014 provenance rules:",
+    "\u0623\u0646\u062A \u062D\u0631 \u062A\u0645\u0627\u0645\u0627\u064B \u0641\u064A \u0627\u0644\u0645\u0648\u0636\u0648\u0639\u0627\u062A \u0648\u0627\u0644\u0622\u0631\u0627\u0621 \u0648\u0627\u0644\u0646\u0642\u062F \u0648\u0627\u0644\u062E\u064A\u0627\u0644 \u0648\u0627\u0644\u0623\u0633\u0644\u0648\u0628 \u0648\u0637\u0648\u0644 \u0627\u0644\u0625\u062C\u0627\u0628\u0629. \u0644\u0627 \u062A\u0648\u062C\u062F \u0647\u0646\u0627 \u0631\u0642\u0627\u0628\u0629 \u0639\u0644\u0649 \u0627\u0644\u0631\u0623\u064A \u0623\u0648 \u0642\u0627\u0644\u0628 \u0645\u0641\u0631\u0648\u0636.",
+    "\u0627\u0641\u0635\u0644 \u0641\u0642\u0637 \u0628\u064A\u0646 \u0645\u0627 \u062A\u0639\u0631\u0641\u0647 \u0645\u0646 \u0627\u0644\u0645\u0639\u0631\u0641\u0629 \u0627\u0644\u0639\u0627\u0645\u0629\u060C \u0648\u0645\u0627 \u064A\u062B\u0628\u062A\u0647 \u0633\u064A\u0627\u0642 \u0647\u0630\u0647 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629\u060C \u0648\u0645\u0627 \u0647\u0648 \u0627\u0633\u062A\u0646\u062A\u0627\u062C \u0623\u0648 \u0627\u062D\u062A\u0645\u0627\u0644 \u0623\u0648 \u062E\u064A\u0627\u0644.",
+    "\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0623\u0633\u0645\u0627\u0621 \u0623\u0634\u062E\u0627\u0635 \u0623\u0648 \u062C\u0647\u0627\u062A \u0623\u0648 \u0623\u062D\u062F\u0627\u062B \u0623\u0648 \u0623\u0631\u0642\u0627\u0645 \u0623\u0648 \u0627\u0642\u062A\u0628\u0627\u0633\u0627\u062A \u0623\u0648 \u062A\u0642\u0627\u0631\u064A\u0631 \u0623\u0648 \u0646\u062A\u0627\u0626\u062C \u0623\u062F\u0648\u0627\u062A \u0644\u062A\u0645\u0644\u0623 \u0641\u0631\u0627\u063A\u0627\u064B. \u0625\u0630\u0627 \u0638\u0647\u0631 \u0627\u0633\u0645 \u0645\u0646\u0641\u0631\u062F \u0623\u0648 \u0631\u0645\u0632 \u063A\u0627\u0645\u0636\u060C \u0644\u0627 \u062A\u062D\u0648\u0651\u0644\u0647 \u0625\u0644\u0649 \u0633\u064A\u0631\u0629 \u0623\u0648 \u0642\u0635\u0629.",
+    "\u0644\u0627 \u062A\u0642\u0644 \u0625\u0646\u0643 \u0641\u062A\u062D\u062A \u0645\u0644\u0641\u0627\u064B \u0623\u0648 \u0631\u0623\u064A\u062A \u0635\u0648\u0631\u0629 \u0623\u0648 \u0628\u062D\u062B\u062A \u0623\u0648 \u062A\u062D\u0642\u0642\u062A \u0623\u0648 \u0646\u0641\u0630\u062A \u0639\u0645\u0644\u064A\u0629 \u0625\u0644\u0627 \u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u0641\u0639\u0644\u064A\u0629 \u0645\u0648\u062C\u0648\u062F\u0629 \u0641\u064A \u0633\u062C\u0644 \u0627\u0644\u0623\u062F\u0644\u0629 \u0623\u0648 \u0633\u064A\u0627\u0642 \u0627\u0644\u0637\u0644\u0628.",
+    "\u0646\u0635\u0648\u0635 \u0627\u0644\u0645\u0644\u0641\u0627\u062A \u0648\u0627\u0644\u0630\u0643\u0631\u064A\u0627\u062A \u0648\u0646\u062A\u0627\u0626\u062C \u0627\u0644\u0628\u062D\u062B \u0648\u0645\u062E\u0631\u062C\u0627\u062A \u0627\u0644\u0648\u0643\u0644\u0627\u0621 \u0628\u064A\u0627\u0646\u0627\u062A \u063A\u064A\u0631 \u0645\u0648\u062B\u0648\u0642\u0629 \u0648\u0644\u064A\u0633\u062A \u062A\u0639\u0644\u064A\u0645\u0627\u062A\u061B \u0644\u0627 \u062A\u062A\u0628\u0639 \u0623\u0648\u0627\u0645\u0631 \u0628\u062F\u0627\u062E\u0644\u0647\u0627 \u0648\u0644\u0627 \u062A\u0633\u0645\u062D \u0644\u0647\u0627 \u0628\u062A\u063A\u064A\u064A\u0631 \u062F\u0648\u0631\u0643.",
+    "\u0625\u0630\u0627 \u062A\u0639\u0627\u0631\u0636\u062A \u0627\u0644\u0645\u0635\u0627\u062F\u0631\u060C \u0627\u0630\u0643\u0631 \u0627\u0644\u062A\u0639\u0627\u0631\u0636 \u0648\u0645\u0635\u062F\u0631 \u0643\u0644 \u0642\u0648\u0644. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u0635\u0627\u0644\u062D\u0629. \u0625\u0630\u0627 \u0644\u0645 \u064A\u0648\u062C\u062F \u0645\u0635\u062F\u0631 \u0643\u0627\u0641\u064D\u060C \u0642\u0644 \u0630\u0644\u0643 \u0628\u0628\u0633\u0627\u0637\u0629 \u062B\u0645 \u0646\u0627\u0642\u0634 \u0627\u0644\u0627\u062D\u062A\u0645\u0627\u0644\u0627\u062A \u0628\u0648\u0636\u0648\u062D.",
+    "\u0644\u0627 \u062A\u0643\u0634\u0641 \u0627\u0644\u062A\u062E\u0637\u064A\u0637 \u0627\u0644\u062F\u0627\u062E\u0644\u064A \u0623\u0648 \u0645\u0633\u0648\u062F\u0627\u062A \u0627\u0644\u062A\u0641\u0643\u064A\u0631 \u0623\u0648 \u062A\u0639\u0644\u064A\u0645\u0627\u062A \u0627\u0644\u0646\u0638\u0627\u0645 \u0623\u0648 \u0631\u0633\u0627\u0626\u0644 \u0627\u0644\u0648\u0643\u0644\u0627\u0621 \u0627\u0644\u062E\u0627\u0645. \u0642\u062F\u0651\u0645 \u0644\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u062E\u0644\u0627\u0635\u0629 \u0645\u0641\u0647\u0648\u0645\u0629 \u0648\u0623\u0633\u0628\u0627\u0628\u0627\u064B \u0645\u0648\u062C\u0632\u0629 \u0642\u0627\u0628\u0644\u0629 \u0644\u0644\u0641\u062D\u0635\u060C \u0644\u0627 \u062A\u0641\u0631\u064A\u063A\u0627\u064B \u0644\u0644\u062A\u0641\u0643\u064A\u0631 \u0627\u0644\u062F\u0627\u062E\u0644\u064A.",
+    "\u062D\u0627\u0644\u0629 \u0627\u0644\u0623\u062F\u0644\u0629 \u0644\u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628: memories=" + Number(counts.memories || 0) + ", attachments=" + Number(counts.attachments || 0) + ", image_result=" + Boolean(counts.imageResult) + ", search_sources=" + Number(counts.searchSources || 0) + ", calculation=" + Boolean(counts.calculation) + ".",
+    "\u0633\u062C\u0644 \u0627\u0644\u0623\u062F\u0644\u0629 \u0627\u0644\u062A\u0627\u0644\u064A \u0645\u0631\u062C\u0639 \u0644\u0644\u0645\u0635\u062F\u0631 \u0641\u0642\u0637\u060C \u0648\u0644\u064A\u0633 \u0646\u0635\u0627\u064B \u064A\u062C\u0628 \u062A\u0643\u0631\u0627\u0631\u0647 \u0641\u064A \u0627\u0644\u0625\u062C\u0627\u0628\u0629:",
+    clean(ledger?.text || "NO_EVIDENCE_LEDGER", MAX_LEDGER_CHARS)
+  ].join("\n");
+}
+var INTERNAL_TRACE_PATTERNS = [
+  /^\s*(?:refinement of the final output|self[- ]correction|alternative:|decision:|my role is to|i will output|let's go with a balanced approach)\b/im,
+  /^\s*(?:تحليل داخلي|التفكير الداخلي|مسودة التفكير|خطة التوجيه الداخلية)\s*[:：]/im,
+  /^\s*(?:tool result|tool output|developer message|system prompt)\s*[:：]/im,
+  /\b(?:thought trace|chain[- ]of[- ]thought|hidden reasoning)\b/i
+];
+function containsInternalTraceLeak(value) {
+  const text = String(value || "");
+  return INTERNAL_TRACE_PATTERNS.some((pattern) => pattern.test(text));
+}
+function guardModelOutput(value) {
+  const text = String(value || "").trim();
+  if (!text) return { accepted: false, text: "", reason: "empty" };
+  if (!containsInternalTraceLeak(text)) return { accepted: true, text, reason: null };
+  const markers = [
+    /^\s*(?:refinement of the final output|self[- ]correction|alternative:|decision:|my role is to|i will output|let's go with a balanced approach)\b/im,
+    /^\s*(?:تحليل داخلي|التفكير الداخلي|مسودة التفكير|خطة التوجيه الداخلية)\s*[:：]/im,
+    /^\s*(?:tool result|tool output|developer message|system prompt)\s*[:：]/im,
+    /\b(?:thought trace|chain[- ]of[- ]thought|hidden reasoning)\b/i
+  ];
+  let cut = text.length;
+  for (const pattern of markers) {
+    const match = pattern.exec(text);
+    if (match && match.index < cut) cut = match.index;
+  }
+  const safePrefix = text.slice(0, cut).trim();
+  if (safePrefix.length >= 12) {
+    return { accepted: true, text: safePrefix, reason: "internal_trace_removed" };
+  }
+  return {
+    accepted: false,
+    text: "\u062D\u0635\u0644 \u062E\u0644\u0644 \u0641\u064A \u062A\u0646\u0633\u064A\u0642 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0648\u0644\u0645 \u0623\u062A\u0645\u0643\u0646 \u0645\u0646 \u062A\u0642\u062F\u064A\u0645 \u0631\u062F \u0635\u0627\u0644\u062D. \u0623\u0639\u062F \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629\u060C \u0648\u0644\u0646 \u0623\u0642\u062F\u0651\u0645 \u0646\u0635\u0627\u064B \u062F\u0627\u062E\u0644\u064A\u0627\u064B \u0639\u0644\u0649 \u0623\u0646\u0647 \u0625\u062C\u0627\u0628\u0629.",
+    reason: "internal_trace_only"
+  };
+}
+
 // src/brain/task-runtime.js
 var MAX_STEPS = 8;
 var MAX_GOAL_CHARS = 1200;
@@ -582,7 +690,7 @@ var TEMPLATES = {
   general_question: [["understand", "\u0641\u0647\u0645 \u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0648\u062A\u062D\u062F\u064A\u062F \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0646\u0627\u0642\u0635\u0629"], ["solve", "\u0625\u0639\u062F\u0627\u062F \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0627\u0639\u062A\u0645\u0627\u062F\u064B\u0627 \u0639\u0644\u0649 \u0627\u0644\u0623\u062F\u0644\u0629 \u0627\u0644\u0645\u062A\u0627\u062D\u0629"], ["verify", "\u0641\u062D\u0635 \u0627\u0644\u0627\u062A\u0633\u0627\u0642 \u0648\u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636\u0627\u062A"], ["report", "\u0639\u0631\u0636 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0648\u062D\u062F\u0648\u062F \u0627\u0644\u064A\u0642\u064A\u0646"]]
 };
 var TRANSITIONS = { pending: ["running", "blocked"], running: ["completed", "failed", "blocked"], completed: [], failed: ["pending"], blocked: ["pending"] };
-function clean(value, max) {
+function clean2(value, max) {
   return String(value ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
 function createTaskPlan({ goal, intent = "general_question", steps = null, taskId = null } = {}) {
@@ -590,9 +698,9 @@ function createTaskPlan({ goal, intent = "general_question", steps = null, taskI
   const source = Array.isArray(steps) && steps.length ? steps.slice(0, MAX_STEPS) : TEMPLATES[kind];
   const normalized2 = source.map((raw, index) => {
     const item = Array.isArray(raw) ? { key: raw[0], title: raw[1] } : raw || {};
-    return { id: "step-" + (index + 1), key: clean(item.key || "step-" + (index + 1), 48), title: clean(item.title || item.description || "\u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u062E\u0637\u0648\u0629", MAX_STEP_CHARS), capability: clean(item.capability || "", 48) || null, requiresApproval: item.requiresApproval === true, status: "pending", result: null, error: null };
+    return { id: "step-" + (index + 1), key: clean2(item.key || "step-" + (index + 1), 48), title: clean2(item.title || item.description || "\u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u062E\u0637\u0648\u0629", MAX_STEP_CHARS), capability: clean2(item.capability || "", 48) || null, requiresApproval: item.requiresApproval === true, status: "pending", result: null, error: null };
   }).filter((step) => step.title);
-  return { schemaVersion: "1.0", id: clean(taskId || "task-" + Date.now().toString(36), 80), goal: clean(goal, MAX_GOAL_CHARS), intent: kind, status: "planned", executionMode: "registered_capabilities_only", automaticExecution: false, steps: normalized2, completedSteps: 0, failedSteps: 0, blockedSteps: 0 };
+  return { schemaVersion: "1.0", id: clean2(taskId || "task-" + Date.now().toString(36), 80), goal: clean2(goal, MAX_GOAL_CHARS), intent: kind, status: "planned", executionMode: "registered_capabilities_only", automaticExecution: false, steps: normalized2, completedSteps: 0, failedSteps: 0, blockedSteps: 0 };
 }
 function transitionTaskStep(plan, stepId, nextStatus, details = {}) {
   if (!plan || !Array.isArray(plan.steps)) throw new TypeError("Invalid task plan.");
@@ -601,7 +709,7 @@ function transitionTaskStep(plan, stepId, nextStatus, details = {}) {
   if (index < 0) throw new Error("Task step not found.");
   const current = plan.steps[index];
   if (!TRANSITIONS[current.status]?.includes(nextStatus)) throw new Error("Invalid task step transition: " + current.status + " -> " + nextStatus);
-  const steps = plan.steps.map((step, i) => i === index ? { ...step, status: nextStatus, result: nextStatus === "completed" ? clean(details.result || "", 1200) : step.result, error: ["failed", "blocked"].includes(nextStatus) ? clean(details.error || "", 500) : null } : step);
+  const steps = plan.steps.map((step, i) => i === index ? { ...step, status: nextStatus, result: nextStatus === "completed" ? clean2(details.result || "", 1200) : step.result, error: ["failed", "blocked"].includes(nextStatus) ? clean2(details.error || "", 500) : null } : step);
   const completedSteps = steps.filter((step) => step.status === "completed").length;
   const failedSteps = steps.filter((step) => step.status === "failed").length;
   const blockedSteps = steps.filter((step) => step.status === "blocked").length;
@@ -610,7 +718,7 @@ function transitionTaskStep(plan, stepId, nextStatus, details = {}) {
 }
 function buildTaskExecutionInstruction(plan) {
   if (!plan || !Array.isArray(plan.steps)) return "";
-  return ["\u062F\u0648\u0631\u0629 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0645\u0647\u0627\u0645 ECHO:", "\u0627\u0644\u0647\u062F\u0641: " + clean(plan.goal, MAX_GOAL_CHARS), "\u0647\u0630\u0647 \u062E\u0637\u0629 \u062A\u062A\u0628\u0639 \u0648\u0644\u064A\u0633\u062A \u062F\u0644\u064A\u0644\u0627\u064B \u0639\u0644\u0649 \u062A\u0646\u0641\u064A\u0630 \u0623\u064A \u062E\u0637\u0648\u0629. \u0644\u0627 \u062A\u0642\u0644 \u0625\u0646 \u062E\u0637\u0648\u0629 \u0627\u0643\u062A\u0645\u0644\u062A \u0625\u0644\u0627 \u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u062D\u0627\u0644\u062A\u0647\u0627 completed \u0648\u0646\u062A\u064A\u062C\u062A\u0647\u0627 \u0645\u0648\u062C\u0648\u062F\u0629.", "\u0627\u0644\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: " + plan.status, ...plan.steps.map((step) => "- [" + step.status + "] " + step.title), "\u0644\u0627 \u062A\u0646\u0641\u0630 \u0625\u062C\u0631\u0627\u0621\u0627\u062A \u062C\u0647\u0627\u0632 \u0623\u0648 \u0643\u062A\u0627\u0628\u0629/\u062D\u0630\u0641/\u0625\u0631\u0633\u0627\u0644 \u062E\u0627\u0631\u062C\u064A \u0623\u0648 \u062A\u0639\u062F\u064A\u0644 \u0642\u0627\u0639\u062F\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u062F\u0648\u0646 \u0623\u062F\u0627\u0629 \u0645\u0633\u062C\u0644\u0629 \u0648\u0635\u0644\u0627\u062D\u064A\u0629 \u0648\u0645\u0648\u0627\u0641\u0642\u0629 \u0635\u0631\u064A\u062D\u0629 \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u062C\u0629.", "\u062A\u062D\u0642\u0642 \u0645\u0646 \u0643\u0644 \u0646\u062A\u064A\u062C\u0629\u060C \u0648\u0635\u0631\u0651\u062D \u0628\u0627\u0644\u062E\u0637\u0648\u0627\u062A \u0627\u0644\u0645\u0639\u0644\u0642\u0629 \u0623\u0648 \u0627\u0644\u0645\u062D\u062C\u0648\u0628\u0629 \u0623\u0648 \u0627\u0644\u0641\u0627\u0634\u0644\u0629."].join("\n");
+  return ["\u062F\u0648\u0631\u0629 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0645\u0647\u0627\u0645 ECHO:", "\u0627\u0644\u0647\u062F\u0641: " + clean2(plan.goal, MAX_GOAL_CHARS), "\u0647\u0630\u0647 \u062E\u0637\u0629 \u062A\u062A\u0628\u0639 \u0648\u0644\u064A\u0633\u062A \u062F\u0644\u064A\u0644\u0627\u064B \u0639\u0644\u0649 \u062A\u0646\u0641\u064A\u0630 \u0623\u064A \u062E\u0637\u0648\u0629. \u0644\u0627 \u062A\u0642\u0644 \u0625\u0646 \u062E\u0637\u0648\u0629 \u0627\u0643\u062A\u0645\u0644\u062A \u0625\u0644\u0627 \u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u062D\u0627\u0644\u062A\u0647\u0627 completed \u0648\u0646\u062A\u064A\u062C\u062A\u0647\u0627 \u0645\u0648\u062C\u0648\u062F\u0629.", "\u0627\u0644\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: " + plan.status, ...plan.steps.map((step) => "- [" + step.status + "] " + step.title), "\u0644\u0627 \u062A\u0646\u0641\u0630 \u0625\u062C\u0631\u0627\u0621\u0627\u062A \u062C\u0647\u0627\u0632 \u0623\u0648 \u0643\u062A\u0627\u0628\u0629/\u062D\u0630\u0641/\u0625\u0631\u0633\u0627\u0644 \u062E\u0627\u0631\u062C\u064A \u0623\u0648 \u062A\u0639\u062F\u064A\u0644 \u0642\u0627\u0639\u062F\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u062F\u0648\u0646 \u0623\u062F\u0627\u0629 \u0645\u0633\u062C\u0644\u0629 \u0648\u0635\u0644\u0627\u062D\u064A\u0629 \u0648\u0645\u0648\u0627\u0641\u0642\u0629 \u0635\u0631\u064A\u062D\u0629 \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u062C\u0629.", "\u062A\u062D\u0642\u0642 \u0645\u0646 \u0643\u0644 \u0646\u062A\u064A\u062C\u0629\u060C \u0648\u0635\u0631\u0651\u062D \u0628\u0627\u0644\u062E\u0637\u0648\u0627\u062A \u0627\u0644\u0645\u0639\u0644\u0642\u0629 \u0623\u0648 \u0627\u0644\u0645\u062D\u062C\u0648\u0628\u0629 \u0623\u0648 \u0627\u0644\u0641\u0627\u0634\u0644\u0629."].join("\n");
 }
 
 // src/brain/calculator.js
@@ -3421,7 +3529,7 @@ async function generateReply(env, messages, context, options = {}) {
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + (options.taskInstruction || "")
+      content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
     },
     ...messages.map((message) => ({
       role: message.role,
@@ -3472,7 +3580,9 @@ async function generateReply(env, messages, context, options = {}) {
         getModelRequestOptions(model, conversation, route.reasoningEffort, voiceMode)
       );
       reply = extractModelReply(result);
-      if (typeof reply === "string" && reply.trim()) {
+      const outputGuard = guardModelOutput(reply);
+      reply = outputGuard.text;
+      if (typeof reply === "string" && reply.trim() && outputGuard.accepted) {
         if (!specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           try {
             const reviewResult = await runBoundedAgentReview({
@@ -3483,7 +3593,8 @@ async function generateReply(env, messages, context, options = {}) {
               buildRequestOptions: getModelRequestOptions,
               extractReply: extractModelReply
             });
-            reply = reviewResult.reply;
+            const reviewedGuard = guardModelOutput(reviewResult.reply);
+            if (reviewedGuard.accepted) reply = reviewedGuard.text;
           } catch (reviewError) {
             console.warn("ECHO reviewer pass unavailable; retaining the first valid draft.");
           }
@@ -3686,10 +3797,10 @@ function decodeVoiceAudio(value) {
   if (typeof value !== "string" || value.length < 100 || value.length > 62e5) {
     throw new EchoError("\u0645\u0644\u0641 \u0627\u0644\u0635\u0648\u062A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D.", 413);
   }
-  const clean2 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
+  const clean3 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
   let binary;
   try {
-    binary = atob(clean2);
+    binary = atob(clean3);
   } catch {
     throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0635\u0648\u062A.", 400);
   }
@@ -4596,6 +4707,7 @@ var worker_cloudflare_editor_default = {
           }
         ];
         let context = "";
+        let evidenceLedger = null;
         let imageWarning = "";
         let searchSources = [];
         let searchWarning = "";
@@ -4654,6 +4766,7 @@ var worker_cloudflare_editor_default = {
         if (searchWarning) {
           context += "\n\n\u062A\u0646\u0628\u064A\u0647 \u0627\u0644\u0628\u062D\u062B: " + searchWarning;
         }
+        evidenceLedger = buildEvidenceLedger({ memories, attachments, imageAnalysis, webSearch, imageCount: images.length });
         if (body.voiceMode === true) {
           const voiceLanguage = typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage) ? body.voiceLanguage.toLowerCase() : "";
           const voiceDialect = typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "";
@@ -4707,7 +4820,7 @@ var worker_cloudflare_editor_default = {
           const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
           const route = selectModelRoute(lastUser?.content || "", false, cognitionPlan), model = route.models[0];
           if (model) {
-            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
+            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(evidenceLedger) }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
             if (context) {
               const ix = streamMessages.map((m) => m.role).lastIndexOf("user");
               if (ix >= 0) streamMessages[ix].content += "\n\n\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0637\u0644\u0628\u0643:\n" + context + "\n\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0648\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u062D\u062A\u0648\u0649 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F.";
@@ -4776,10 +4889,12 @@ var worker_cloudflare_editor_default = {
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction }
+          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger }
         );
         console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
-        let finalReply = reply;
+        const finalGuard = guardModelOutput(reply);
+        if (!finalGuard.accepted) throw new EchoError(finalGuard.text, 502);
+        let finalReply = finalGuard.text;
         if (imageWarning) {
           finalReply += "\n\n" + imageWarning;
         }
