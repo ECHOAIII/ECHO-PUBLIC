@@ -4715,6 +4715,72 @@ var worker_cloudflare_editor_default = {
           }
         }
         taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
+        if (body.stream === true && body.voiceMode !== true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan && cognitionPlan.complexity !== "high") {
+          const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
+          const route = selectModelRoute(lastUser?.content || "", false, cognitionPlan), model = route.models[0];
+          if (model) {
+            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
+            if (context) {
+              const ix = streamMessages.map((m) => m.role).lastIndexOf("user");
+              if (ix >= 0) streamMessages[ix].content += "\n\n\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0637\u0644\u0628\u0643:\n" + context + "\n\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0648\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u062D\u062A\u0648\u0649 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F.";
+            }
+            try {
+              const provider = await env.AI.run(model, { ...getModelRequestOptions(model, streamMessages, route.reasoningEffort, false), stream: true });
+              if (provider && typeof provider.getReader === "function") {
+                const encoder2 = new TextEncoder(), bodyStream = new ReadableStream({ async start(controller) {
+                  const reader = provider.getReader(), decoder = new TextDecoder();
+                  let buffer = "", full = "";
+                  const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
+                  const line = (raw) => {
+                    const s = raw.trim();
+                    if (!s.startsWith("data:")) return;
+                    const v = s.slice(5).trim();
+                    if (!v || v === "[DONE]") return;
+                    try {
+                      const x = JSON.parse(v), t = typeof x.response === "string" ? x.response : typeof x.choices?.[0]?.delta?.content === "string" ? x.choices[0].delta.content : typeof x.choices?.[0]?.message?.content === "string" ? x.choices[0].message.content : "";
+                      if (t) {
+                        full += t;
+                        emit("delta", { text: t });
+                      }
+                    } catch {
+                    }
+                  };
+                  try {
+                    while (true) {
+                      const p = await reader.read();
+                      if (p.done) break;
+                      buffer += decoder.decode(p.value, { stream: true });
+                      const ls = buffer.split("\n");
+                      buffer = ls.pop() || "";
+                      for (const l of ls) line(l);
+                    }
+                    buffer += decoder.decode();
+                    if (buffer.trim()) line(buffer);
+                    if (!full.trim()) throw Error("Empty stream");
+                    await saveConversationMessages(env, visitorId, conversationId, userText, full.trim());
+                    emit("done", { conversationId, memorySaveQueued: Boolean(memoryConsent && userText.trim()) });
+                  } catch (e) {
+                    console.error("ECHO stream failed:", String(e?.message || e).slice(0, 160));
+                    emit("error", { error: "\u0627\u0646\u0642\u0637\u0639 \u062A\u0648\u0644\u064A\u062F \u0627\u0644\u0631\u062F \u0623\u0648 \u062A\u0639\u0630\u0631 \u0625\u0643\u0645\u0627\u0644\u0647. \u064A\u0645\u0643\u0646\u0643 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629." });
+                  } finally {
+                    try {
+                      reader.releaseLock();
+                    } catch {
+                    }
+                    controller.close();
+                  }
+                } });
+                if (memoryConsent && userText.trim() && ctx?.waitUntil) ctx.waitUntil(saveExtractedMemories(env, visitorId, userText).catch((e) => {
+                  console.error("Background memory save:", e?.message || e);
+                  return 0;
+                }));
+                return new Response(bodyStream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", ...cors(origin) } });
+              }
+            } catch (e) {
+              console.warn("ECHO streaming unavailable; JSON fallback:", String(e?.message || e).slice(0, 160));
+            }
+          }
+        }
         const reply = await generateReply(
           env,
           trustedMessages,
