@@ -3031,6 +3031,7 @@ if (path === "/tasks") {
       // =================================
 
       if (path === "/chat") {
+        const requestStartedAt = Date.now();
         const messages = validateMessages(
           body.messages
         );
@@ -3134,6 +3135,7 @@ if (path === "/tasks") {
 
         // Independent context tasks run concurrently to reduce tail latency.
         // The user's consent is checked before any memory is loaded.
+        const contextStartedAt = Date.now();
         const [memoryResult, imageAnalysis, webSearch] = await Promise.all([
           memoryConsent
             ? (async () => {
@@ -3167,6 +3169,7 @@ if (path === "/tasks") {
             : Promise.resolve({ text: "", sources: [], warning: "" })
         ]);
 
+        console.info("ECHO chat context latency:", Date.now() - contextStartedAt, "ms");
         const memories = memoryResult.memories || [];
         const memoryGraph = buildMemoryKnowledgeGraph(memoryResult.graphMemories || memories);
         const memoryLifecycle = assessMemoryLifecycle(memoryResult.graphMemories || memories, memoryGraph);
@@ -3288,10 +3291,10 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
    const provider=await env.AI.run(model,{...getModelRequestOptions(model,streamMessages,route.reasoningEffort,false),stream:true});
    if(provider&&typeof provider.getReader==="function"){
     const encoder=new TextEncoder(),bodyStream=new ReadableStream({async start(controller){
-     const reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="";
+     const streamStartedAt=Date.now(),reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="",firstTokenMs=null;
      const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
-     const line=raw=>{const s=raw.trim();if(!s.startsWith("data:"))return;const v=s.slice(5).trim();if(!v||v==="[DONE]")return;try{const x=JSON.parse(v),t=typeof x.response==="string"?x.response:typeof x.choices?.[0]?.delta?.content==="string"?x.choices[0].delta.content:typeof x.choices?.[0]?.message?.content==="string"?x.choices[0].message.content:"";if(t){full+=t;emit("delta",{text:t})}}catch{}};
-     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
+     const line=raw=>{const s=raw.trim();if(!s.startsWith("data:"))return;const v=s.slice(5).trim();if(!v||v==="[DONE]")return;try{const x=JSON.parse(v),t=typeof x.response==="string"?x.response:typeof x.choices?.[0]?.delta?.content==="string"?x.choices[0].delta.content:typeof x.choices?.[0]?.message?.content==="string"?x.choices[0].message.content:"";if(t){if(firstTokenMs===null)firstTokenMs=Date.now()-streamStartedAt;full+=t;emit("delta",{text:t})}}catch{}};
+     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());console.info("ECHO stream latency:",JSON.stringify({firstTokenMs,totalMs:Date.now()-streamStartedAt,contextMs:streamStartedAt-requestStartedAt}));emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
      catch(e){console.error("ECHO stream failed:",String(e?.message||e).slice(0,160));emit("error",{error:"انقطع توليد الرد أو تعذر إكماله. يمكنك إعادة المحاولة."})}
      finally{try{reader.releaseLock()}catch{}controller.close()}
     }});
@@ -3303,11 +3306,13 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
 }
 
 // Generate the answer using trusted history.
+        const generationStartedAt = Date.now();
         const reply = await generateReply(
           env,
           trustedMessages,
           context,
           { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction }
+        console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
         );
 
         let finalReply = reply;
