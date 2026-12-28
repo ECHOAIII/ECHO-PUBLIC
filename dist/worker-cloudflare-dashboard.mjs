@@ -4261,12 +4261,16 @@ var worker_cloudflare_editor_default = {
           body.conversationId,
           "\u0645\u062D\u0627\u062F\u062B\u0629 \u0635\u0648\u062A\u064A\u0629"
         );
-        await env.DB.prepare(`
+        const voiceConsentWrite = env.DB.prepare(`
           UPDATE visitors
           SET memory_consent = ?
           WHERE visitor_id = ?
             AND (memory_consent IS NULL OR memory_consent != ?)
-        `).bind(memoryConsent ? 1 : 0, visitorId, memoryConsent ? 1 : 0).run();
+        `).bind(memoryConsent ? 1 : 0, visitorId, memoryConsent ? 1 : 0).run().catch((error) => {
+          console.warn("ECHO voice consent persistence:", error?.message || error);
+        });
+        if (ctx?.waitUntil) ctx.waitUntil(voiceConsentWrite);
+        else await voiceConsentWrite;
         const trustedHistory = await loadTrustedConversationHistory(
           env,
           visitorId,
