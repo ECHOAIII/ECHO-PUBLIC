@@ -221,6 +221,6 @@ assert.deepEqual(freeStylePlan.constraints, [
   "لا تكشف الأسرار أو بيانات المستخدم الخاصة."
 ]);
 const freeStyleInstruction = buildCognitionInstruction(freeStylePlan);
-assert.ok(freeStyleInstruction.includes("لا يفرض أسلوباً أو طولاً معيناً"));
+assert.ok(freeStyleInstruction.includes("لا تفرض أسلوباً أو طولاً معيناً"));
 assert.ok(freeStyleInstruction.includes("استجب بحرية"));
 console.log("ECHO flexible conversation guidance tests passed.");
