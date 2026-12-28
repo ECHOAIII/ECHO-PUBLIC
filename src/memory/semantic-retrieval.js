@@ -96,15 +96,19 @@ export async function retrieveRelevantMemories({
       const texts = [String(query).slice(0, 2000), ...missing.map(item => String(item.content || "").slice(0, 1500))];
       const rows = extractEmbeddingRows(await embed(texts));
       queryVector = rows[0] || null;
+      const persistenceTasks = [];
       for (let index = 0; index < missing.length; index++) {
         const vector = rows[index + 1];
         if (!vector) continue;
         missing[index].embedding = vector;
         embedded++;
         if (typeof persistEmbedding === "function") {
-          try { await persistEmbedding(missing[index], vector); } catch { /* Keep this request usable if metadata persistence is unavailable. */ }
+          persistenceTasks.push(Promise.resolve().then(() => persistEmbedding(missing[index], vector)));
         }
       }
+      // Backfill writes are independent. Run them concurrently instead of
+      // adding one database round-trip after another to the response path.
+      if (persistenceTasks.length) await Promise.allSettled(persistenceTasks);
     } catch {
       queryVector = null;
     }
