@@ -40,7 +40,7 @@ import { retrieveRelevantMemories } from "./src/memory/semantic-retrieval.js";
 import { buildMemoryKnowledgeGraph, formatMemoryGraphContext } from "./src/memory/knowledge-graph.js";
 import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReviewCandidates } from "./src/memory/lifecycle.js";
 import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
-import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.js";
+import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
 import {
   base64url,
   randomToken,
