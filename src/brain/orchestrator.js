@@ -77,7 +77,7 @@ export function planCognition(input = {}) {
 export function buildCognitionInstruction(plan) {
   if (!plan || typeof plan !== "object") return "";
   const lines = [
-    "سياق توجيه داخلي مختصر لمساعدتك في اختيار النهج؛ لا يفرض أسلوباً أو طولاً معيناً على إجابتك:",
+    "خطة توجيه داخلية مختصرة لمساعدتك في اختيار النهج؛ لا تفرض أسلوباً أو طولاً معيناً على إجابتك:",
     "نوع المهمة: " + String(plan.intent || "general_question"),
     "مستوى التعقيد التقديري: " + String(plan.complexity || "medium"),
     "الأدوات التي جُهز سياقها: " + ((Array.isArray(plan.plannedTools) && plan.plannedTools.length) ? plan.plannedTools.join(", ") : "لا توجد أدوات إضافية"),
