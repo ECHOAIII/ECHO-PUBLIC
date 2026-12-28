@@ -50,10 +50,11 @@ export function planCognition(input = {}) {
   if (imageAnalysisRequested) tools.push("image_analysis");
   if (memoryConsent) tools.push("memory_context");
 
+  // Keep only actual capability/privacy boundaries here. Conversation style and
+  // ordinary uncertainty are handled by ECHO's flexible system prompt, not a
+  // stack of generic warnings on every request.
   const constraints = [
-    "لا تدّع تنفيذ أداة أو إجراء لم يحدث فعليًا.",
-    "ميّز بين المعلومات المؤكدة والاستنتاج والاحتمال.",
-    "إذا كان السياق أو الدليل غير كافٍ، صرّح بذلك واطلب المعلومة الضرورية.",
+    "لا تدّع تنفيذ أداة أو إجراء لم يحدث فعلياً.",
     "لا تكشف الأسرار أو بيانات المستخدم الخاصة."
   ];
   if (intent === "device_action") constraints.push("لا تنفذ أي إجراء على الجهاز من خلال خطة التفكير وحدها؛ يلزم مسار تنفيذ مصرح به ومحدود الصلاحيات.");
@@ -76,12 +77,12 @@ export function planCognition(input = {}) {
 export function buildCognitionInstruction(plan) {
   if (!plan || typeof plan !== "object") return "";
   const lines = [
-    "توجيهات العقل المركزي ECHO (خطة توجيه داخلية وليست دليلًا على تنفيذ الأدوات):",
+    "سياق توجيه داخلي مختصر لمساعدتك في اختيار النهج؛ لا يفرض أسلوباً أو طولاً معيناً على إجابتك:",
     "نوع المهمة: " + String(plan.intent || "general_question"),
     "مستوى التعقيد التقديري: " + String(plan.complexity || "medium"),
     "الأدوات التي جُهز سياقها: " + ((Array.isArray(plan.plannedTools) && plan.plannedTools.length) ? plan.plannedTools.join(", ") : "لا توجد أدوات إضافية"),
     ...(Array.isArray(plan.constraints) ? plan.constraints.map(item => "- " + String(item).slice(0, 300)) : []),
-    "اعتمد فقط على محتوى المحادثة والنتائج التي أُرفقت بالفعل. هذه الخطة تقدير آلي وليست درجة ثقة في صحة الإجابة."
+    "هذه الخطة تقدير آلي وليست دليلاً أو درجة ثقة. استجب بحرية وبالأسلوب المناسب، مع عدم ادعاء تنفيذ شيء لم يحدث."
   ];
   return lines.join("\n");
 }
