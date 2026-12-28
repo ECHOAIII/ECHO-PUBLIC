@@ -119,7 +119,7 @@ export function guardModelOutput(value) {
     if (match && match.index < cut) cut = match.index;
   }
   const safePrefix = text.slice(0, cut).trim();
-  if (safePrefix.length >= 40) {
+  if (safePrefix.length >= 12) {
     return { accepted: true, text: safePrefix, reason: "internal_trace_removed" };
   }
   return {
