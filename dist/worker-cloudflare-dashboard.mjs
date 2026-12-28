@@ -3263,97 +3263,190 @@ async function saveExtractedMemories(env, visitorId, userText) {
   }
   return saved;
 }
-function shouldSearchWeb(userText) {
-  const text = String(userText || "").toLowerCase();
-  const explicitSearch = /(?:ابحث|دور|هات|اعثر).{0,45}(?:على النت|على الإنترنت|على الانترنت|على الويب|مصادر|مراجع|أحدث|آخر|حديثة)|(?:ابحث عن|ابحث لي عن|search the web|search online|browse the web|look up|find online)/i.test(text);
-  const freshnessIntent = /(?:اليوم|الآن|حالي(?:اً|ا)?|حالياً|أحدث|آخر تحديث|آخر إصدار|هذا الأسبوع|هذا الشهر|مؤخراً|الأخبار|خبر عاجل|سعر اليوم|الأسعار الحالية|الطقس|موعد اليوم|نتائج اليوم|current|latest|today|right now|recent|breaking news|news today|current price|weather|release date)/i.test(text);
-  const sourceIntent = /(?:مصادر موثوقة|مراجع حديثة|استشهد بالمصادر|مع روابط|روابط المصادر|دراسات حديثة|أبحاث حديثة|إحصائيات حديثة)/i.test(text);
-  return explicitSearch || freshnessIntent || sourceIntent;
-}
-async function searchWebWithGemini(env, userText) {
-  if (!env.GEMINI_API_KEY) {
-    return {
-      text: "",
-      sources: [],
-      warning: "\u0627\u0644\u0628\u062D\u062B \u0639\u0644\u0649 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A \u063A\u064A\u0631 \u0645\u0647\u064A\u0623."
-    };
+function normalizeWebUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+    const host = url.hostname.toLowerCase();
+    if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host) || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return null;
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return null;
   }
+}
+function decodeHtmlEntities(value) {
+  return String(value || "").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+}
+function stripHtml(html) {
+  return decodeHtmlEntities(String(html || "").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ").replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ").replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, " ").replace(/<(?:br|\/p|\/div|\/li|\/h[1-6]|\/article|\/section)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")).replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+}
+function extractSearchLinks(html, baseUrl, limit = 8) {
+  const found = [];
+  const pattern = /<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = pattern.exec(html)) && found.length < limit * 2) {
+    let href = decodeHtmlEntities(match[1]);
+    try {
+      const parsed = new URL(href, baseUrl);
+      if (parsed.hostname.includes("duckduckgo.com") && parsed.searchParams.has("uddg")) href = parsed.searchParams.get("uddg");
+    } catch {
+    }
+    const url = normalizeWebUrl(href);
+    const title = stripHtml(match[2]).slice(0, 240);
+    if (url && title && !found.some((item) => item.url === url)) found.push({ title, url });
+  }
+  return found.slice(0, limit);
+}
+async function fetchPublicPage(url) {
+  const safeUrl = normalizeWebUrl(url);
+  if (!safeUrl) return null;
+  try {
+    const response = await fetch(safeUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(9e3)
+    });
+    if (!response.ok || !normalizeWebUrl(response.url)) return null;
+    const type = response.headers.get("content-type") || "";
+    if (!/text\/(html|plain)|application\/xhtml\+xml/i.test(type)) return null;
+    const reader = response.body?.getReader();
+    if (!reader) return null;
+    const chunks = [];
+    let size = 0;
+    while (size < 5e5) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const part = value.slice(0, 5e5 - size);
+      chunks.push(part);
+      size += part.byteLength;
+      if (part.byteLength < value.byteLength) break;
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const raw = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const title = titleMatch ? stripHtml(titleMatch[1]).slice(0, 240) : new URL(response.url).hostname;
+    const text = stripHtml(raw).slice(0, 1e4);
+    const links = extractPageLinks(raw, response.url, 4);
+    return text.length > 180 ? { title, url: response.url, text, links } : null;
+  } catch {
+    return null;
+  }
+}
+async function searchDuckDuckGo(query) {
+  const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
+  try {
+    const response = await fetch(endpoint, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html" },
+      signal: AbortSignal.timeout(8e3)
+    });
+    return response.ok ? extractSearchLinks(await response.text(), endpoint, 8) : [];
+  } catch {
+    return [];
+  }
+}
+async function searchMojeek(query) {
+  const endpoint = "https://www.mojeek.com/search?q=" + encodeURIComponent(query.slice(0, 500));
+  try {
+    const response = await fetch(endpoint, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html" },
+      signal: AbortSignal.timeout(8e3)
+    });
+    if (!response.ok) return [];
+    const html = await response.text();
+    const found = [];
+    const pattern = /<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let match;
+    while ((match = pattern.exec(html)) && found.length < 12) {
+      const url = normalizeWebUrl(decodeHtmlEntities(match[1]));
+      const title = stripHtml(match[2]).slice(0, 240);
+      if (!url || !title || new URL(url).hostname.endsWith("mojeek.com")) continue;
+      if (!found.some((item) => item.url === url)) found.push({ title, url });
+    }
+    return found.slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+function extractPageLinks(html, baseUrl, limit = 4) {
+  const found = [];
+  const pattern = /<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = pattern.exec(html)) && found.length < limit * 3) {
+    let url;
+    try {
+      url = normalizeWebUrl(new URL(decodeHtmlEntities(match[1]), baseUrl).toString());
+    } catch {
+      continue;
+    }
+    const title = stripHtml(match[2]).slice(0, 180);
+    if (url && title.length > 8 && !found.some((item) => item.url === url)) found.push({ title, url });
+  }
+  return found.slice(0, limit);
+}
+async function planResearchQueries(env, userText) {
+  if (!env.GEMINI_API_KEY) return [String(userText || "").slice(0, 400)];
   try {
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": env.GEMINI_API_KEY
-        },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
         body: JSON.stringify({
-          contents: [{
-            role: "user",
-            parts: [{
-              text: `
-\u0627\u0628\u062D\u062B \u0639\u0644\u0649 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A \u0639\u0646 \u0625\u062C\u0627\u0628\u0629 \u062F\u0642\u064A\u0642\u0629 \u0648\u062D\u062F\u064A\u062B\u0629 \u0644\u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628.
-\u0627\u0633\u062A\u062E\u062F\u0645 \u0645\u0635\u0627\u062F\u0631 \u0645\u0648\u062B\u0648\u0642\u0629.
-\u0627\u0630\u0643\u0631 \u0627\u0644\u062A\u0648\u0627\u0631\u064A\u062E \u0639\u0646\u062F\u0645\u0627 \u062A\u0643\u0648\u0646 \u0645\u0647\u0645\u0629.
-\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u0635\u0627\u062F\u0631 \u0623\u0648 \u0631\u0648\u0627\u0628\u0637.
-\u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u063A\u064A\u0631 \u0645\u0624\u0643\u062F\u0629\u060C \u0648\u0636\u062D \u0630\u0644\u0643.
-
-\u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645:
-${userText.slice(0, 6e3)}
-`
-            }]
-          }],
-          tools: [{
-            google_search: {}
-          }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 1800
-          }
-        })
+          contents: [{ role: "user", parts: [{
+            text: '\u0642\u0631\u0631 \u0647\u0644 \u0627\u0644\u0628\u062D\u062B \u0639\u0644\u0649 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A \u0645\u0641\u064A\u062F \u0644\u0644\u0625\u062C\u0627\u0628\u0629. \u0623\u0639\u062F JSON \u0641\u0642\u0637 \u0628\u0627\u0644\u0634\u0643\u0644 {"search":true|false,"queries":["..."]}. \u0625\u0630\u0627 \u0643\u0627\u0646 \u0645\u0641\u064A\u062F\u0627\u064B\u060C \u0627\u062E\u062A\u0631 \u062D\u062A\u0649 4 \u0627\u0633\u062A\u0639\u0644\u0627\u0645\u0627\u062A \u0628\u062D\u062B \u0645\u062A\u0646\u0648\u0639\u0629 \u0648\u062F\u0642\u064A\u0642\u0629 \u0648\u064A\u0645\u0643\u0646 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0628\u0644\u063A\u0627\u062A \u0645\u062E\u062A\u0644\u0641\u0629. \u0644\u0627 \u062A\u0633\u062A\u062E\u062F\u0645 Google \u0623\u0648 Google Search. \u0644\u0627 \u062A\u0643\u062A\u0628 \u0634\u0631\u062D\u0627\u064B \u062E\u0627\u0631\u062C JSON. \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645:\n' + String(userText || "").slice(0, 6e3)
+          }] }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
+        }),
+        signal: AbortSignal.timeout(12e3)
       }
     );
+    if (!response.ok) return [String(userText || "").slice(0, 400)];
     const data = await response.json();
-    if (!response.ok) {
-      console.error(
-        "Gemini Search:",
-        data?.error?.message || response.status
-      );
-      return {
-        text: "",
-        sources: [],
-        warning: "\u062A\u0639\u0630\u0631 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0628\u062D\u062B \u062D\u0627\u0644\u064A\u0627\u064B."
-      };
+    const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n");
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (!match) return [String(userText || "").slice(0, 400)];
+    const parsed = JSON.parse(match[0]);
+    if (parsed.search !== true) return [];
+    const queries = Array.isArray(parsed.queries) ? parsed.queries.filter((q) => typeof q === "string" && q.trim()).slice(0, 4) : [];
+    return queries.length ? queries : [String(userText || "").slice(0, 400)];
+  } catch {
+    return [String(userText || "").slice(0, 400)];
+  }
+}
+async function searchWebWithGemini(env, userText) {
+  try {
+    const queries = await planResearchQueries(env, userText);
+    if (!queries.length) return { text: "", sources: [], warning: "" };
+    const directUrls = [...String(userText || "").matchAll(/https?:\/\/[^\s<>"']+/gi)].map((match) => normalizeWebUrl(match[0].replace(/[),.!؟]+$/, ""))).filter(Boolean);
+    const groups = await Promise.all(queries.flatMap((query) => [
+      searchDuckDuckGo(query),
+      searchMojeek(query)
+    ]));
+    const candidates = directUrls.map((url) => ({ title: "\u0631\u0627\u0628\u0637 \u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645", url }));
+    for (const group of groups) for (const item of group) {
+      if (!candidates.some((existing) => existing.url === item.url)) candidates.push(item);
     }
-    const candidate = data?.candidates?.[0];
-    const text = (candidate?.content?.parts || []).map((part) => part.text || "").join("\n").trim();
-    const chunks = candidate?.groundingMetadata?.groundingChunks || [];
-    const sources = chunks.map((item) => item.web).filter(
-      (item) => item && typeof item.uri === "string" && /^https?:\/\//i.test(item.uri)
-    ).map((item) => ({
-      title: String(item.title || "\u0645\u0635\u062F\u0631").slice(0, 200),
-      url: item.uri
-    }));
-    const uniqueSources = [
-      ...new Map(
-        sources.map((source) => [source.url, source])
-      ).values()
-    ].slice(0, 10);
-    return {
-      text,
-      sources: uniqueSources,
-      warning: text ? "" : "\u0644\u0645 \u064A\u0631\u062C\u0639 \u0627\u0644\u0628\u062D\u062B \u0646\u062A\u0627\u0626\u062C \u0646\u0635\u064A\u0629."
-    };
+    const firstPages = (await Promise.all(candidates.slice(0, 7).map((item) => fetchPublicPage(item.url)))).filter(Boolean);
+    const discovered = [];
+    for (const page of firstPages) for (const link of page.links || []) {
+      if (!firstPages.some((existing) => existing.url === link.url) && !discovered.some((existing) => existing.url === link.url)) discovered.push(link);
+    }
+    const followUpPages = (await Promise.all(discovered.slice(0, 3).map((item) => fetchPublicPage(item.url)))).filter(Boolean);
+    const successful = [...firstPages, ...followUpPages].slice(0, 10);
+    const sources = successful.map((page) => ({ title: page.title, url: page.url }));
+    const text = successful.map(
+      (page, i) => "\u0627\u0644\u0645\u0635\u062F\u0631 " + (i + 1) + ": " + page.title + "\n\u0627\u0644\u0631\u0627\u0628\u0637: " + page.url + "\n\u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0633\u062A\u062E\u0631\u062C:\n" + page.text
+    ).join("\n\n").slice(0, 52e3);
+    return { text, sources, warning: text ? "" : "\u0644\u0645 \u064A\u062A\u0645\u0643\u0646 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u0641\u062A\u0648\u062D \u0645\u0646 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0635\u0641\u062D\u0627\u062A \u0645\u0646\u0627\u0633\u0628\u0629\u061B \u0644\u0645 \u064A\u062A\u0645 \u062A\u0623\u0643\u064A\u062F \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0645\u0646 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A." };
   } catch (error) {
-    console.error(
-      "Web search:",
-      error.message
-    );
-    return {
-      text: "",
-      sources: [],
-      warning: "\u062D\u062F\u062B \u062E\u0637\u0623 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u0628\u062D\u062B."
-    };
+    console.error("Open web research:", error?.message || error);
+    return { text: "", sources: [], warning: "\u062A\u0639\u0630\u0631 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u0641\u062A\u0648\u062D \u062D\u0627\u0644\u064A\u0627\u064B." };
   }
 }
 function getReasoningEffort(userText) {
@@ -4621,8 +4714,7 @@ var worker_cloudflare_editor_default = {
           );
         }
         const memoryConsent = body.memoryConsent === true;
-        const explicitVoiceSearch = /(?:ابحث|دور(?:لي)?|هات\s+مصادر|مصادر\s+موثوقة|بحث\s+على\s+الإنترنت|على\s+الإنترنت|آخر\s+الأخبار|الأخبار\s+الحديثة|السعر\s+الحالي|search\s+the\s+web|look\s+up|find\s+sources)/i.test(userText);
-        const webSearchEnabled = body.voiceMode === true ? body.webSearch === true || explicitVoiceSearch : body.webSearch === false ? false : body.webSearch === true || shouldSearchWeb(userText);
+        const webSearchEnabled = true;
         const cognitionPlan = planCognition({
           text: userText,
           voiceMode: body.voiceMode === true,
