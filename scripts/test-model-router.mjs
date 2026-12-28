@@ -61,7 +61,7 @@ const fallbackOptions = getModelRequestOptions(
   "low",
   true
 );
-assert.equal(fallbackOptions.max_tokens, 2048);
+assert.equal(fallbackOptions.max_tokens, 1024);
 
 assert.equal(isGlobalQuotaError(new Error("Daily neuron quota exceeded")), true);
 assert.equal(isGlobalQuotaError(new Error("Temporary network timeout")), false);
