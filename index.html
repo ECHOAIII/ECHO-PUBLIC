@@ -92,8 +92,35 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .assistant-message{display:flex;gap:13px;align-items:flex-start}
 .assistant-avatar{width:29px;height:29px;min-width:29px;background:var(--green);border-radius:50%;display:grid;place-items:center;font-weight:bold}
 .assistant-body{min-width:0;flex:1;line-height:1.85;font-size:15px}
-.assistant-body.is-streaming{white-space:pre-wrap;overflow-wrap:anywhere}
-.assistant-body p{margin:0 0 12px}
+.assistant-body.is-streaming{overflow-wrap:anywhere;contain:layout style}
+.assistant-body p{margin:0 0 13px;line-height:1.9}
+.assistant-body p:last-child{margin-bottom:0}
+.assistant-body h1{font-size:1.55em;font-weight:750}
+.assistant-body h2{font-size:1.32em;font-weight:720}
+.assistant-body h3{font-size:1.13em;font-weight:700}
+.assistant-body h1,.assistant-body h2,.assistant-body h3{scroll-margin-top:18px;letter-spacing:-.02em}
+.assistant-body ul,.assistant-body ol{padding-right:25px;margin:9px 0 15px;line-height:1.9}
+.assistant-body li{padding-right:2px;margin:4px 0}
+.assistant-body li::marker{color:var(--green)}
+.assistant-body hr{border:0;border-top:1px solid var(--border);margin:20px 0}
+.assistant-body strong{font-weight:750;color:#fff}
+.assistant-body em{color:#d4d4d4}
+.assistant-body a{ text-decoration:underline;text-underline-offset:3px}
+.assistant-body img{max-width:100%;height:auto;border-radius:12px}
+.assistant-body table{width:100%;border-collapse:separate;border-spacing:0;margin:16px 0;display:block;overflow-x:auto;border:1px solid var(--border);border-radius:10px}
+.assistant-body th,.assistant-body td{border:0;border-bottom:1px solid #454545;border-left:1px solid #454545;padding:10px 12px;text-align:right;vertical-align:top;min-width:90px}
+.assistant-body tr:last-child td{border-bottom:0}
+.assistant-body th:last-child,.assistant-body td:last-child{border-left:0}
+.assistant-body th{background:#343434;font-weight:700;white-space:nowrap}
+.assistant-body code{unicode-bidi:isolate;overflow-wrap:anywhere}
+.assistant-body pre{direction:ltr;text-align:left;white-space:pre;tab-size:2}
+.assistant-body pre code{white-space:pre;overflow-wrap:normal}
+.assistant-body blockquote{line-height:1.9;border-radius:0 8px 8px 0;background:#ffffff08}
+.assistant-body .code-wrap{direction:ltr;max-width:100%;contain:content}
+.assistant-body .code-wrap pre{max-height:560px;overscroll-behavior:contain}
+.assistant-body .code-head button{transition:background .15s ease}
+.assistant-body .code-head button:hover{background:#3a3a3a}
+@media(prefers-reduced-motion:reduce){.typing i,.voice-orb,.voice-orb:before,.voice-orb:after{animation:none!important;transition:none!important}}
 .assistant-body h1,.assistant-body h2,.assistant-body h3{line-height:1.4;margin:20px 0 10px}
 .assistant-body ul,.assistant-body ol{padding-right:24px}
 .assistant-body blockquote{border-right:3px solid var(--green);margin:12px 0;padding:5px 14px;color:#bbb}
@@ -3090,14 +3117,16 @@ $("collapseBtn").onclick=()=>$("sidebar").classList.add("collapsed");
 $("overlay").onclick=closeSide;
 
 /* MARKDOWN */
-if(window.marked)marked.setOptions({breaks:true,gfm:true});
+if(window.marked)marked.setOptions({breaks:true,gfm:true,pedantic:false,async:false});
 function escapeHTML(s){
  return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function renderMarkdown(text){
- if(!window.marked)return escapeHTML(text).replace(/\n/g,"<br>");
- const html=marked.parse(String(text||""));
- return window.DOMPurify?DOMPurify.sanitize(html):escapeHTML(text);
+ const source=String(text||"");
+ if(!window.marked)return escapeHTML(source).replace(/\n/g,"<br>");
+ const html=marked.parse(source);
+ if(!window.DOMPurify)return escapeHTML(source).replace(/\n/g,"<br>");
+ return DOMPurify.sanitize(html,{USE_PROFILES:{html:true}});
 }
 function enhanceCode(root){
  root.querySelectorAll("pre").forEach(pre=>{
@@ -3810,15 +3839,66 @@ async function requestReply(prepared){
    if(!response.ok)throw Error("تعذر بدء الرد المتدفق من ECHO.");
    const target=current();if(!target)throw Error("المحادثة غير موجودة");$("typing")?.remove();
    const msg={role:"assistant",content:""};target.messages.push(msg);
-   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",doneData=null,queued=false;
+   const reader=response.body.getReader(),decoder=new TextDecoder();
+   let buffer="",doneData=null,repaintTimer=null,lastPaint=0,streamError=null;
    renderMessages();
    const liveBody=$("chatContent")?.lastElementChild?.querySelector(".assistant-body");
    if(liveBody)liveBody.classList.add("is-streaming");
-   const repaint=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(current()===target&&liveBody){liveBody.textContent=msg.content;scrollBottom()}})};
-   const consume=block=>{let ev="message",raw="";for(const l of block.split(/\r?\n/)){if(l.startsWith("event:"))ev=l.slice(6).trim();else if(l.startsWith("data:"))raw+=l.slice(5).trim()}if(!raw)return;let d;try{d=JSON.parse(raw)}catch{return}if(ev==="delta"&&typeof d.text==="string"){msg.content+=d.text;repaint()}else if(ev==="done")doneData=d;else if(ev==="error")throw Error(d.error||"انقطع الرد المتدفق.")};
-   try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const blocks=buffer.split(/\r?\n\r?\n/);buffer=blocks.pop()||"";for(const b of blocks)consume(b)}buffer+=decoder.decode();if(buffer.trim())consume(buffer);if(!doneData)throw Error("انتهى الاتصال قبل اكتمال رد ECHO.");if(doneData.conversationId)target.conversationId=String(doneData.conversationId);if(!msg.content.trim())throw Error("لم يصل رد من ECHO");if(liveBody){liveBody.classList.remove("is-streaming");liveBody.innerHTML=renderMarkdown(msg.content)}save();renderAll();if(doneData.memorySaveQueued&&body.memoryConsent)void pollPendingMemorySuggestions();return msg.content}
-   catch(e){if(!msg.content.trim())target.messages.pop();else msg.content+="\n\n[توقف الاتصال قبل اكتمال الرد]";save();renderAll();throw e}
-   finally{try{reader.releaseLock()}catch{}}
+   const paintNow=()=>{
+    if(repaintTimer){clearTimeout(repaintTimer);repaintTimer=null}
+    if(current()!==target||!liveBody)return;
+    const scroller=$("chatScroll"),follow=!scroller||scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<150;
+    liveBody.innerHTML=renderMarkdown(msg.content);
+    lastPaint=Date.now();
+    if(follow)scrollBottom();
+   };
+   const repaint=()=>{
+    if(repaintTimer)return;
+    const delay=msg.content.length>12000?180:110;
+    const elapsed=Date.now()-lastPaint;
+    repaintTimer=setTimeout(paintNow,Math.max(0,delay-elapsed));
+   };
+   const consume=block=>{
+    let ev="message",dataLines=[];
+    for(const line of block.split(/\r?\n/)){
+     if(!line||line.startsWith(":"))continue;
+     const colon=line.indexOf(":"),field=colon<0?line:line.slice(0,colon);
+     let value=colon<0?"":line.slice(colon+1);if(value.startsWith(" "))value=value.slice(1);
+     if(field==="event")ev=value;
+     else if(field==="data")dataLines.push(value);
+    }
+    if(!dataLines.length)return;
+    let data;try{data=JSON.parse(dataLines.join("\n"))}catch{return}
+    if(ev==="delta"&&typeof data.text==="string"){
+     msg.content+=data.text;repaint();
+    }else if(ev==="done")doneData=data;
+    else if(ev==="error")throw Error(data.error||"انقطع الرد المتدفق.");
+   };
+   try{
+    while(true){
+     const part=await reader.read();if(part.done)break;
+     buffer+=decoder.decode(part.value,{stream:true});
+     const blocks=buffer.split(/\r?\n\r?\n/);buffer=blocks.pop()||"";
+     for(const block of blocks)consume(block);
+    }
+    buffer+=decoder.decode();if(buffer.trim())consume(buffer);
+    if(!doneData)throw Error("انتهى الاتصال قبل اكتمال رد ECHO.");
+    if(doneData.conversationId)target.conversationId=String(doneData.conversationId);
+    if(!msg.content.trim())throw Error("لم يصل رد من ECHO");
+    paintNow();
+    if(liveBody)liveBody.classList.remove("is-streaming");
+    save();renderAll();
+    if(doneData.memorySaveQueued&&body.memoryConsent)void pollPendingMemorySuggestions();
+    return msg.content;
+   }catch(error){
+    streamError=error;
+    if(!msg.content.trim())target.messages.pop();
+    else msg.content+="\n\n[توقف الاتصال قبل اكتمال الرد]";
+    save();renderAll();throw error;
+   }finally{
+    if(repaintTimer)clearTimeout(repaintTimer);
+    try{reader.releaseLock()}catch{}
+   }
   }
 
   const data=await response.json().catch(()=>({}));
