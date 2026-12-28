@@ -1477,7 +1477,8 @@ function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode 
   // Fast path: routine and medium questions do not need a separate thinking phase.
   // Reserve extended reasoning and larger output budgets for explicitly complex work.
   const deepReasoning = !voiceMode && reasoningEffort === "high";
-  const outputBudget = voiceMode ? 768 : deepReasoning ? 4096 : 1536;
+  // Keep routine answers short and fast; reserve larger budgets for complex tasks.
+  const outputBudget = voiceMode ? 512 : deepReasoning ? 4096 : reasoningEffort === "low" ? 640 : 1024;
 
   if (model === MODEL) {
     return {
