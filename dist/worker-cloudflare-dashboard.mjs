@@ -4736,7 +4736,7 @@ var worker_cloudflare_editor_default = {
           }
         }
         taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
-        if (body.stream === true && body.voiceMode !== true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan) {
+        if (body.stream === true && body.voiceMode !== true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan && cognitionPlan.complexity !== "high") {
           const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
           const route = selectModelRoute(lastUser?.content || "", false, cognitionPlan), model = route.models[0];
           if (model) {
