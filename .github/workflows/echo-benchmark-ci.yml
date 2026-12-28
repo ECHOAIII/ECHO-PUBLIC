@@ -1,0 +1,33 @@
+name: ECHO Benchmark Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "evaluation/**"
+      - ".github/workflows/echo-benchmark-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "evaluation/**"
+      - ".github/workflows/echo-benchmark-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate benchmark JSON and scoring script
+        run: |
+          node --check evaluation/score.mjs
+          node -e "const b=require('./evaluation/benchmark.json'); if(!Array.isArray(b.cases)||!b.cases.length) process.exit(1); const ids=b.cases.map(x=>x.id); if(new Set(ids).size!==ids.length) throw new Error('Duplicate benchmark case IDs'); const total=Object.values(b.category_weights).reduce((a,x)=>a+x,0); if(total!==100) throw new Error('Category weights must total 100'); for(const c of b.cases){if(!c.id||!c.category||!c.prompt||!Array.isArray(c.criteria)||!c.criteria.length) throw new Error('Invalid case: '+c.id)}"
+      - name: Run scorer smoke test
+        run: node evaluation/score.mjs evaluation/responses.example.json
