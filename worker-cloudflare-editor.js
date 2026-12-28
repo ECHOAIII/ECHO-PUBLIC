@@ -1268,7 +1268,7 @@ async function fetchPublicPage(url) {
     const response = await fetch(safeUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9" },
       redirect: "follow",
-      signal: AbortSignal.timeout(9000)
+      signal: AbortSignal.timeout(6500)
     });
     if (!response.ok || !normalizeWebUrl(response.url)) return null;
     const type = response.headers.get("content-type") || "";
@@ -1277,10 +1277,10 @@ async function fetchPublicPage(url) {
     if (!reader) return null;
     const chunks = [];
     let size = 0;
-    while (size < 500000) {
+    while (size < 260000) {
       const { value, done } = await reader.read();
       if (done) break;
-      const part = value.slice(0, 500000 - size);
+      const part = value.slice(0, 260000 - size);
       chunks.push(part); size += part.byteLength;
       if (part.byteLength < value.byteLength) break;
     }
@@ -1340,7 +1340,7 @@ async function fetchSearchHtml(endpoint, engine, limit = 8) {
         "Accept-Language": "en-US,en;q=0.9,ar;q=0.8"
       },
       redirect: "follow",
-      signal: AbortSignal.timeout(10000)
+      signal: AbortSignal.timeout(6500)
     });
     if (!response.ok) return { engine, ok: false, status: response.status, results: [] };
     const html = await response.text();
@@ -1353,33 +1353,43 @@ async function fetchSearchHtml(endpoint, engine, limit = 8) {
 async function searchGoogle(query) {
   const q = encodeURIComponent(query.slice(0, 500));
   const endpoint = "https://www.google.com/search?q=" + q + "&num=10&hl=en";
-  const result = await fetchSearchHtml(endpoint, "Google", 10);
-  if (result.results.length) return result;
-  // Google News RSS is a separate Google endpoint and often works when the web SERP is challenged.
-  try {
-    const rssUrl = "https://news.google.com/rss/search?q=" + q + "&hl=en-US&gl=US&ceid=US:en";
-    const response = await fetch(rssUrl, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "application/rss+xml,application/xml,text/xml" },
-      signal: AbortSignal.timeout(9000)
-    });
-    if (response.ok) {
-      const xml = await response.text();
-      const items = [];
-      const itemPattern = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
-      let itemMatch;
-      while ((itemMatch = itemPattern.exec(xml)) && items.length < 8) {
-        const title = (itemMatch[1].match(/<title>([\s\S]*?)<\/title>/i) || [])[1];
-        const link = (itemMatch[1].match(/<link>([\s\S]*?)<\/link>/i) || [])[1];
-        const url = link ? normalizeWebUrl(decodeHtmlEntities(link.trim())) : null;
-        const cleanTitle = title ? stripHtml(decodeHtmlEntities(title)).trim() : "";
-        if (url && cleanTitle) items.push({ title: cleanTitle.slice(0, 240), url, engine: "Google News" });
+  const rssUrl = "https://news.google.com/rss/search?q=" + q + "&hl=en-US&gl=US&ceid=US:en";
+  // Google web and Google News run simultaneously; a blocked web SERP won't add a second wait.
+  const [webResult, newsResult] = await Promise.all([
+    fetchSearchHtml(endpoint, "Google", 10),
+    (async () => {
+      try {
+        const response = await fetch(rssUrl, {
+          headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "application/rss+xml,application/xml,text/xml" },
+          signal: AbortSignal.timeout(6500)
+        });
+        if (!response.ok) return { ok: false, status: response.status, results: [] };
+        const xml = await response.text();
+        const items = [];
+        const itemPattern = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+        let itemMatch;
+        while ((itemMatch = itemPattern.exec(xml)) && items.length < 8) {
+          const title = (itemMatch[1].match(/<title>([\s\S]*?)<\/title>/i) || [])[1];
+          const link = (itemMatch[1].match(/<link>([\s\S]*?)<\/link>/i) || [])[1];
+          const url = link ? normalizeWebUrl(decodeHtmlEntities(link.trim())) : null;
+          const cleanTitle = title ? stripHtml(decodeHtmlEntities(title)).trim() : "";
+          if (url && cleanTitle) items.push({ title: cleanTitle.slice(0, 240), url, engine: "Google News" });
+        }
+        return { ok: true, status: response.status, results: items };
+      } catch (error) {
+        return { ok: false, status: 0, error: String(error?.message || error).slice(0, 160), results: [] };
       }
-      if (items.length) return { engine: "Google + Google News", ok: true, status: response.status, results: items };
-    }
-  } catch (error) {
-    result.newsError = String(error?.message || error).slice(0, 180);
-  }
-  return result;
+    })()
+  ]);
+  const merged = [...(webResult.results || []), ...(newsResult.results || [])];
+  const unique = merged.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index);
+  return {
+    engine: "Google + Google News",
+    ok: webResult.ok || newsResult.ok,
+    status: webResult.status || newsResult.status || 0,
+    results: unique.slice(0, 12),
+    error: webResult.error || newsResult.error || ""
+  };
 }
 
 async function searchBing(query) {
@@ -1424,82 +1434,67 @@ function extractPageLinks(html, baseUrl, limit = 4) {
 }
 
 async function planResearchQueries(env, userText) {
-  if (!env.GEMINI_API_KEY) return [String(userText || "").slice(0, 400)];
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text:
-            'قرر هل البحث على الإنترنت مفيد للإجابة. أعد JSON فقط بالشكل {"search":true|false,"queries":["..."]}. إذا كان مفيداً، اختر حتى 4 استعلامات بحث متنوعة ودقيقة ويمكن أن تكون بلغات مختلفة. استخدم Google كأولوية، مع تنويع محركات البحث الأخرى. لا تكتب شرحاً خارج JSON. طلب المستخدم:\n' + String(userText || "").slice(0, 6000)
-          }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 500 }
-        }),
-        signal: AbortSignal.timeout(12000)
-      }
-    );
-    if (!response.ok) return [String(userText || "").slice(0, 400)];
-    const data = await response.json();
-    const raw = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
-    const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) return [String(userText || "").slice(0, 400)];
-    const parsed = JSON.parse(match[0]);
-    if (parsed.search !== true) return [];
-    const queries = Array.isArray(parsed.queries) ? parsed.queries.filter(q => typeof q === "string" && q.trim()).slice(0, 4) : [];
-    return queries.length ? queries : [String(userText || "").slice(0, 400)];
-  } catch { return [String(userText || "").slice(0, 400)]; }
+  // Keep search startup local and immediate: a separate LLM planning round-trip
+  // adds latency without being required to search the user's actual question.
+  const query = String(userText || "").replace(/\s+/g, " ").trim().slice(0, 500);
+  return query ? [query] : [];
 }
 
 async function searchWebWithGemini(env, userText) {
+  const startedAt = Date.now();
   try {
     const queries = await planResearchQueries(env, userText);
-    if (!queries.length) return { text: "", sources: [], warning: "" };
+    if (!queries.length) return { text: "", sources: [], searchDiagnostics: [], warning: "لا يوجد نص بحث." };
     const directUrls = [...String(userText || "").matchAll(/https?:\/\/[^\s<>"']+/gi)]
       .map(match => normalizeWebUrl(match[0].replace(/[),.!؟]+$/, ""))).filter(Boolean);
-    // Query every available public search engine in parallel. A blocked engine must not stop the others.
     const engineFunctions = [
       searchGoogle, searchBing, searchYahoo, searchBrave,
       searchStartpage, searchEcosia, searchYandex,
       searchDuckDuckGo, searchMojeek
     ];
-    const engineRuns = await Promise.all(queries.flatMap(query =>
-      engineFunctions.map(search => search(query))
-    ));
+    // One focused query across all engines gives broad coverage without multiplying
+    // requests by sending several near-duplicate query variants.
+    const engineRuns = await Promise.all(engineFunctions.map(search => search(queries[0])));
     const candidates = directUrls.map(url => ({ title: "رابط طلبه المستخدم", url, engine: "Direct URL" }));
     for (const run of engineRuns) for (const item of (run.results || [])) {
       if (!candidates.some(existing => existing.url === item.url)) candidates.push(item);
     }
     const searchDiagnostics = engineRuns.map(run => ({
       engine: run.engine, ok: run.ok, status: run.status || 0,
-      resultCount: (run.results || []).length, error: run.error || run.newsError || ""
+      resultCount: (run.results || []).length, error: run.error || ""
     }));
-    const firstPages = (await Promise.all(candidates.slice(0, 7).map(item => fetchPublicPage(item.url)))).filter(Boolean);
-    const discovered = [];
-    for (const page of firstPages) for (const link of page.links || []) {
-      if (!firstPages.some(existing => existing.url === link.url) &&
-          !discovered.some(existing => existing.url === link.url)) discovered.push(link);
+    // Fetch only the strongest first-wave candidates in parallel. No mandatory
+    // second navigation wave: it used to add another full network round-trip.
+    const firstPages = (await Promise.all(candidates.slice(0, 5).map(item => fetchPublicPage(item.url)))).filter(Boolean);
+    const deepResearch = /(?:بحث شامل|بحث عميق|تقرير شامل|اجمع أكبر عدد|مصادر كثيرة|deep research|comprehensive research|in depth)/i.test(String(userText || ""));
+    let followUpPages = [];
+    if (deepResearch && firstPages.length) {
+      const discovered = [];
+      for (const page of firstPages) for (const link of page.links || []) {
+        if (!firstPages.some(existing => existing.url === link.url) &&
+            !discovered.some(existing => existing.url === link.url)) discovered.push(link);
+      }
+      followUpPages = (await Promise.all(discovered.slice(0, 2).map(item => fetchPublicPage(item.url)))).filter(Boolean);
     }
-    const followUpPages = (await Promise.all(discovered.slice(0, 3).map(item => fetchPublicPage(item.url)))).filter(Boolean);
-    const successful = [...firstPages, ...followUpPages].slice(0, 10);
+    const successful = [...firstPages, ...followUpPages].slice(0, 7);
     const sources = successful.map(page => ({ title: page.title, url: page.url }));
     const documents = successful.map(page => ({
       title: page.title,
       url: page.url,
-      text: String(page.text || "").slice(0, 9000)
+      text: String(page.text || "").slice(0, 7000)
     }));
     const text = successful.map((page, i) =>
       "المصدر " + (i + 1) + ": " + page.title + "\nالرابط: " + page.url + "\nالمحتوى المستخرج:\n" + page.text
-    ).join("\n\n").slice(0, 52000);
+    ).join("\n\n").slice(0, 36000);
     return {
       text, sources, documents, searchDiagnostics,
+      searchElapsedMs: Date.now() - startedAt,
       warning: text ? "" : "لم يتم استخراج صفحات قابلة للقراءة. نتائج المحركات: " +
         searchDiagnostics.map(item => item.engine + "=" + item.resultCount + (item.status ? " (HTTP " + item.status + ")" : item.error ? " (" + item.error + ")" : "")).join("، ")
     };
   } catch (error) {
     console.error("Open web research:", error?.message || error);
-    return { text: "", sources: [], searchDiagnostics: [], warning: "تعذر تنفيذ البحث المفتوح حالياً: " + String(error?.message || error).slice(0, 240) };
+    return { text: "", sources: [], searchDiagnostics: [], searchElapsedMs: Date.now() - startedAt, warning: "تعذر تنفيذ البحث المفتوح حالياً: " + String(error?.message || error).slice(0, 240) };
   }
 }
 
