@@ -41,6 +41,7 @@ import { buildMemoryKnowledgeGraph, formatMemoryGraphContext } from "./src/memor
 import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReviewCandidates } from "./src/memory/lifecycle.js";
 import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
+import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
 import {
   base64url,
   randomToken,
@@ -1261,26 +1262,26 @@ function extractSearchLinks(html, baseUrl, limit = 8) {
   return found.slice(0, limit);
 }
 
-async function fetchPublicPage(url) {
+async function fetchPublicPage(url, query = "") {
   const safeUrl = normalizeWebUrl(url);
   if (!safeUrl) return null;
   try {
     const response = await fetch(safeUrl, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/1.0)", "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9" },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; ECHOResearch/2.0)", "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9" },
       redirect: "follow",
-      signal: AbortSignal.timeout(6500)
+      signal: AbortSignal.timeout(7000)
     });
     if (!response.ok || !normalizeWebUrl(response.url)) return null;
     const type = response.headers.get("content-type") || "";
-    if (!/text\/(html|plain)|application\/xhtml\+xml/i.test(type)) return null;
+    if (!/text\\/(html|plain)|application\\/xhtml\\+xml/i.test(type)) return null;
     const reader = response.body?.getReader();
     if (!reader) return null;
     const chunks = [];
     let size = 0;
-    while (size < 260000) {
+    while (size < 320000) {
       const { value, done } = await reader.read();
       if (done) break;
-      const part = value.slice(0, 260000 - size);
+      const part = value.slice(0, 320000 - size);
       chunks.push(part); size += part.byteLength;
       if (part.byteLength < value.byteLength) break;
     }
@@ -1288,12 +1289,20 @@ async function fetchPublicPage(url) {
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
     const raw = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-    const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    const title = titleMatch ? stripHtml(titleMatch[1]).slice(0, 240) : new URL(response.url).hostname;
-    const text = stripHtml(raw).slice(0, 10000);
+    const parsed = extractReadablePage(raw, new URL(response.url).hostname, query);
+    if (parsed.text.length < 180 || !parsed.relevance.relevant) return null;
     const links = extractPageLinks(raw, response.url, 4);
-    return text.length > 180 ? { title, url: response.url, text, links } : null;
-  } catch { return null; }
+    return {
+      title: parsed.title,
+      url: response.url,
+      text: parsed.text,
+      relevanceScore: parsed.relevance.score,
+      matchedTerms: parsed.relevance.matched,
+      links
+    };
+  } catch (error) {
+    return null;
+  }
 }
 
 function extractEngineSearchLinks(html, baseUrl, engine, limit = 8) {
@@ -1410,7 +1419,7 @@ async function searchEcosia(query) {
 async function searchYandex(query) {
   return fetchSearchHtml("https://yandex.com/search/?text=" + encodeURIComponent(query.slice(0, 500)), "Yandex", 8);
 }
-async function searchDuckDuckGo(query) {
+async async function searchDuckDuckGo(query) {
   const endpoint = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query.slice(0, 500));
   const result = await fetchSearchHtml(endpoint, "DuckDuckGo", 8);
   if (result.results.length) return result;
@@ -1455,7 +1464,7 @@ async function searchWebWithGemini(env, userText) {
     // One focused query across all engines gives broad coverage without multiplying
     // requests by sending several near-duplicate query variants.
     const engineRuns = await Promise.all(engineFunctions.map(search => search(queries[0])));
-    const candidates = directUrls.map(url => ({ title: "رابط طلبه المستخدم", url, engine: "Direct URL" }));
+    const candidates = directUrls.map(url => ({ title: "رابط طلبه المستخدم", url, engine: "Direct URL", direct: true }));
     for (const run of engineRuns) for (const item of (run.results || [])) {
       if (!candidates.some(existing => existing.url === item.url)) candidates.push(item);
     }
@@ -1463,9 +1472,17 @@ async function searchWebWithGemini(env, userText) {
       engine: run.engine, ok: run.ok, status: run.status || 0,
       resultCount: (run.results || []).length, error: run.error || ""
     }));
-    // Fetch only the strongest first-wave candidates in parallel. No mandatory
-    // second navigation wave: it used to add another full network round-trip.
-    const firstPages = (await Promise.all(candidates.slice(0, 5).map(item => fetchPublicPage(item.url)))).filter(Boolean);
+    // Rank results by whether their title/URL actually matches the user's topic.
+    // This prevents unrelated navigation links from becoming the first pages read.
+    const rankedCandidates = candidates.map(item => ({
+      ...item,
+      relevance: scoreResearchRelevance(queries[0], item.title + " " + item.url)
+    }))
+      .filter(item => item.direct || item.relevance.relevant)
+      .sort((a, b) => Number(b.direct) - Number(a.direct) || b.relevance.score - a.relevance.score);
+    const firstPages = (await Promise.all(rankedCandidates.slice(0, 12).map(item => fetchPublicPage(item.url, queries[0])))).filter(Boolean)
+      .sort((a, b) => b.relevanceScore - a.relevanceScore)
+      .slice(0, 5);
     const deepResearch = /(?:بحث شامل|بحث عميق|تقرير شامل|اجمع أكبر عدد|مصادر كثيرة|deep research|comprehensive research|in depth)/i.test(String(userText || ""));
     let followUpPages = [];
     if (deepResearch && firstPages.length) {
@@ -1474,7 +1491,7 @@ async function searchWebWithGemini(env, userText) {
         if (!firstPages.some(existing => existing.url === link.url) &&
             !discovered.some(existing => existing.url === link.url)) discovered.push(link);
       }
-      followUpPages = (await Promise.all(discovered.slice(0, 2).map(item => fetchPublicPage(item.url)))).filter(Boolean);
+      followUpPages = (await Promise.all(discovered.slice(0, 4).map(item => fetchPublicPage(item.url, queries[0])))).filter(Boolean);
     }
     const successful = [...firstPages, ...followUpPages].slice(0, 7);
     const sources = successful.map(page => ({ title: page.title, url: page.url }));
