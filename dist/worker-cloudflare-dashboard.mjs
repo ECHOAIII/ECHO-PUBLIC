@@ -3522,7 +3522,7 @@ async function getB2ResponseDiagnostic(response, stage) {
     }
   }
   const tag = (name) => {
-    const pattern = name === "Code" ? /<Code>([\s\S]*?)<\/Code>/i : /<Message>([\s\S]*?)<\/Message>/i;
+    const pattern = new RegExp("<" + name + ">([\\s\\S]*?)<\\/" + name + ">", "i");
     const match = body.match(pattern);
     return match ? sanitizeB2DiagnosticText(match[1].replace(/<[^>]*>/g, "")) : "";
   };
@@ -3534,7 +3534,8 @@ async function getB2ResponseDiagnostic(response, stage) {
     status: Number(response?.status) || null,
     code: tag("Code") || null,
     message: tag("Message") || null,
-    requestId: requestId || null
+    resource: tag("Resource") || null,
+    requestId: requestId || tag("RequestId") || null
   };
 }
 async function inspectFileStorageHealth(env) {
@@ -5690,6 +5691,8 @@ var worker_cloudflare_editor_default = {
           const visibleDetails = [
             providerStatus ? "HTTP " + providerStatus : null,
             providerCode,
+            diagnostic.message ? "Message: " + sanitizeB2DiagnosticText(diagnostic.message) : null,
+            diagnostic.resource ? "Resource: " + sanitizeB2DiagnosticText(diagnostic.resource) : null,
             requestId ? "Request ID " + requestId : null
           ].filter(Boolean).join(" | ");
           throw new EchoError(
