@@ -31,6 +31,25 @@ export function isConversationalMessage(value) {
   return classifyConversationMessage(value) !== null;
 }
 
+
+const SEARCH_PREFIX = /^(?:(?:من فضلك|لو سمحت|ممكن)\\s+)?(?:ابحث(?:\\s+لي)?(?:\\s+عن)?|دور\\s+على|دوّر\\s+على|هات\\s+مصادر|اعثر\\s+على|فتش\\s+عن|search(?:\\s+for)?|find(?:\\s+me)?|look\\s+up)\\s*/iu;
+const QUESTION_FILLERS = /\\b(?:ما|ماذا|هل|ايه|إيه|عايز\\s+اعرف|اريد\\s+معرفة|what|who|when|where|why|how|latest|current)\\b/giu;
+
+export function buildSearchQueryVariants(value, maxVariants = 2) {
+  const original = String(value || "").replace(/\\s+/g, " ").trim().slice(0, 500);
+  if (!original) return [];
+  const compact = original
+    .replace(SEARCH_PREFIX, "")
+    .replace(QUESTION_FILLERS, " ")
+    .replace(/[؟?!.,،؛:()[\\]{}"']/g, " ")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .slice(0, 420);
+  const variants = [original];
+  if (compact.length >= 8 && compact.toLocaleLowerCase() !== original.toLocaleLowerCase()) variants.push(compact);
+  return [...new Set(variants)].slice(0, Math.max(1, Math.min(Number(maxVariants) || 2, 2)));
+}
+
 export function shouldSearchWeb(value, options = {}) {
   const text = typeof value === "string" ? value.trim() : "";
   if (!text) return false;
