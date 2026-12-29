@@ -1784,7 +1784,8 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
     .slice()
     .sort((a, b) => b.priority - a.priority)
     .map(model => model.id);
-  // Keep a small, predictable fallback chain. A long sequential model sweep increases tail latency and can consume shared quota.\n  const models = [...new Set([...preferredIds, ...remainingIds])].slice(0, 3);
+  // Keep a small, predictable fallback chain. A long sequential model sweep increases tail latency and can consume shared quota.
+  const models = [...new Set([...preferredIds, ...remainingIds])].slice(0, 3);
   return {
     primary: models[0] || MODEL,
     fallback: models[1] || REASONING_MODEL,
@@ -1880,7 +1881,9 @@ async function generateReply(env, messages, context, options = {}) {
   const candidates = route.models;
   let specialistTeam = { used: false, roles: [], findings: [] };
   const specialistRoles = selectIndependentSpecialists({ voiceMode, cognitionPlan, agentPlan });
-  // Independent specialists are opt-in: running them before the primary model\n  // blocks the first response and increases latency for the common path.\n  if (options.enableSpecialists === true && specialistRoles.length && candidates.length) {
+  // Independent specialists are opt-in: running them before the primary model
+  // blocks the first response and increases latency for the common path.
+  if (options.enableSpecialists === true && specialistRoles.length && candidates.length) {
     try {
       specialistTeam = await runBoundedSpecialistAgents({
         runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
@@ -1924,7 +1927,8 @@ async function generateReply(env, messages, context, options = {}) {
       );
       reply = extractModelReply(result);
       if (typeof reply === "string" && reply.trim()) {
-        // A second model pass is also opt-in; the default path returns the first valid draft.\n        if (options.enableQualityReview === true && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
+        // A second model pass is also opt-in; the default path returns the first valid draft.
+        if (options.enableQualityReview === true && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           try {
             const reviewResult = await runBoundedAgentReview({
               runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
@@ -3704,7 +3708,9 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
   if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
   let streamSpecialists={used:false,roles:[],findings:[]};
   const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:false,cognitionPlan,agentPlan});
-  if(streamSpecialistRoles.length){
+  // Keep the streaming first-token path on the primary model by default.
+  // Specialist fan-out is available only when explicitly requested.
+  if(body.enableSpecialists===true && streamSpecialistRoles.length){
    try{
     streamSpecialists=await runBoundedSpecialistAgents({
      runModel:(selectedModel,requestOptions)=>env.AI.run(selectedModel,requestOptions),
