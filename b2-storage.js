@@ -9,8 +9,8 @@ function canonicalQuery(params){return [...params.entries()].map(([k,v])=>[enc(k
 async function sha256Hex(value){return hex(await crypto.subtle.digest("SHA-256",encoder.encode(value)))}
 async function hmac(key,value){const k=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,encoder.encode(value)))}
 async function signingKey(secret,date,region){const a=await hmac(encoder.encode("AWS4"+secret),date),b=await hmac(a,region),c=await hmac(b,"s3");return hmac(c,"aws4_request")}
-export function isFilebaseConfigured(env){return Boolean(env.FILEBASE_ACCESS_KEY_ID&&env.FILEBASE_SECRET_ACCESS_KEY&&env.FILEBASE_BUCKET_NAME)}
-export function isB2Configured(env){return Boolean(env.B2_KEY_ID&&env.B2_APPLICATION_KEY&&env.B2_BUCKET_NAME)}
+export function isFilebaseConfigured(env){return Boolean(String(env.FILEBASE_ACCESS_KEY_ID||"").trim()&&String(env.FILEBASE_SECRET_ACCESS_KEY||"").trim()&&String(env.FILEBASE_BUCKET_NAME||"").trim())}
+export function isB2Configured(env){return Boolean(String(env.B2_KEY_ID||"").trim()&&String(env.B2_APPLICATION_KEY||"").trim()&&String(env.B2_BUCKET_NAME||"").trim())}
 function getConfig(env,provider){
  const f=provider==="filebase",keyId=f?env.FILEBASE_ACCESS_KEY_ID:env.B2_KEY_ID,secret=f?env.FILEBASE_SECRET_ACCESS_KEY:env.B2_APPLICATION_KEY,bucket=f?env.FILEBASE_BUCKET_NAME:env.B2_BUCKET_NAME;
  const endpoint=(f?(env.FILEBASE_ENDPOINT||"https://s3.filebase.io"):(env.B2_ENDPOINT||"https://s3.us-east-005.backblazeb2.com")).replace(/\/$/,""),region=f?(env.FILEBASE_REGION||"auto"):(env.B2_REGION||"us-east-005");
