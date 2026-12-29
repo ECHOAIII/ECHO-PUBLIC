@@ -69,6 +69,9 @@ jobs:
       - name: Test agent orchestrator
         run: node scripts/test-agent-orchestrator.mjs
 
+      - name: Test adaptive response policy
+        run: node scripts/test-response-policy.mjs
+
       - name: Test brain orchestrator
         run: node scripts/test-brain-orchestrator.mjs
 
