@@ -2687,7 +2687,7 @@ button{
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
-   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline vision-consent-inline" title="إنشاء الصور أو تعديلها يستخدم Gemini وقد يترتب عليه رسوم؛ لا يتم تشغيله تلقائيًا."><input id="imageGenerationConsent" type="checkbox"> إنشاء/تعديل الصور عبر Gemini (قد توجد رسوم)</label></div>
+   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span></div>
   </div>
  </section>
 </main>
@@ -3731,14 +3731,12 @@ async function sendMessage(){
   }
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
   const generateIntent=shouldGenerateImage(userText,prepared);
-  if(generateIntent&&!$("imageGenerationConsent")?.checked){
-   throw Error("إنشاء الصور أو تعديلها يستخدم Gemini وقد يترتب عليه رسوم. فعّل موافقة Gemini المنفصلة إذا كنت تريد المتابعة، أو أوقف الطلب.");
+  if(generateIntent){
+   throw Error("إنشاء الصور غير متاح حاليًا.");
   }
   addUserMessage(userText,prepared);
   userMessageAdded=true;
-  const reply=generateIntent
-   ? await requestImageGeneration(prepared,userText)
-   : await requestReply(prepared);
+  const reply=await requestReply(prepared);
   if(voiceMode&&reply&&!voiceStreamHandled){
    if(voiceFallbackMode==="server")void speakTextWithProvider(reply,()=>{if(voiceMode)startVoiceFallback()});
    else speakText(reply,()=>{if(voiceMode)startListening()});
@@ -3750,7 +3748,6 @@ async function sendMessage(){
   else alert("تعذر إرسال الرسالة: "+(e.message||"خطأ غير معروف"));
   return false;
  }finally{
-  if($("imageGenerationConsent"))$("imageGenerationConsent").checked=false;
   setSending(false);$("prompt").focus();
  }
 }
@@ -4043,7 +4040,7 @@ async function connectGeminiVoice(){
  if(liveSession||!voiceMode)return;
  liveClosing=false;
  if(!echoAccount.authenticated){showAccountModal();throw Error("فعّل حساب ECHO أولًا")}
- setVoiceState("جارٍ الاتصال بـ Gemini Live","نجهز الاتصال الصوتي الآمن...");
+ setVoiceState("جارٍ الاتصال بالمحرك الصوتي","نجهز الاتصال الصوتي الآمن...");
  const chat=current();
  const data=await liveApi("/voice/session",{conversationId:chat?.conversationId||liveConversationId||null,memoryConsent:true},true);
  liveAuth=data.authToken;liveInteraction=data.interactionId;liveConversationId=data.conversationId||null;
@@ -4100,7 +4097,7 @@ async function receiveGeminiVoice(session){
 function scheduleGeminiReconnect(){
  if(liveClosing||!voiceMode)return;
  if(liveReconnects>=3){
-  setVoiceState("المحرك الاحتياطي","تعذر استعادة Gemini Live. يجري اختيار محرك صوت بديل تلقائيًا.");
+  setVoiceState("المحرك الاحتياطي","تعذر استعادة الاتصال الصوتي. يجري اختيار محرك بديل تلقائيًا.");
   if(liveStream){liveStream.getTracks().forEach(t=>t.stop());liveStream=null}
   $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
   void startVoiceFallback();
@@ -4108,7 +4105,7 @@ function scheduleGeminiReconnect(){
  }
  liveReconnects++;
  const delay=1000*Math.pow(2,liveReconnects-1);
- setVoiceState("إعادة الاتصال","سنحاول استعادة Gemini Live تلقائيًا...");
+ setVoiceState("إعادة الاتصال","سنحاول استعادة الاتصال الصوتي تلقائيًا...");
  setTimeout(async()=>{
   if(liveClosing||!voiceMode)return;
   try{
