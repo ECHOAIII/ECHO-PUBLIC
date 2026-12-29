@@ -3600,7 +3600,12 @@ async function sendMessage(){
     let attachment={name:file.name,status:"cloud_uploaded",method:"cloud-only",text:""};
     if(isImage){
      const visual=await cloudPost("/files/analyze-image",{fileId:saved.fileId,prompt:text||"حلل الصورة المرفقة واشرح محتواها بدقة."});
-     attachment.text=[visual.description||"",visual.warning?"تنبيه التحليل السحابي: "+visual.warning:""].filter(Boolean).join("\n\n")||"لم ينتج التحليل السحابي وصفًا للصورة.";
+     attachment.text=[
+      visual.description||"",
+      visual.ocrText?"[النص المستخرج بواسطة OCR السحابي]\n"+visual.ocrText:"",
+      visual.warning?"تنبيه التحليل المرئي: "+visual.warning:"",
+      visual.ocrWarning?"تنبيه OCR السحابي: "+visual.ocrWarning:""
+     ].filter(Boolean).join("\n\n")||"لم ينتج التحليل السحابي نصًا أو وصفًا للصورة.";
      attachment.status=visual.warning?"cloud_vision_warning":"cloud_vision_analyzed";
      attachment.method="cloudflare-workers-ai-vision";
     }else{
