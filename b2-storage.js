@@ -30,7 +30,7 @@ async function createPresignedUrl(env,provider,method,objectKey,expiresSeconds=6
 export async function createFilebaseSignedPutRequest(env,objectKey,body,contentType="application/octet-stream"){
  const c=getConfig(env,"filebase");
  const bytes=body instanceof Uint8Array?body:new Uint8Array(body);
- const now=new Date(),amzDate=now.toISOString().replace(/[:-]|\\.\\d{3}/g,""),date=amzDate.slice(0,8);
+ const now=new Date(),amzDate=now.toISOString().replace(/[:-]|\.\d{3}/g,""),date=amzDate.slice(0,8);
  const scope=date+"/"+c.region+"/s3/aws4_request";
  const path="/"+enc(c.bucket)+"/"+encodePath(objectKey);
  const payloadHash=hex(await crypto.subtle.digest("SHA-256",bytes));
