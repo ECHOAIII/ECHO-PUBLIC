@@ -3566,8 +3566,8 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
  const route=selectModelRoute(lastUser?.content||"",false,cognitionPlan),model=route.models[0];
  if(model){
-  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\\n\\n"+buildCognitionInstruction(cognitionPlan)+"\\n\\n"+buildAgentInstruction(agentPlan)+"\\n\\n"+buildEvidenceInstruction(evidenceLedger)},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
-  if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\\n\\nمعلومات إضافية مرتبطة بطلبك:\\n"+context+"\\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
+  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
+  if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
   let streamSpecialists={used:false,roles:[],findings:[]};
   const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:false,cognitionPlan,agentPlan});
   if(streamSpecialistRoles.length){
@@ -3586,7 +3586,7 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
     });
     if(streamSpecialists.used){
      const packet=buildSharedAgentContext(streamSpecialists.findings,6000);
-     if(packet.used)streamMessages[0].content+="\\n\\n"+packet.text+"\\n\\nتحقق من ملاحظات المتخصصين مقابل الطلب الأصلي واحتفظ بأي خلاف جوهري.";
+     if(packet.used)streamMessages[0].content+="\n\n"+packet.text+"\n\nتحقق من ملاحظات المتخصصين مقابل الطلب الأصلي واحتفظ بأي خلاف جوهري.";
     }
    }catch(agentError){console.warn("ECHO streaming specialists unavailable; continuing with primary model.");}
   }
