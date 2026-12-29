@@ -35,9 +35,9 @@ export async function createFilebaseSignedPutRequest(env,objectKey,body,contentT
  const path="/"+enc(c.bucket)+"/"+encodePath(objectKey);
  const payloadHash=hex(await crypto.subtle.digest("SHA-256",bytes));
  const signedHeaders="content-type;host;x-amz-content-sha256;x-amz-date";
- const canonicalHeaders="content-type:"+String(contentType).trim()+"\\nhost:"+c.host+"\\nx-amz-content-sha256:"+payloadHash+"\\nx-amz-date:"+amzDate;
- const canonicalRequest=["PUT",path,"",canonicalHeaders,signedHeaders,payloadHash].join("\\n");
- const toSign=["AWS4-HMAC-SHA256",amzDate,scope,await sha256Hex(canonicalRequest)].join("\\n");
+ const canonicalHeaders="content-type:"+String(contentType).trim()+"\nhost:"+c.host+"\nx-amz-content-sha256:"+payloadHash+"\nx-amz-date:"+amzDate;
+ const canonicalRequest=["PUT",path,"",canonicalHeaders,signedHeaders,payloadHash].join("\n");
+ const toSign=["AWS4-HMAC-SHA256",amzDate,scope,await sha256Hex(canonicalRequest)].join("\n");
  const key=await signingKey(c.secret,date,c.region);
  const signature=hex(await hmac(key,toSign));
  return {
