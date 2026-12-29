@@ -23,7 +23,7 @@ assert.ok(worker.includes('fetchEvolution(env, expectedOrigin + "/health"'));
 assert.equal(config.services?.some(binding => binding.binding === "EVOLUTION" && binding.service === "echo-evolution"), true);
 assert.equal(worker.split("fetchEvolution(").length - 1, 4);
 assert.equal(config.d1_databases.length, 10);
-assert.equal(config.kv_namespaces?.some(binding => binding.binding === "FILE_STORAGE_KV" && !binding.id), true);
+assert.equal(config.kv_namespaces?.some(binding => binding.binding === "FILE_STORAGE_KV" && typeof binding.id === "string" && /^[a-f0-9]{32}$/i.test(binding.id)), true);
 assert.equal(config.r2_buckets, undefined);
 assert.equal(config.vars.CLOUDFLARE_ACCOUNT_ID, config.account_id);
 assert.equal(config.vars.EVOLUTION_REPORT_URL, "https://echo-evolution.khaled-alsawey-77.workers.dev/report");
