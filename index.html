@@ -2920,6 +2920,8 @@ function storageRemove(key){try{window.localStorage.removeItem(key);return true}
 
 let chats=[],activeId=null,files=[];
 let sessionToken=storageGet("echo_session_token")||"";
+let pendingRepairTracking=loadPendingRepairTracking();
+let repairPollTimer=null,repairPollCount=0;
 let turnstileToken="",widgetId=null,turnstileRendering=false;
 let sending=false,controller=null;
 let voiceMode=false,recognition=null,listening=false;
@@ -2934,6 +2936,75 @@ let echoAccount={
  recoveryCode:"",
  user:null
 };
+
+function loadPendingRepairTracking(){
+ try{
+  const value=JSON.parse(localStorage.getItem("echo_pending_repair_tracking")||"null");
+  if(value&&/^[a-f0-9]{40}$/.test(value.commitSha||"")&&/^inc_[a-f0-9]{20}$/.test(value.incidentKey||""))return value;
+ }catch(error){console.warn("Repair tracking read:",error)}
+ return null;
+}
+function savePendingRepairTracking(value){
+ if(!value||!/^[a-f0-9]{40}$/.test(value.commitSha||"")||!/^inc_[a-f0-9]{20}$/.test(value.incidentKey||""))return false;
+ const previous=pendingRepairTracking||{};
+ pendingRepairTracking={commitSha:value.commitSha,incidentKey:value.incidentKey,lastStatus:previous.lastStatus||""};
+ try{localStorage.setItem("echo_pending_repair_tracking",JSON.stringify(pendingRepairTracking));return true}
+ catch(error){console.warn("Repair tracking save:",error);return false}
+}
+function clearPendingRepairTracking(){
+ pendingRepairTracking=null;
+ try{localStorage.removeItem("echo_pending_repair_tracking")}catch(error){console.warn("Repair tracking clear:",error)}
+}
+function stopRepairStatusPolling(){
+ if(repairPollTimer)clearTimeout(repairPollTimer);
+ repairPollTimer=null;repairPollCount=0;
+}
+async function startRepairStatusPolling(){
+ if(!pendingRepairTracking?.commitSha||!sessionToken)return;
+ stopRepairStatusPolling();
+ const commitSha=pendingRepairTracking.commitSha;
+ const poll=async()=>{
+  if(!pendingRepairTracking||pendingRepairTracking.commitSha!==commitSha)return;
+  if(repairPollCount>=20)return;
+  repairPollCount++;
+  try{
+   const response=await fetch(API_URL+"/evolution/repair-status?commitSha="+encodeURIComponent(commitSha),{
+    method:"GET",headers:{Authorization:"Bearer "+sessionToken},cache:"no-store"
+   });
+   const data=await response.json().catch(()=>({}));
+   if(response.ok&&data.repairStatus){
+    const notice=consumeEvolutionRepair({repairStatus:data.repairStatus});
+    if(notice)addAssistant("**متابعة الإصلاح التلقائي:** "+notice);
+    if(["failed","deployment_verified","deployed_but_health_not_ready","invalid"].includes(data.repairStatus.status)){
+     stopRepairStatusPolling();return;
+    }
+   }
+  }catch(error){console.warn("Evolution repair status poll:",error)}
+  if(pendingRepairTracking)repairPollTimer=setTimeout(poll,15000);
+ };
+ repairPollTimer=setTimeout(poll,5000);
+}
+
+function consumeEvolutionRepair(data){
+ const tracking=data?.evolutionRepair?.repairTracking||data?.repairTracking;
+ if(tracking)savePendingRepairTracking(tracking);
+ const status=data?.evolutionRepairStatus||data?.repairStatus;
+ if(status&&typeof status.userNotice==="string"){
+  const current=pendingRepairTracking||tracking||null;
+  const changed=Boolean(current&&current.lastStatus!==status.status);
+  if(current){
+   current.lastStatus=status.status||current.lastStatus;
+   pendingRepairTracking=current;
+   try{localStorage.setItem("echo_pending_repair_tracking",JSON.stringify(current))}catch(error){console.warn("Repair status save:",error)}
+  }
+  if(["failed","deployment_verified","deployed_but_health_not_ready"].includes(status.status)||status.symptomResolution==="resolved")clearPendingRepairTracking();
+  return changed||!current?status.userNotice:"";
+ }
+ const notice=data?.evolutionRepair?.userNotice;
+ if(typeof notice==="string")return notice;
+ if(tracking)return "بدأ ECHO متابعة الإصلاح. سيتم التحقق من الفحوص والنشر قبل إعلان النتيجة.";
+ return "";
+}
 
 function makeId(){
  return crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2);
@@ -3540,6 +3611,7 @@ async function checkEchoSession(){
   echoAccount.user=data.user||data.profile||null;
   echoAccount.authenticated=true;echoAccount.ready=true;
   setAccountStatus("الحساب نشط");
+  if(pendingRepairTracking)void startRepairStatusPolling();
   return true;
  }catch(e){
   console.error("Session check:",e);
@@ -3800,6 +3872,7 @@ async function requestReply(prepared){
    sessionToken,
    memoryConsent:$("memoryConsent").checked
   };
+  if(pendingRepairTracking?.commitSha)body.repairCommitSha=pendingRepairTracking.commitSha;
   if(voiceMode){body.voiceMode=true;if(voiceLastLanguage!=="und"){body.voiceLanguage=voiceLastLanguage;body.voiceDialect=voiceLastDialect;}}
   if(chat.conversationId)body.conversationId=chat.conversationId;
 
@@ -3813,6 +3886,12 @@ async function requestReply(prepared){
   const data=await response.json().catch(()=>({}));
 
   if(!response.ok){
+   const repairNotice=consumeEvolutionRepair(data);
+   if(repairNotice){
+    $("typing")?.remove();
+    addAssistant("**متابعة الإصلاح التلقائي:** "+repairNotice);
+   }
+   if(pendingRepairTracking)void startRepairStatusPolling();
    if(response.status===401){
     clearSession();
     showRecoveryForm("انتهت صلاحية جلستك. استرد الحساب للمتابعة.");
@@ -3828,9 +3907,12 @@ async function requestReply(prepared){
 
   const reply=data.reply||data.response||data.message;
   if(!reply)throw Error("لم يصل رد من ECHO");
+  const repairNotice=consumeEvolutionRepair(data);
+  if(pendingRepairTracking)void startRepairStatusPolling();
+  const visibleReply=repairNotice?reply+"\\n\\n**متابعة الإصلاح التلقائي:** "+repairNotice:reply;
 
   $("typing")?.remove();
-  addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null});
+  addAssistant(visibleReply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null});
   if(data.memorySaveQueued===true && body.memoryConsent===true){
    void pollPendingMemorySuggestions();
   }
