@@ -1,5 +1,6 @@
 // Private S3-compatible object storage for Cloudflare Workers.
 // New objects use Filebase; legacy object keys continue using Backblaze B2.
+// Keep this module on the deployment build path so storage-provider changes ship with the Worker.
 const encoder=new TextEncoder();
 function hex(bytes){return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")}
 function enc(value){return encodeURIComponent(String(value)).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase())}
