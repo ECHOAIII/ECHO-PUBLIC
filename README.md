@@ -15,10 +15,10 @@ GitHub Pages publishes the frontend. The Cloudflare Worker is deployed manually 
 
 ## Current voice and assistant behavior
 - Arabic-first assistant with mathematics, software engineering, and global geography specialist instructions.
-- Current free voice path: browser microphone recording, Cloudflare Workers AI Whisper speech-to-text when available, and browser-installed speech synthesis for spoken replies.
+- Current free voice path: browser microphone recording, Cloudflare Workers AI Whisper speech-to-text, and browser speech synthesis. For simple voice turns, the chat response now streams to the UI and speech synthesis speaks completed sentence chunks while later text is still arriving; this is incremental browser TTS, not cloud-generated audio streaming.
 - If cloud transcription is unavailable, the frontend can fall back to the browser SpeechRecognition API when the browser supports it.
 - The Gemini Live session endpoints and additional provider integrations are experimental code paths; they are not the active default voice experience.
-- Voice turns in the active fallback path use the regular authenticated chat route, so successful text exchanges are saved through the existing conversation flow.
+- Voice turns in the active fallback path use the regular authenticated chat route and the same server-side streaming response path as text chat when no files, images, web search, or task plan are involved. The Worker keeps voice routing on the fast model path and skips specialist fan-out to protect first-token latency. Successful text exchanges are saved through the existing conversation flow.
 - Existing account, memory consent, conversation, Turnstile, and D1 structure retained.
 - No automatic database schema changes.
 
