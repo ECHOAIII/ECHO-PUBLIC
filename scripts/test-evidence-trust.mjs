@@ -73,7 +73,7 @@ assert.equal(empty.counts.attachments, 0);
 assert.equal(empty.counts.searchSources, 0);
 
 const huge = buildEvidenceLedger({
-  attachments: [{ name: "large.txt", text: "x".repeat(30000) }]
+  attachments: Array.from({ length: 20 }, (_, index) => ({ name: "large-" + index + ".txt", text: "x".repeat(800) }))
 });
 assert.ok(huge.text.length <= 14000);
 assert.ok(huge.text.includes("[LEDGER_TRUNCATED]"));
