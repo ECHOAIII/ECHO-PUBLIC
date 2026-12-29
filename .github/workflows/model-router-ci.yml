@@ -8,6 +8,7 @@ on:
       - "wrangler.jsonc"
       - "scripts/test-model-router.mjs"
       - "scripts/test-b2-storage.mjs"
+      - "src/files/filebase-s3-client.js"
       - "src/research/search-intent.mjs"
       - "src/brain/orchestrator.js"
       - "src/brain/agent-orchestrator.js"
@@ -40,6 +41,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install AWS SDK S3 client for Worker bundling and tests
+        run: npm install --no-save --package-lock=false --ignore-scripts @aws-sdk/client-s3@3.800.0
       - name: Check Worker module syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
       - name: Test B2 and Filebase presigned URL contracts
