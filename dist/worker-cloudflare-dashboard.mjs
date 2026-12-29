@@ -5675,7 +5675,18 @@ var worker_cloudflare_editor_default = {
             errorType: error?.name || "Error"
           };
           console.error("B2 upload diagnostic:", JSON.stringify(diagnostic));
-          throw new EchoError("\u062A\u0639\u0630\u0631 \u0631\u0641\u0639 \u0627\u0644\u0645\u0644\u0641 \u0625\u0644\u0649 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A. \u0631\u0645\u0632 \u0627\u0644\u062A\u0634\u062E\u064A\u0635: " + b2Stage + ". \u0623\u0639\u062F \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629\u060C \u0648\u0625\u0630\u0627 \u062A\u0643\u0631\u0631 \u0627\u0644\u062E\u0637\u0623 \u0623\u0631\u0633\u0644 \u0627\u0644\u0631\u0645\u0632 \u0644\u0644\u062F\u0639\u0645.", 502);
+          const providerStatus = Number.isInteger(diagnostic.status) ? diagnostic.status : null;
+          const providerCode = sanitizeB2DiagnosticText(diagnostic.code || (providerStatus ? "HTTP_" + providerStatus : diagnostic.code || "UNKNOWN"));
+          const requestId = sanitizeB2DiagnosticText(diagnostic.requestId || "");
+          const visibleDetails = [
+            providerStatus ? "HTTP " + providerStatus : null,
+            providerCode,
+            requestId ? "Request ID " + requestId : null
+          ].filter(Boolean).join(" | ");
+          throw new EchoError(
+            "\u062A\u0639\u0630\u0631 \u0631\u0641\u0639 \u0627\u0644\u0645\u0644\u0641 \u0625\u0644\u0649 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A. \u0627\u0644\u0645\u0631\u062D\u0644\u0629: " + b2Stage + ". \u062A\u0641\u0627\u0635\u064A\u0644 B2: " + visibleDetails + ". \u0623\u0631\u0633\u0644 \u0647\u0630\u0647 \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0644\u0644\u062F\u0639\u0645.",
+            502
+          );
         }
       }
       if (path === "/files/upload-url") {
