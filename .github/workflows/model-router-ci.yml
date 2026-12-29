@@ -7,6 +7,7 @@ on:
       - "worker-cloudflare-editor.js"
       - "wrangler.jsonc"
       - "scripts/test-model-router.mjs"
+      - "scripts/test-streaming-voice-contract.mjs"
       - ".github/workflows/model-router-ci.yml"
   push:
     branches: [main, echo-brain-fast-path]
