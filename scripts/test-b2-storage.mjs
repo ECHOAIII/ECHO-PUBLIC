@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createB2PresignedUrl, createFilebasePresignedUrl } from "../b2-storage.js";
+import { createB2PresignedUrl, createFilebasePresignedUrl, createFilebaseSignedPutRequest } from "../b2-storage.js";
 
 const validEnv = {
   B2_KEY_ID: "test-key-id",
@@ -71,5 +71,20 @@ assert.equal(filebaseParsed.searchParams.get("X-Amz-SignedHeaders"), "host");
 assert.equal(filebaseParsed.searchParams.get("X-Amz-Credential").startsWith("filebase-test-key/"), true);
 assert.match(filebaseParsed.searchParams.get("X-Amz-Credential"), /\/auto\/s3\/aws4_request$/);
 assert.match(filebaseParsed.searchParams.get("X-Amz-Signature") || "", /^[a-f0-9]{64}$/);
+
+const putBytes = new TextEncoder().encode("ECHO Filebase authenticated PUT test");
+const signedPut = await createFilebaseSignedPutRequest(
+  filebaseEnv,
+  "filebase/test-visitor/test-file-id",
+  putBytes,
+  "text/plain"
+);
+const putUrl = new URL(signedPut.url);
+assert.equal(putUrl.origin, "https://s3.filebase.io");
+assert.equal(putUrl.pathname, "/echo-private-storage/filebase/test-visitor/test-file-id");
+assert.match(signedPut.headers.Authorization, /^AWS4-HMAC-SHA256 Credential=filebase-test-key\\/\\d{8}\\/auto\\/s3\\/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=[a-f0-9]{64}$/);
+assert.equal(signedPut.headers["Content-Type"], "text/plain");
+assert.equal(signedPut.headers["X-Amz-Content-Sha256"], Buffer.from(await crypto.subtle.digest("SHA-256", putBytes)).toString("hex"));
+assert.match(signedPut.headers["X-Amz-Date"], /^\\d{8}T\\d{6}Z$/);
 
 console.log("B2 and Filebase presigned URL contract tests passed.");
