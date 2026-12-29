@@ -6622,11 +6622,6 @@ var worker_cloudflare_editor_default = {
         if (taskPlan?.intent === "calculation" && calculationResult?.supported) {
           taskPlan = completeTaskStep(taskPlan, "step-4", "\u062A\u0645 \u0639\u0631\u0636 \u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u062D\u0633\u0627\u0628 \u0644\u0644\u0645\u0633\u062A\u062E\u062F\u0645.");
         }
-        if (taskPlan) {
-          const statusLabels = { planned: "\u0645\u062E\u0637\u0637\u0629", running: "\u0642\u064A\u062F \u0627\u0644\u062A\u0646\u0641\u064A\u0630", completed: "\u0627\u0643\u062A\u0645\u0644\u062A", failed: "\u0641\u0634\u0644\u062A", blocked: "\u0645\u062A\u0648\u0642\u0641\u0629 \u0644\u062D\u064A\u0646 \u0645\u0639\u0627\u0644\u062C\u0629 \u0627\u0644\u0633\u0628\u0628" };
-          const stepLabels = { pending: "\u0644\u0645 \u062A\u0628\u062F\u0623", running: "\u0642\u064A\u062F \u0627\u0644\u062A\u0646\u0641\u064A\u0630", completed: "\u0627\u0643\u062A\u0645\u0644\u062A", failed: "\u0641\u0634\u0644\u062A", blocked: "\u0645\u062A\u0648\u0642\u0641\u0629" };
-          finalReply += "\n\n### \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0645\u0647\u0645\u0629 \u2014 " + (statusLabels[taskPlan.status] || "\u0642\u064A\u062F \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629") + "\n" + taskPlan.steps.map((step) => "- [" + (stepLabels[step.status] || step.status) + "] " + step.title).join("\n");
-        }
         await saveConversationMessages(
           env,
           visitorId,
