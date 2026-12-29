@@ -3710,7 +3710,7 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
   const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:false,cognitionPlan,agentPlan});
   // Keep the streaming first-token path on the primary model by default.
   // Specialist fan-out is available only when explicitly requested.
-  if(body.enableSpecialists===true && streamSpecialistRoles.length){
+  if(env.ECHO_ENABLE_SPECIALISTS === "true" && streamSpecialistRoles.length){
    try{
     streamSpecialists=await runBoundedSpecialistAgents({
      runModel:(selectedModel,requestOptions)=>env.AI.run(selectedModel,requestOptions),
