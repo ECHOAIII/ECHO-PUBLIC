@@ -11,7 +11,12 @@ const yes = [
   "Who won the match yesterday?",
   "افتح الرابط https://example.com",
   "ما أحدث إصدار من Node.js؟",
-  "موعد مباراة الأهلي القادمة"
+  "موعد مباراة الأهلي القادمة",
+  "فيه ايه في كوبا؟",
+  "Who won the match yesterday?",
+  "Compare current prices for laptops",
+  "ما آخر تطورات الذكاء الاصطناعي؟",
+  "نتيجة الزمالك وبيراميدز"
 ];
 for (const value of yes) assert.equal(shouldSearchWeb(value), true, "Expected search: " + value);
 
