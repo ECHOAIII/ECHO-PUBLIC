@@ -13,14 +13,18 @@ function Run-Wrangler {
 }
 
 function Put-Secret {
-  param([string]$Name)
-  if ((Read-Host "Configure or replace $Name? Type Y to continue") -cne "Y") { return }
+  param([string]$Name, [string]$WorkerName = "")
+  if ((Read-Host "Configure or replace $Name on $($WorkerName -or 'echo-api')? Type Y to continue") -cne "Y") { return }
   $secure = Read-Host "Enter $Name (hidden)" -AsSecureString
   if ($secure.Length -lt 1) { throw "Secret cannot be empty." }
   $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
   try {
     $value = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-    $value | & npx --yes wrangler secret put $Name --config $Config
+    if ($WorkerName) {
+      $value | & npx --yes wrangler secret put $Name --name $WorkerName
+    } else {
+      $value | & npx --yes wrangler secret put $Name --config $Config
+    }
     if ($LASTEXITCODE -ne 0) { throw "Failed to save $Name." }
   } finally {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
@@ -54,9 +58,33 @@ try {
     Write-Host "Skipped B2 metadata migration." -ForegroundColor DarkYellow
   }
 
+  Write-Host "Optional service credentials..." -ForegroundColor Yellow
   Put-Secret "ELEVENLABS_API_KEY"
   Put-Secret "ELEVENLABS_VOICE_ID"
   Put-Secret "BROWSER_RUN_API_TOKEN"
+  Put-Secret "GITHUB_TOKEN" "echo-evolution"
+  Put-Secret "EVOLUTION_DB_ADMIN_SECRET" "echo-evolution"
+
+  if ((Read-Host "Type ROTATE to generate one new private HMAC key and synchronize it to both Workers") -ceq "ROTATE") {
+    $bytes = New-Object byte[] 48
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+      $rng.GetBytes($bytes)
+      $shared = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+    } finally {
+      $rng.Dispose()
+      [Array]::Clear($bytes, 0, $bytes.Length)
+    }
+    try {
+      $shared | & npx --yes wrangler secret put EVOLUTION_INGEST_SECRET --name echo-evolution
+      if ($LASTEXITCODE -ne 0) { throw "Could not synchronize the Evolution ingestion secret." }
+      $shared | & npx --yes wrangler secret put EVOLUTION_INGEST_SECRET --config $Config
+      if ($LASTEXITCODE -ne 0) { throw "Could not synchronize the ECHO API ingestion secret." }
+    } finally {
+      $shared = $null
+    }
+    Write-Host "A new shared HMAC secret was synchronized to both Workers. The value was not displayed." -ForegroundColor Green
+  }
 
   Write-Host "Before browser uploads, configure private B2 bucket CORS:" -ForegroundColor Yellow
   Write-Host "Origin https://echoaiii.github.io; operations PUT, HEAD, GET; header Content-Type; expose ETag and Content-Length."
