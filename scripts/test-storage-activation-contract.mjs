@@ -53,7 +53,7 @@ const kvStorage = fs.readFileSync(new URL("../src/files/private-file-kv.js", imp
 assert.match(worker, /import \{ isPrivateFileKvConfigured, putPrivateFileKv, getPrivateFileKv, headPrivateFileKv, deletePrivateFileKv \}/);
 assert.match(worker, /startsWith\("kv\/"\)/);
 assert.match(worker, /activeUploadProvider: privateKvConfigured \? "cloudflare-workers-kv"/);
-assert.match(kvStorage, /env\.FILE_STORAGE_KV\.put/);
-assert.match(kvStorage, /env\.FILE_STORAGE_KV\.getWithMetadata/);
-assert.match(kvStorage, /env\.FILE_STORAGE_KV\.delete/);
+assert.match(kvStorage, /requireKv\(env\)\.put/);
+assert.match(kvStorage, /requireKv\(env\)\.getWithMetadata/);
+assert.match(kvStorage, /requireKv\(env\)\.delete/);
 assert.doesNotMatch(worker, /DROP\s+(?:TABLE|DATABASE)/i);
