@@ -87,4 +87,16 @@ assert.ok(workerSource.includes('env.ECHO_ENABLE_SPECIALISTS === "true" && strea
 assert.ok(workerSource.includes("options.enableQualityReview === true"), "Second-pass quality review must be opt-in.");
 assert.ok(workerSource.includes("[...new Set([...preferredIds, ...remainingIds])].slice(0, 3)"), "Fallback chain must be capped at three models.");
 
+// Operational telemetry must remain content-free and expose end-to-end timings.
+assert.ok(workerSource.includes('function emitOperationalMetric(event, fields = {})'), "Structured operational telemetry helper is required.");
+assert.ok(workerSource.includes('"ECHO_METRIC " + JSON.stringify(metric)'), "Telemetry must use a stable searchable log prefix.");
+assert.ok(workerSource.includes('emitOperationalMetric("chat_context_ready"'), "Context-stage metrics are required.");
+assert.ok(workerSource.includes('emitOperationalMetric("generation_completed"'), "Generation success metrics are required.");
+assert.ok(workerSource.includes('emitOperationalMetric("generation_failed"'), "Generation failure metrics are required.");
+assert.ok(workerSource.includes('emitOperationalMetric("stream_completed"'), "Streaming completion metrics are required.");
+assert.ok(workerSource.includes('firstTokenEndToEndMs=Date.now()-requestStartedAt'), "Streaming first-token timing must include provider setup.");
+assert.ok(workerSource.includes('selectedModel'), "Telemetry must identify the model that actually answered.");
+assert.ok(workerSource.includes('fallbackCount: Math.max(0, modelAttempts - 1)'), "Telemetry must expose model fallback count.");
+assert.ok(!/emitOperationalMetric\("[^"]+",\s*\{[^}]*\b(?:userText|finalReply|visitorId|conversationId|prompt|reply)\s*:/s.test(workerSource), "Telemetry must not receive user content or identifiers.");
+
 console.log("ECHO model-router regression tests passed.");
