@@ -1134,9 +1134,9 @@ function planAgentTeam(cognitionPlan = {}) {
     mode: "bounded_parallel_specialists",
     roles: uniqueRoles,
     maxRoles: 5,
-    independentModelCalls: "up_to_2_parallel_plus_synthesis",
-    maxParallelSpecialists: 2,
-    note: "\u0641\u064A \u0627\u0644\u0645\u0647\u0627\u0645 \u0627\u0644\u0645\u0639\u0642\u062F\u0629 \u0642\u062F \u064A\u0639\u0645\u0644 \u0645\u062A\u062E\u0635\u0635\u0627\u0646 \u0628\u0627\u0633\u062A\u062F\u0639\u0627\u0621\u064A\u0646 \u0645\u0646\u0641\u0635\u0644\u064A\u0646 \u0648\u0645\u062A\u0648\u0627\u0632\u064A\u064A\u0646\u060C \u062B\u0645 \u064A\u0633\u062A\u0644\u0645 \u0627\u0644\u0645\u0646\u0633\u0642 \u0627\u0644\u0646\u062A\u0627\u0626\u062C. \u0627\u0644\u0645\u0647\u0627\u0645 \u0627\u0644\u0639\u0627\u062F\u064A\u0629 \u0648\u0627\u0644\u0635\u0648\u062A\u064A\u0629 \u0644\u0627 \u062A\u0634\u063A\u0644 \u0627\u0644\u0641\u0631\u064A\u0642."
+    independentModelCalls: "up_to_4_parallel_plus_synthesis",
+    maxParallelSpecialists: 4,
+    note: "\u0641\u064A \u0627\u0644\u0645\u0647\u0627\u0645 \u0627\u0644\u0645\u0639\u0642\u062F\u0629 \u0642\u062F \u064A\u0639\u0645\u0644 \u062D\u062A\u0649 \u0623\u0631\u0628\u0639\u0629 \u0645\u062A\u062E\u0635\u0635\u064A\u0646 \u0645\u0633\u062A\u0642\u0644\u064A\u0646 \u0628\u0627\u0644\u062A\u0648\u0627\u0632\u064A\u060C \u062B\u0645 \u064A\u062F\u0645\u062C \u0627\u0644\u0645\u0646\u0633\u0642 \u0627\u0644\u0646\u062A\u0627\u0626\u062C \u0648\u064A\u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u062A\u0639\u0627\u0631\u0636\u0627\u062A. \u0627\u0644\u0645\u0647\u0627\u0645 \u0627\u0644\u0639\u0627\u062F\u064A\u0629 \u0648\u0627\u0644\u0635\u0648\u062A\u064A\u0629 \u0644\u0627 \u062A\u0634\u063A\u0644 \u0627\u0644\u0641\u0631\u064A\u0642."
   };
 }
 function buildAgentInstruction(agentPlan) {
@@ -1208,11 +1208,7 @@ var SPECIALIST_GUIDANCE = {
 function selectIndependentSpecialists({ voiceMode = false, cognitionPlan = {}, agentPlan = {} } = {}) {
   if (voiceMode || cognitionPlan.complexity !== "high" || !Array.isArray(agentPlan.roles)) return [];
   const eligible = agentPlan.roles.filter((role) => Object.hasOwn(SPECIALIST_GUIDANCE, role));
-  const primaryRoles = eligible.filter((role) => role !== "reviewer");
-  if (eligible.includes("reviewer")) {
-    return [...primaryRoles.slice(0, 1), "reviewer"];
-  }
-  return primaryRoles.slice(0, 2);
+  return [...new Set(eligible)].slice(0, 4);
 }
 async function runBoundedSpecialistAgents({
   runModel,
@@ -1223,7 +1219,7 @@ async function runBoundedSpecialistAgents({
   buildRequestOptions,
   extractReply
 } = {}) {
-  const selected = Array.isArray(roles) ? roles.filter((role) => Object.hasOwn(SPECIALIST_GUIDANCE, role)).slice(0, 2) : [];
+  const selected = Array.isArray(roles) ? roles.filter((role) => Object.hasOwn(SPECIALIST_GUIDANCE, role)).slice(0, 4) : [];
   if (!selected.length || typeof runModel !== "function" || typeof buildRequestOptions !== "function" || typeof extractReply !== "function" || !model && typeof modelsForRole !== "function") {
     return { used: false, roles: [], findings: [] };
   }
@@ -3092,6 +3088,16 @@ function classifyConversationMessage(value) {
 function isConversationalMessage(value) {
   return classifyConversationMessage(value) !== null;
 }
+var SEARCH_PREFIX = /^(?:(?:من فضلك|لو سمحت|ممكن)\\s+)?(?:ابحث(?:\\s+لي)?(?:\\s+عن)?|دور\\s+على|دوّر\\s+على|هات\\s+مصادر|اعثر\\s+على|فتش\\s+عن|search(?:\\s+for)?|find(?:\\s+me)?|look\\s+up)\\s*/iu;
+var QUESTION_FILLERS = /\\b(?:ما|ماذا|هل|ايه|إيه|عايز\\s+اعرف|اريد\\s+معرفة|what|who|when|where|why|how|latest|current)\\b/giu;
+function buildSearchQueryVariants(value, maxVariants = 2) {
+  const original = String(value || "").replace(/\\s+/g, " ").trim().slice(0, 500);
+  if (!original) return [];
+  const compact = original.replace(SEARCH_PREFIX, "").replace(QUESTION_FILLERS, " ").replace(/[؟?!.,،؛:()[\\]{}"']/g, " ").replace(/\\s+/g, " ").trim().slice(0, 420);
+  const variants = [original];
+  if (compact.length >= 8 && compact.toLocaleLowerCase() !== original.toLocaleLowerCase()) variants.push(compact);
+  return [...new Set(variants)].slice(0, Math.max(1, Math.min(Number(maxVariants) || 2, 2)));
+}
 function shouldSearchWeb(value, options = {}) {
   const text = typeof value === "string" ? value.trim() : "";
   if (!text) return false;
@@ -4599,8 +4605,7 @@ function extractPageLinks(html, baseUrl, limit = 4) {
   return found.slice(0, limit);
 }
 async function planResearchQueries(env, userText) {
-  const query = String(userText || "").replace(/\s+/g, " ").trim().slice(0, 500);
-  return query ? [query] : [];
+  return buildSearchQueryVariants(userText, 2);
 }
 async function searchPublicWeb(env, userText) {
   const startedAt = Date.now();
@@ -4619,7 +4624,9 @@ async function searchPublicWeb(env, userText) {
       searchDuckDuckGo,
       searchMojeek
     ];
-    const engineRuns = await Promise.all(engineFunctions.map((search) => search(queries[0])));
+    const engineRuns = await Promise.all(engineFunctions.map(
+      (search, index) => search(queries[index % queries.length])
+    ));
     const candidates = directUrls.map((url) => ({ title: "\u0631\u0627\u0628\u0637 \u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645", url, engine: "Direct URL", direct: true }));
     for (const run of engineRuns) for (const item of run.results || []) {
       if (!candidates.some((existing) => existing.url === item.url)) candidates.push(item);
