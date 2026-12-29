@@ -46,6 +46,9 @@ if (html.includes('id="saveFilesToCloud"') || html.includes("حفظ نسخة م�
 if (!html.includes("if(chosen.length){") || !html.includes("await uploadFileToCloud(file)")) {
   throw new Error("Attached files must be saved to cloud storage automatically.");
 }
+if (!html.includes("const fileBuffer=await file.arrayBuffer()") || html.includes("const dataUrl=await dataUrl(file)")) {
+  throw new Error("Cloud uploads must encode file bytes without a shadowed dataUrl binding.");
+}
 if (html.includes("حتى 5MB لكل ملف")) {
   throw new Error("The obsolete per-file size note must not appear in the composer.");
 }
