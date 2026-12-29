@@ -7,7 +7,7 @@ assert.ok(coding.roles.includes("programmer"));
 assert.ok(coding.roles.includes("reviewer"));
 assert.equal(coding.mode, "bounded_parallel_specialists");
 assert.equal(coding.independentModelCalls, "up_to_2_parallel_plus_synthesis");
-assert.equal(coding.maxParallelSpecialists, 2);
+assert.equal(coding.maxParallelSpecialists, 4);
 
 const research = planAgentTeam(planCognition({ text: "ابحث عن مصادر علمية موثوقة" }));
 assert.ok(research.roles.includes("researcher"));
@@ -117,11 +117,11 @@ const selectedTeam = selectIndependentSpecialists({
   cognitionPlan: { complexity: "high" },
   agentPlan: { roles: ["coordinator", "programmer", "analyst", "reviewer"] }
 });
-assert.deepEqual(selectedTeam, ["programmer", "reviewer"]);
+assert.deepEqual(selectedTeam, ["programmer", "analyst", "reviewer"]);
 assert.deepEqual(selectIndependentSpecialists({
   cognitionPlan: { complexity: "high" },
   agentPlan: { roles: ["coordinator", "researcher", "analyst", "reviewer"] }
-}), ["researcher", "reviewer"]);
+}), ["researcher", "analyst", "reviewer"]);
 assert.deepEqual(selectIndependentSpecialists({
   voiceMode: true,
   cognitionPlan: { complexity: "high" },
@@ -146,10 +146,10 @@ const teamResult = await runBoundedSpecialistAgents({
   buildRequestOptions: (model, messages) => ({ messages, max_tokens: 4096 }),
   extractReply: result => result.response
 });
-assert.equal(parallelCalls, 2);
+assert.equal(parallelCalls, 3);
 assert.equal(teamResult.used, true);
-assert.deepEqual(teamResult.roles, ["programmer", "analyst"]);
-assert.equal(teamResult.findings.length, 2);
+assert.deepEqual(teamResult.roles, ["programmer", "analyst", "researcher"]);
+assert.equal(teamResult.findings.length, 3);
 
 const partialTeam = await runBoundedSpecialistAgents({
   runModel: async (model, options) => {
