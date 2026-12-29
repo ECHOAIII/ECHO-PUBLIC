@@ -18,7 +18,7 @@ on:
       - "scripts/test-moondream-vision.mjs"
       - ".github/workflows/model-router-ci.yml"
   push:
-    branches: [main, echo-brain-fast-path]
+    branches: [main, echo-brain-fast-path, unified-evidence-context-v1]
     paths:
       - "worker-cloudflare-editor.js"
       - ".github/workflows/model-router-ci.yml"
