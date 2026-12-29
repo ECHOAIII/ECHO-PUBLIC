@@ -3063,7 +3063,7 @@ async function verifyLegacySession(token, secret) {
 // worker-cloudflare-editor.js
 var MODEL = "@cf/zai-org/glm-4.7-flash";
 var REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-var MODEL_ROUTER_VERSION = "2.0.0";
+var MODEL_ROUTER_VERSION = "2.1.0";
 var MODEL_REGISTRY = [
   { id: MODEL, role: "fast multilingual default", tags: ["fast", "general", "arabic", "reasoning", "code"], priority: 100 },
   { id: REASONING_MODEL, role: "deep reasoning and vision", tags: ["reasoning", "research", "vision", "general", "arabic"], priority: 96 },
@@ -3079,7 +3079,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.7";
+var VERSION = "12.9";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -4361,7 +4361,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
   const userText = getModelRoutingText(userContent);
   if (voiceMode) {
     const voiceFallbacks = ["@cf/openai/gpt-oss-20b", "@cf/ibm-granite/granite-4.0-h-micro", REASONING_MODEL];
-    return { primary: MODEL, fallback: voiceFallbacks[0], models: [MODEL, ...voiceFallbacks], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
+    return { primary: MODEL, fallback: voiceFallbacks[0], models: [MODEL, ...voiceFallbacks.slice(0, 2)], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
   }
   const reasoningEffort = cognitionPlan?.reasoningEffort || getReasoningEffort(userText);
   const taskTags = cognitionPlan?.tags?.length ? new Set(cognitionPlan.tags) : classifyModelTask(userContent);
@@ -4418,7 +4418,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
     ];
   }
   const remainingIds = MODEL_REGISTRY.slice().sort((a, b) => b.priority - a.priority).map((model) => model.id);
-  const models = [.../* @__PURE__ */ new Set([...preferredIds, ...remainingIds])];
+  const models = [.../* @__PURE__ */ new Set([...preferredIds, ...remainingIds])].slice(0, 3);
   return {
     primary: models[0] || MODEL,
     fallback: models[1] || REASONING_MODEL,
@@ -4491,7 +4491,7 @@ async function generateReply(env, messages, context, options = {}) {
   const candidates = route.models;
   let specialistTeam = { used: false, roles: [], findings: [] };
   const specialistRoles = selectIndependentSpecialists({ voiceMode, cognitionPlan, agentPlan });
-  if (specialistRoles.length && candidates.length) {
+  if (options.enableSpecialists === true && specialistRoles.length && candidates.length) {
     try {
       specialistTeam = await runBoundedSpecialistAgents({
         runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
@@ -4526,7 +4526,7 @@ async function generateReply(env, messages, context, options = {}) {
       );
       reply = extractModelReply(result);
       if (typeof reply === "string" && reply.trim()) {
-        if (!specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
+        if (options.enableQualityReview === true && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           try {
             const reviewResult = await runBoundedAgentReview({
               runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
@@ -5820,18 +5820,22 @@ var worker_cloudflare_editor_default = {
         }
         taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
         evidenceLedger = buildEvidenceLedger({ memories, attachments, imageAnalysis, webSearch, imageCount: images.length, calculationResult });
-        if (body.stream === true && body.voiceMode !== true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan) {
+        if (body.stream === true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan) {
           const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
-          const route = selectModelRoute(lastUser?.content || "", false, cognitionPlan), model = route.models[0];
+          const streamVoiceMode = body.voiceMode === true;
+          const route = selectModelRoute(lastUser?.content || "", streamVoiceMode, cognitionPlan), model = route.models[0];
           if (model) {
-            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(evidenceLedger) }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
+            const voiceLanguage = typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage) ? body.voiceLanguage.toLowerCase() : "";
+            const voiceDialect = typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "";
+            const voiceStreamInstruction = streamVoiceMode ? "\n\n\u0647\u0630\u0647 \u0625\u062C\u0627\u0628\u0629 \u0645\u062D\u0627\u062F\u062B\u0629 \u0635\u0648\u062A\u064A\u0629 \u0645\u062A\u062F\u0641\u0642\u0629. \u0627\u0633\u062A\u062E\u062F\u0645 \u0644\u063A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0648\u0644\u0647\u062C\u062A\u0647 \u0627\u0644\u0645\u062D\u062F\u062F\u0629 \u0625\u0646 \u062A\u0648\u0641\u0631\u062A\u060C \u0648\u0627\u0628\u062F\u0623 \u0645\u0628\u0627\u0634\u0631\u0629\u060C \u0648\u0627\u062C\u0639\u0644 \u0627\u0644\u062C\u0645\u0644 \u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0633\u0647\u0644\u0629 \u0627\u0644\u0646\u0637\u0642\u060C \u0648\u0644\u0627 \u062A\u0636\u0639 \u062C\u062F\u0627\u0648\u0644 \u0623\u0648 \u062A\u0646\u0633\u064A\u0642 Markdown \u0645\u0639\u0642\u062F\u064B\u0627. \u0644\u0627 \u062A\u062E\u062A\u0635\u0631 \u0627\u0644\u0641\u0643\u0631\u0629 \u0627\u062E\u062A\u0635\u0627\u0631\u064B\u0627 \u0645\u062E\u0644\u064B\u0627." + (voiceLanguage ? "\n\u0644\u063A\u0629 \u0627\u0644\u0643\u0644\u0627\u0645 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629: " + voiceLanguage + "." : "") + (voiceDialect ? "\n\u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629: " + voiceDialect + "." : "") : "";
+            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(evidenceLedger) + voiceStreamInstruction }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
             if (context) {
               const ix = streamMessages.map((m) => m.role).lastIndexOf("user");
               if (ix >= 0) streamMessages[ix].content += "\n\n\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0637\u0644\u0628\u0643:\n" + context + "\n\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0648\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u062D\u062A\u0648\u0649 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F.";
             }
             let streamSpecialists = { used: false, roles: [], findings: [] };
-            const streamSpecialistRoles = selectIndependentSpecialists({ voiceMode: false, cognitionPlan, agentPlan });
-            if (streamSpecialistRoles.length) {
+            const streamSpecialistRoles = selectIndependentSpecialists({ voiceMode: streamVoiceMode, cognitionPlan, agentPlan });
+            if (!streamVoiceMode && env.ECHO_ENABLE_SPECIALISTS === "true" && streamSpecialistRoles.length) {
               try {
                 streamSpecialists = await runBoundedSpecialistAgents({
                   runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
@@ -5854,7 +5858,7 @@ var worker_cloudflare_editor_default = {
               }
             }
             try {
-              const provider = await env.AI.run(model, { ...getModelRequestOptions(model, streamMessages, route.reasoningEffort, false), stream: true });
+              const provider = await env.AI.run(model, { ...getModelRequestOptions(model, streamMessages, route.reasoningEffort, streamVoiceMode), stream: true });
               if (provider && typeof provider.getReader === "function") {
                 const encoder2 = new TextEncoder(), bodyStream = new ReadableStream({ async start(controller) {
                   const streamStartedAt = Date.now(), reader = provider.getReader(), decoder = new TextDecoder();
