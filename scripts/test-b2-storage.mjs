@@ -69,7 +69,7 @@ assert.equal(filebaseParsed.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA2
 assert.equal(filebaseParsed.searchParams.get("X-Amz-Expires"), "300");
 assert.equal(filebaseParsed.searchParams.get("X-Amz-SignedHeaders"), "host");
 assert.equal(filebaseParsed.searchParams.get("X-Amz-Credential").startsWith("filebase-test-key/"), true);
-assert.match(filebaseParsed.searchParams.get("X-Amz-Credential"), /\\/auto\\/s3\\/aws4_request$/);
+assert.match(filebaseParsed.searchParams.get("X-Amz-Credential"), /\/auto\/s3\/aws4_request$/);
 assert.match(filebaseParsed.searchParams.get("X-Amz-Signature") || "", /^[a-f0-9]{64}$/);
 
 console.log("B2 and Filebase presigned URL contract tests passed.");
