@@ -83,6 +83,38 @@ const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
 const VERSION = "12.7";
 
+async function inspectEvolutionHealth(env) {
+  const reportUrl = env.EVOLUTION_REPORT_URL;
+  const dependencyUrl = env.EVOLUTION_DEPENDENCY_URL;
+  const configured = Boolean(reportUrl && dependencyUrl && env.EVOLUTION_INGEST_SECRET);
+  if (!configured) return { configured: false, reachable: false, status: "not_configured" };
+  try {
+    const report = new URL(reportUrl);
+    const dependency = new URL(dependencyUrl);
+    const expectedOrigin = "https://echo-evolution.khaled-alsawey-77.workers.dev";
+    if (report.origin !== expectedOrigin || report.pathname !== "/report" ||
+        dependency.origin !== expectedOrigin || dependency.pathname !== "/dependencies") {
+      return { configured: false, reachable: false, status: "invalid_endpoint_configuration" };
+    }
+    const response = await fetch(expectedOrigin + "/ping", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(2500)
+    });
+    if (!response.ok) return { configured: true, reachable: false, status: "http_" + response.status };
+    const data = await response.json().catch(() => ({}));
+    const reachable = data?.service === "ECHO Evolution" && data?.status === "online";
+    return {
+      configured: true,
+      reachable,
+      status: reachable ? "online" : "unexpected_health_response",
+      version: typeof data?.version === "string" ? data.version.slice(0, 40) : null
+    };
+  } catch {
+    return { configured: true, reachable: false, status: "probe_failed" };
+  }
+}
+
 async function inspectFileStorageHealth(env) {
   const targets = [
     { name: "primary", db: env.DB },
@@ -2473,6 +2505,8 @@ export default {
       path === "/health" &&
       request.method === "GET"
     ) {
+      const fileStorage = await inspectFileStorageHealth(env);
+      const evolutionHealth = await inspectEvolutionHealth(env);
       return json({
         service: "ECHO",
         status: "online",
@@ -2515,13 +2549,13 @@ export default {
         conversationSync: true,
         voice: "cloudflare-whisper-with-optional-elevenlabs-cloud-tts-and-browser-fallback",
         cloudTtsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+        fileStorage,
         audioStorage: false,
-        imageStorage: false,
-        evolutionConnection: Boolean(
-          env.EVOLUTION_DEPENDENCY_URL &&
-          env.EVOLUTION_INGEST_SECRET
-        ),
-        errorReporting: Boolean(
+        imageStorage: fileStorage.uploadsEnabled,
+        evolutionConnection: evolutionHealth.reachable,
+        evolutionHealth,
+        errorReportingConfigured: Boolean(
+          evolutionHealth.reachable &&
           env.EVOLUTION_REPORT_URL &&
           env.EVOLUTION_INGEST_SECRET
         ),
