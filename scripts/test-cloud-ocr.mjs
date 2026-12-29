@@ -100,6 +100,8 @@ assert.equal(quota.status, 429);
 assert.match(quota.message, /انتهى الحد الشهري/);
 const queryQuota = normalizeCloudOcrError(new Error("monthly_query_quota_exceeded"));
 assert.equal(queryQuota.code, "ECHO_OCR_LIMIT_REACHED");
+const apiLimit = normalizeCloudOcrError({ status: 402, message: "payment required" });
+assert.equal(apiLimit.code, "ECHO_OCR_LIMIT_REACHED");
 const transient = normalizeCloudOcrError(new Error("unable_to_connect_to_ai_search"));
 assert.equal(transient.code, "ECHO_OCR_UNAVAILABLE");
 console.log("ECHO cloud OCR contract tests passed.");
