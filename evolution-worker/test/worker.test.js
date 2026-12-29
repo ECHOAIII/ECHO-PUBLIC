@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { repairStatusNotice } from "../src/extension-editor.js";
+import { extractRepairTracking, formatRepairStatusForChat, fetchRepairStatusFromEvolution } from "../src/echo-api-repair-bridge.js";
 import { createHmac } from "node:crypto";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { createIncidentKey, incidentMaterial } from "../extensions/incident-correlation.js";
@@ -35,6 +36,37 @@ test("repair status notices never claim symptom resolution without evidence", ()
   assert.match(repairStatusNotice("deployment_verified"), /زوال العطل الأصلي لم يُثبت بعد/);
   assert.match(repairStatusNotice("deployed_but_health_not_ready"), /لم يؤكد جاهزيتها/);
   assert.match(repairStatusNotice("unknown"), /لم يتم اعتماد حل المشكلة/);
+});
+
+test("chat bridge accepts only exact repair tracking identifiers", () => {
+  const tracking = {
+    commitSha: "b".repeat(40),
+    incidentKey: "inc_" + "c".repeat(20),
+    statusPath: "/repair/status"
+  };
+  assert.deepEqual(extractRepairTracking({ repairTracking: tracking }), {
+    commitSha: tracking.commitSha,
+    incidentKey: tracking.incidentKey,
+    verification: "pending_ci_and_deployment"
+  });
+  assert.equal(extractRepairTracking({ repairTracking: { ...tracking, commitSha: "bad" } }), null);
+  assert.equal(extractRepairTracking({ repairTracking: null }), null);
+});
+
+test("chat bridge status language does not claim the incident was fixed", () => {
+  assert.match(formatRepairStatusForChat({ status: "pending" }), /لم يتم اعتبار المشكلة محلولة/);
+  assert.match(formatRepairStatusForChat({ status: "failed" }), /المشكلة لم تُحل/);
+  assert.match(formatRepairStatusForChat({ status: "deployment_verified" }), /لم يثبت بعد زوال العطل الأصلي/);
+  assert.match(formatRepairStatusForChat({ status: "deployed_but_health_not_ready" }), /لا نعتبر الإصلاح ناجحًا/);
+});
+
+test("chat bridge rejects invalid commit SHA before network access", async () => {
+  const result = await fetchRepairStatusFromEvolution({
+    EVOLUTION_REPORT_URL: "https://evolution.example/report",
+    EVOLUTION_INGEST_SECRET: "x".repeat(40)
+  }, "invalid");
+  assert.equal(result.status, "invalid");
+  assert.equal(result.verified, false);
 });
 
 test("diagnostics classify server failures deterministically", () => {
