@@ -1,3 +1,4 @@
+// Production deployment trigger: expanded adaptive response capabilities.
 const RESPONSE_MODE_BY_INTENT = Object.freeze({
   software_development: "coding",
   research: "research",
