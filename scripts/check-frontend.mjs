@@ -37,6 +37,9 @@ if (/\b(?:confirm|prompt)\s*\(/.test(html)) {
 if (html.includes('if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}')) {
   throw new Error("Task progress must not be appended to every assistant reply.");
 }
+if (html.includes('id="imageGenerationConsent"') || html.includes("إنشاء/تعديل الصور عبر Gemini") || html.includes("جارٍ الاتصال بـ Gemini Live")) {
+  throw new Error("Gemini controls and provider branding must remain hidden from the public interface.");
+}
 if (html.includes("حتى 5MB لكل ملف")) {
   throw new Error("The obsolete per-file size note must not appear in the composer.");
 }
