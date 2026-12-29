@@ -4977,7 +4977,9 @@ async function generateReply(env, messages, context, options = {}) {
   const candidates = route.models;
   let specialistTeam = { used: false, roles: [], findings: [] };
   const specialistRoles = selectIndependentSpecialists({ voiceMode, cognitionPlan, agentPlan });
-  if (options.enableSpecialists === true && specialistRoles.length && candidates.length) {
+  const automaticSpecialistReview = !voiceMode && cognitionPlan.complexity === "high" && specialistRoles.length > 0;
+  const specialistsEnabled = options.enableSpecialists === true || automaticSpecialistReview;
+  if (specialistsEnabled && specialistRoles.length && candidates.length) {
     try {
       specialistTeam = await runBoundedSpecialistAgents({
         runModel: (selectedModel2, requestOptions) => env.AI.run(selectedModel2, requestOptions),
@@ -5106,6 +5108,7 @@ async function generateReply(env, messages, context, options = {}) {
     modelAttempts,
     fallbackCount: Math.max(0, modelAttempts - 1),
     specialistFanout: specialistTeam.used,
+    specialistPolicy: automaticSpecialistReview ? "complex_task" : options.enableSpecialists === true ? "explicit" : "fast_path",
     durationMs: Date.now() - generationStartedAt
   });
   return reply.trim();
