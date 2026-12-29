@@ -9,6 +9,9 @@ on:
       - "scripts/test-model-router.mjs"
       - "scripts/test-b2-storage.mjs"
       - "src/files/filebase-s3-client.js"
+      - "src/files/r2-storage.js"
+      - "scripts/test-storage-activation-contract.mjs"
+      - "index.html"
       - "src/research/search-intent.mjs"
       - "src/brain/orchestrator.js"
       - "src/brain/agent-orchestrator.js"
@@ -47,8 +50,10 @@ jobs:
         run: node scripts/build-worker.mjs
       - name: Check Worker module syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
-      - name: Test B2 and Filebase presigned URL contracts
+      - name: Test B2, Filebase legacy, and Cloudflare R2 storage contracts
         run: node scripts/test-b2-storage.mjs
+      - name: Test storage activation and database-preservation contracts
+        run: node scripts/test-storage-activation-contract.mjs
       - name: Check multimodal vision module syntax
         run: node --check src/vision/multimodal.js
       - name: Test Gemma 4 multimodal vision routing and OCR
