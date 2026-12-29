@@ -58,6 +58,9 @@ jobs:
       - name: Test streaming and cloud voice frontend contracts
         run: node scripts/test-streaming-voice-contract.mjs
 
+      - name: Test authenticated Evolution repair status bridge
+        run: node scripts/test-evolution-repair-status.mjs
+
       - name: Test agent orchestrator
         run: node scripts/test-agent-orchestrator.mjs
 

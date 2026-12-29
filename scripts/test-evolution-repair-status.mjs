@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { createHmac, webcrypto } from "node:crypto";
+import worker from "../worker-cloudflare-editor.js";
+import {
+  extractRepairTracking,
+  fetchRepairStatusFromEvolution,
+  formatRepairStatusForChat
+} from "../src/evolution/repair-status.js";
+
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+const commitSha = "a".repeat(40);
+const incidentKey = "inc_" + "b".repeat(20);
+const secret = "test-evolution-secret-with-at-least-32-bytes";
+
+assert.deepEqual(extractRepairTracking({
+  repairTracking: { commitSha, incidentKey, statusPath: "/repair/status" }
+}), {
+  commitSha,
+  incidentKey,
+  verification: "pending_ci_and_deployment"
+});
+assert.equal(extractRepairTracking({ repairTracking: { commitSha: "bad", incidentKey } }), null);
+assert.match(formatRepairStatusForChat({ status: "deployment_verified" }), /لم يثبت بعد زوال العطل الأصلي/);
+assert.match(formatRepairStatusForChat({ status: "pending" }), /لم يتم اعتبار المشكلة محلولة/);
+
+let capturedRequest = null;
+const env = {
+  EVOLUTION_REPORT_URL: "https://echo-evolution.example/report",
+  EVOLUTION_INGEST_SECRET: secret,
+  EVOLUTION: {
+    async fetch(request) {
+      capturedRequest = request;
+      return new Response(JSON.stringify({
+        status: "pending",
+        verified: false,
+        checks: "pending",
+        deployment: "pending",
+        liveHealth: "not_checked"
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  }
+};
+
+const pending = await fetchRepairStatusFromEvolution(env, commitSha);
+assert.equal(pending.status, "pending");
+assert.equal(pending.symptomResolution, "not_measured");
+assert.equal(capturedRequest.url, "https://echo-evolution/repair/status");
+const requestBody = await capturedRequest.clone().text();
+const timestamp = capturedRequest.headers.get("x-echo-timestamp");
+const expectedSignature = createHmac("sha256", secret)
+  .update(timestamp + "." + requestBody)
+  .digest("hex");
+assert.equal(capturedRequest.headers.get("x-echo-signature"), expectedSignature);
+
+let networkCalls = 0;
+const invalid = await fetchRepairStatusFromEvolution({
+  ...env,
+  EVOLUTION: { async fetch() { networkCalls++; throw new Error("must not be called"); } }
+}, "invalid");
+assert.equal(invalid.status, "invalid");
+assert.equal(networkCalls, 0);
+
+// The public status route is protected by a valid ECHO session.
+const fakeDb = {
+  prepare() {
+    return {
+      bind() {
+        return {
+          async first() {
+            return {
+              visitor_id: "visitor-1",
+              device_id: "device-1",
+              expires_at: new Date(Date.now() + 86400000).toISOString(),
+              session_revoked: null,
+              device_revoked: null
+            };
+          }
+        };
+      }
+    };
+  }
+};
+const workerEnv = {
+  AI: { async run() { return {}; } },
+  DB: fakeDb,
+  TURNSTILE_SECRET: "turnstile-test",
+  ECHO_SESSION_SECRET: "session-test-secret",
+  EVOLUTION_REPORT_URL: env.EVOLUTION_REPORT_URL,
+  EVOLUTION_INGEST_SECRET: secret,
+  EVOLUTION: env.EVOLUTION
+};
+const unauthenticated = await worker.fetch(new Request(
+  "https://echo-api.example/evolution/repair-status?commitSha=" + commitSha
+), workerEnv);
+assert.equal(unauthenticated.status, 401);
+
+const authenticated = await worker.fetch(new Request(
+  "https://echo-api.example/evolution/repair-status?commitSha=" + commitSha,
+  { headers: { Authorization: "Bearer " + "session-token-that-is-long-enough" } }
+), workerEnv);
+assert.equal(authenticated.status, 200);
+const authenticatedBody = await authenticated.json();
+assert.equal(authenticatedBody.repairStatus.status, "pending");
+
+console.log("ECHO repair-status bridge and authenticated route tests passed.");

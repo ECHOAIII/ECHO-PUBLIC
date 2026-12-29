@@ -45,6 +45,7 @@ import { extractReadablePage, scoreResearchRelevance } from "./src/research/cont
 import { shouldSearchWeb } from "./src/research/search-intent.mjs";
 import { crawlWithBrowserRun } from "./src/research/browser-run.mjs";
 import { synthesizeWithElevenLabs } from "./src/voice/elevenlabs-tts.mjs";
+import { extractRepairTracking, fetchRepairStatusFromEvolution, formatRepairStatusForChat } from "./src/evolution/repair-status.js";
 import {
   base64url,
   randomToken,
@@ -496,11 +497,21 @@ async function reportErrorToEchoEvolution(env, details) {
       };
     }
 
+    const repairTracking = extractRepairTracking(data);
+    const repairAccepted = data.repair?.accepted === true;
+    const userNotice = repairTracking
+      ? formatRepairStatusForChat({ status: "pending" })
+      : repairAccepted
+        ? "تم قبول محاولة الإصلاح، لكن لم يصل معرّف متابعة صالح. لا يوجد تأكيد على حل المشكلة."
+        : "تم إرسال تقرير العطل إلى Evolution، لكن لم تُقبل محاولة إصلاح تلقائي مرتبطة به. لم يتم حل المشكلة.";
+
     return {
       accepted: true,
       httpStatus: response.status,
       nextStep: data.nextStep || "diagnosis_completed",
-      repairAccepted: data.repair?.accepted === true
+      repairAccepted,
+      repairTracking,
+      userNotice
     };
 
   } catch (error) {
@@ -2611,6 +2622,7 @@ export default {
 
     const isGetRoute =
       path === "/tasks" ||
+      path === "/evolution/repair-status" ||
       path === "/auth/me" ||
       path === "/voice/providers" ||
       path === "/conversations" ||
@@ -2620,6 +2632,7 @@ export default {
 
     const allowed =
       path === "/tasks" ||
+      path === "/evolution/repair-status" ||
       path === "/auth/bootstrap" ||
       path === "/auth/recover" ||
       path === "/auth/me" ||
@@ -2795,6 +2808,19 @@ export default {
       // Route every account-scoped read/write to the database that authenticated
       // this session. Unprefixed historical sessions remain on env.DB.
       env = makeDatabaseEnv(env, session.db);
+
+      // Authenticated, owner-session-scoped Evolution repair status.
+      if (path === "/evolution/repair-status") {
+        const commitSha = url.searchParams.get("commitSha") || "";
+        const repairStatus = await fetchRepairStatusFromEvolution(env, commitSha);
+        const responseStatus = repairStatus.status === "invalid" ? 400
+          : repairStatus.status === "unavailable" ? 503 : 200;
+        return json({
+          service: "ECHO",
+          version: VERSION,
+          repairStatus
+        }, responseStatus, origin);
+      }
 
       // =================================
       // PRIVATE BACKBLAZE B2 FILE STORAGE
@@ -3862,27 +3888,39 @@ if (taskPlan) {
           ? error.status
           : 500;
 
+      let evolutionRepair = null;
       if (status >= 500) {
-        const reportTask = reportErrorToEchoEvolution(
-          env,
-          {
+        let reportResult = null;
+        try {
+          // Await this bounded five-second report so the current chat response
+          // can carry the accepted repair identifier back to the signed-in UI.
+          reportResult = await reportErrorToEchoEvolution(env, {
             status,
             route: path
-          }
-        );
-
-        if (
-          ctx &&
-          typeof ctx.waitUntil === "function"
-        ) {
-          ctx.waitUntil(reportTask);
+          });
+        } catch (reportError) {
+          console.error("Evolution repair tracking failed:", reportError?.message || "Unknown error");
         }
+
+        evolutionRepair = {
+          accepted: reportResult?.accepted === true,
+          repairAccepted: reportResult?.repairAccepted === true,
+          nextStep: typeof reportResult?.nextStep === "string" ? reportResult.nextStep : "report_unavailable",
+          repairTracking: reportResult?.repairTracking || null,
+          userNotice: typeof reportResult?.userNotice === "string"
+            ? reportResult.userNotice
+            : "تعذر إرسال تقرير العطل إلى Evolution؛ لا يوجد تأكيد على بدء الإصلاح أو حل المشكلة."
+        };
       }
 
       return json({
         error:
           error?.message ||
-          "حدث خطأ غير متوقع."
+          "حدث خطأ غير متوقع.",
+        ...(evolutionRepair ? {
+          evolutionRepair,
+          repairTracking: evolutionRepair.repairTracking
+        } : {})
       }, status, origin);
     }
   }
