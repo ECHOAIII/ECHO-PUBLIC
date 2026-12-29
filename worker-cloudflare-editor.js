@@ -164,8 +164,8 @@ async function getB2ResponseDiagnostic(response, stage) {
   }
   const tag = name => {
     const pattern = name === "Code"
-      ? /<Code>([\\s\\S]*?)<\\/Code>/i
-      : /<Message>([\\s\\S]*?)<\\/Message>/i;
+      ? /<Code>([\s\S]*?)<\/Code>/i
+      : /<Message>([\s\S]*?)<\/Message>/i;
     const match = body.match(pattern);
     return match ? sanitizeB2DiagnosticText(match[1].replace(/<[^>]*>/g, "")) : "";
   };
