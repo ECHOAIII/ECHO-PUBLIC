@@ -535,3 +535,6 @@ See [ENGINEERING-BASELINE-AUDIT-2026-12-27.md](./ENGINEERING-BASELINE-AUDIT-2026
 - Existing SSE streaming remains limited to simple text-chat requests. Research, file/image, voice, and high-complexity tasks still use the regular response path; universal end-to-end streaming is not claimed.
 - Gemini Live remains a separate optional voice-session path and requires valid provider credentials and availability. This update does not claim verified always-on full-duplex deployment.
 - No D1 schema, production records, secrets, deployments, or main-branch references were changed.
+
+
+CI trigger: ECHO 12.6 regression suite includes the ElevenLabs adapter and task-specific specialist model selection tests.
