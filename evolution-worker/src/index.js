@@ -7,7 +7,7 @@ import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
 import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
 import { createIncidentKey } from "../extensions/incident-correlation.js";
 import { logIncidentEvent } from "../extensions/incident-history.js";
-import { claimRepairAttempt, finishRepairAttempt } from "../extensions/repair-guard.js";
+import { claimRepairAttempt, finishRepairAttempt, previousRepairFingerprints } from "../extensions/repair-guard.js";
 
 const VERSION = "0.5.0";
 const MAX_BODY_BYTES = 12 * 1024;
@@ -125,13 +125,15 @@ async function attemptIncidentRepair(env, report, incidentKey, requestId, analys
     category: analysis.category, severity: analysis.severity, status: report.status
   });
   try {
-    const repair = await runAutonomousExtensionEdit(env, report);
+    const repair = await runAutonomousExtensionEdit(env, report, {
+      blockedFingerprints: previousRepairFingerprints(incidentKey)
+    });
     logIncidentEvent({
       event: repair.accepted ? "repair_accepted" : "repair_rejected",
       incidentKey, requestId, category: analysis.category,
       severity: analysis.severity, accepted: Boolean(repair.accepted), status: report.status
     });
-    finishRepairAttempt(incidentKey, repair.accepted ? "accepted" : "rejected");
+    finishRepairAttempt(incidentKey, repair.accepted ? "accepted" : "rejected", repair.editFingerprint || null);
     return repair;
   } catch (error) {
     finishRepairAttempt(incidentKey, "failed");
