@@ -27,6 +27,7 @@ const codeRoute = selectModelRoute("اكتب كود JavaScript");
 assert.equal(codeRoute.task.includes("code"), true);
 assert.equal(codeRoute.primary, "@cf/qwen/qwen2.5-coder-32b-instruct");
 assert.equal(new Set(codeRoute.models).size, codeRoute.models.length);
+assert.ok(codeRoute.models.length <= 3, "Model fallback chain must stay bounded to protect response latency.");
 
 const voiceRoute = selectModelRoute("اشرح لي بسرعة", true);
 assert.equal(voiceRoute.task, "voice_fast");
@@ -34,6 +35,7 @@ assert.equal(voiceRoute.tier, "fast_response");
 assert.equal(voiceRoute.reasoningEffort, "low");
 assert.equal(voiceRoute.primary, "@cf/zai-org/glm-4.7-flash");
 assert.equal(voiceRoute.models[0], voiceRoute.primary);
+assert.ok(voiceRoute.models.length <= 3, "Voice route must keep a short fallback chain.");
 
 const conversation = [{ role: "user", content: "مرحبا" }];
 const voiceOptions = getModelRequestOptions(
