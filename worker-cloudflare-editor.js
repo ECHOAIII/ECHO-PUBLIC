@@ -3705,7 +3705,9 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
  const streamVoiceMode=body.voiceMode===true;
   const route=selectModelRoute(lastUser?.content||"",streamVoiceMode,cognitionPlan),model=route.models[0];
  if(model){
-  const voiceStreamInstruction=streamVoiceMode?"\n\nهذه إجابة محادثة صوتية متدفقة. استخدم لغة المستخدم ولهجته المحددة إن توفرت، وابدأ مباشرة، واجعل الجمل طبيعية وسهلة النطق، ولا تضع جداول أو تنسيق Markdown معقدًا. لا تختصر الفكرة اختصارًا مخلًا.":"";
+  const voiceLanguage=typeof body.voiceLanguage==="string"&&/^[a-z]{2,3}$/i.test(body.voiceLanguage)?body.voiceLanguage.toLowerCase():"";
+  const voiceDialect=typeof body.voiceDialect==="string"&&/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect)?body.voiceDialect:"";
+  const voiceStreamInstruction=streamVoiceMode?"\n\nهذه إجابة محادثة صوتية متدفقة. استخدم لغة المستخدم ولهجته المحددة إن توفرت، وابدأ مباشرة، واجعل الجمل طبيعية وسهلة النطق، ولا تضع جداول أو تنسيق Markdown معقدًا. لا تختصر الفكرة اختصارًا مخلًا."+(voiceLanguage?"\nلغة الكلام المكتشفة: "+voiceLanguage+".":"")+(voiceDialect?"\nاللهجة المكتشفة: "+voiceDialect+".":""):"";
   const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)+voiceStreamInstruction},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
   if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
   let streamSpecialists={used:false,roles:[],findings:[]};
