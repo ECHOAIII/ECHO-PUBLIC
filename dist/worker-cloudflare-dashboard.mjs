@@ -5278,7 +5278,7 @@ var worker_cloudflare_editor_default = {
         return json({ service: "ECHO", fileId, fileName: row.file_name, supported: Boolean(result.supported), reason: result.reason || null, text: result.text || "", truncated: Boolean(result.truncated), characters: Number(result.characters) || 0, extraction: result.format || "cloud-text-v1" }, 200, origin);
       }
       if (path === "/files/analyze-visuals") {
-        if (body.imageAnalysisConsent !== true) throw new EchoError("\u064A\u062C\u0628 \u0645\u0646\u062D \u0645\u0648\u0627\u0641\u0642\u0629 \u0645\u0633\u062A\u0642\u0644\u0629 \u0642\u0628\u0644 \u0625\u0631\u0633\u0627\u0644 \u0635\u0648\u0631 PowerPoint \u0625\u0644\u0649 Cloudflare AI.", 403);
+        if (body.imageAnalysisConsent === false) throw new EchoError("\u062A\u0645 \u0625\u064A\u0642\u0627\u0641 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631 \u0644\u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628.", 403);
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
         if (!fileId || fileId.length > 128) throw new EchoError("\u0645\u0639\u0631\u0651\u0641 \u0627\u0644\u0645\u0644\u0641 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D.", 400);
         const row = await getOwnedFile(env, visitorId, fileId, "ready");
@@ -5359,7 +5359,7 @@ var worker_cloudflare_editor_default = {
         if (!env.GEMINI_API_KEY) {
           throw new EchoError("\u062E\u062F\u0645\u0629 Gemini Live \u063A\u064A\u0631 \u0645\u0647\u064A\u0623\u0629 \u0639\u0644\u0649 \u0627\u0644\u062E\u0627\u062F\u0645.", 503);
         }
-        const memoryConsent = body.memoryConsent === true;
+        const memoryConsent = body.memoryConsent !== false;
         const conversationId = await getOrCreateConversation(
           env,
           visitorId,
@@ -5439,7 +5439,7 @@ var worker_cloudflare_editor_default = {
         if (!userText || !assistantText || userText.length > 8e3 || assistantText.length > 8e3) {
           throw new EchoError("\u0646\u0635 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629 \u0627\u0644\u0635\u0648\u062A\u064A\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D.");
         }
-        const memoryConsent = body.memoryConsent === true;
+        const memoryConsent = body.memoryConsent !== false;
         await env.DB.prepare(`
           UPDATE visitors
           SET memory_consent = ?
@@ -5670,7 +5670,7 @@ var worker_cloudflare_editor_default = {
             "\u0627\u0643\u062A\u0628 \u0631\u0633\u0627\u0644\u0629 \u0623\u0648 \u0623\u0631\u0641\u0642 \u0645\u0644\u0641\u0627\u064B."
           );
         }
-        const memoryConsent = body.memoryConsent === true;
+        const memoryConsent = body.memoryConsent !== false;
         const webSearchEnabled = body.webSearch === false ? false : body.webSearch === true || shouldSearchWeb(userText);
         const cognitionPlan = planCognition({
           text: userText,
@@ -5679,8 +5679,8 @@ var worker_cloudflare_editor_default = {
           imageCount: images.length,
           memoryConsent,
           webSearchRequested: webSearchEnabled,
-          imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent === true,
-          imageAnalysisConsent: body.imageAnalysisConsent === true
+          imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
+          imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
         const agentPlan = planAgentTeam(cognitionPlan);
         let taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
@@ -5739,9 +5739,9 @@ var worker_cloudflare_editor_default = {
             console.error("Semantic memory retrieval:", error?.message || error);
             return { memories: [], method: "unavailable", embedded: 0 };
           }) : Promise.resolve({ memories: [], method: "disabled", embedded: 0 }),
-          images.length && body.imageAnalysisConsent === true ? analyzeImages(images, userText, env) : Promise.resolve({
+          images.length && body.imageAnalysisConsent !== false ? analyzeImages(images, userText, env) : Promise.resolve({
             description: "",
-            warning: images.length ? "\u0644\u0645 \u064A\u062A\u0645 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631 \u0644\u0623\u0646\u0643 \u0644\u0645 \u062A\u0645\u0646\u062D \u0645\u0648\u0627\u0641\u0642\u0629 \u0645\u0633\u062A\u0642\u0644\u0629 \u0639\u0644\u0649 \u0625\u0631\u0633\u0627\u0644\u0647\u0627 \u0625\u0644\u0649 Cloudflare AI." : ""
+            warning: images.length ? "\u062A\u0639\u0630\u0631 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631 \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627 \u0639\u0628\u0631 Cloudflare AI\u061B \u062A\u062D\u0642\u0642 \u0645\u0646 \u062A\u0648\u0641\u0631 \u0627\u0644\u0646\u0645\u0648\u0630\u062C \u0648\u0627\u0644\u062D\u0635\u0629." : ""
           }),
           webSearchEnabled ? searchPublicWeb(env, userText) : Promise.resolve({ text: "", sources: [], warning: "" })
         ]);
