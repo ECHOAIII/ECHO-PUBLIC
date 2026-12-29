@@ -98,5 +98,12 @@ assert.ok(workerSource.includes('firstTokenEndToEndMs=Date.now()-requestStartedA
 assert.ok(workerSource.includes('selectedModel'), "Telemetry must identify the model that actually answered.");
 assert.ok(workerSource.includes('fallbackCount: Math.max(0, modelAttempts - 1)'), "Telemetry must expose model fallback count.");
 assert.ok(!/emitOperationalMetric\("[^"]+",\s*\{[^}]*\b(?:userText|finalReply|visitorId|conversationId|prompt|reply)\s*:/s.test(workerSource), "Telemetry must not receive user content or identifiers.");
+assert.ok(workerSource.includes('"google/gemini-3.8-flash-lite-tts"'), "Gemini cloud TTS model must be available.");
+assert.ok(workerSource.includes("async function synthesizeWithGeminiCloudTts"), "Cloud TTS synthesis handler is required.");
+assert.ok(workerSource.includes("decodeCloudTtsAudio"), "Cloud TTS audio payload must be decoded server-side.");
+assert.ok(workerSource.includes('id: "gemini_cloud_tts"'), "Voice provider discovery must expose Gemini cloud TTS.");
+assert.ok(workerSource.includes("synthesizeWithElevenLabs({ env, text, language: locale })"), "ElevenLabs must remain an optional cloud fallback.");
+assert.ok(workerSource.includes("text.length > 1800"), "TTS requests must have a bounded per-chunk text size.");
+
 
 console.log("ECHO model-router regression tests passed.");

@@ -2143,9 +2143,19 @@ function getVoiceProviderStatus(env) {
       freeTier: true
     },
     {
+      id: "gemini_cloud_tts",
+      name: "Gemini 3.8 Flash-Lite TTS",
+      mode: "cloud text-to-speech",
+      sttConfigured: false,
+      ttsConfigured: Boolean(env.AI && typeof env.AI.run === "function"),
+      configured: Boolean(env.AI && typeof env.AI.run === "function"),
+      freeTier: false,
+      languages: ["ar-EG", "ar", "en"]
+    },
+    {
       id: "elevenlabs_multilingual_tts",
       name: "ElevenLabs Multilingual TTS",
-      mode: "optional cloud text-to-speech",
+      mode: "optional cloud text-to-speech fallback",
       sttConfigured: false,
       ttsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
       configured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
@@ -2167,7 +2177,7 @@ function decodeVoiceAudio(value) {
   if (typeof value !== "string" || value.length < 100 || value.length > 6200000) {
     throw new EchoError("ملف الصوت غير صالح أو يتجاوز الحد المسموح.", 413);
   }
-  const clean = value.replace(/^data:audio\/[^;]+;base64,/i, "");
+  const clean = value.replace(/^data:audio\/[^;]+;base64,/i, "").replace(/\s/g, "");
   let binary;
   try {
     binary = atob(clean);
@@ -2323,28 +2333,75 @@ function escapeVoiceXml(value) {
   })[ch]);
 }
 
+function decodeCloudTtsAudio(value) {
+  if (typeof value !== "string" || !value) throw new Error("Gemini TTS returned no audio.");
+  const clean = value.replace(/^data:audio\\/[^;]+;base64,/i, "").replace(/\\s/g, "");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean) || clean.length > 12 * 1024 * 1024) {
+    throw new Error("Gemini TTS returned invalid audio data.");
+  }
+  const binary = atob(clean);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  if (!bytes.length) throw new Error("Gemini TTS returned empty audio.");
+  return bytes;
+}
+
+async function synthesizeWithGeminiCloudTts(env, text, voice = "Zephyr") {
+  if (!env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI binding unavailable.");
+  const allowedVoices = new Set([
+    "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
+    "Callirrhoe", "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba",
+    "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar",
+    "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi",
+    "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat"
+  ]);
+  const selectedVoice = allowedVoices.has(voice) ? voice : "Zephyr";
+  const result = await env.AI.run("google/gemini-3.8-flash-lite-tts", {
+    text,
+    voice: selectedVoice
+  });
+  const audio = result?.audio || result?.result?.audio;
+  const bytes = decodeCloudTtsAudio(audio);
+  return {
+    response: new Response(bytes, {
+      status: 200,
+      headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" }
+    }),
+    provider: "gemini_3_8_flash_lite_tts",
+    language: "auto",
+    contentType: "audio/wav"
+  };
+}
+
 async function synthesizeVoice(env, body) {
   const text = typeof body.text === "string" ? body.text.trim() : "";
-  if (!text || text.length > 5000) throw new EchoError("النص الصوتي غير صالح أو طويل جدًا.");
+  if (!text || text.length > 1800) throw new EchoError("النص الصوتي غير صالح أو أطول من الحد المسموح.");
   const locale = typeof body.language === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.language)
     ? body.language : "ar-EG";
+  const preferredVoice = typeof body.voice === "string" ? body.voice : "Zephyr";
 
-  if (!env.ELEVENLABS_API_KEY || !env.ELEVENLABS_VOICE_ID) {
-    throw new EchoError(
-      "خدمة الصوت السحابي غير مهيأة. أضف ELEVENLABS_API_KEY وELEVENLABS_VOICE_ID أو استخدم صوت المتصفح.",
-      503
-    );
+  // Prefer the Arabic-capable, low-latency cloud TTS model. Keep ElevenLabs as an
+  // optional provider fallback; browser speech remains the final client fallback.
+  if (env.AI && typeof env.AI.run === "function") {
+    try {
+      return await synthesizeWithGeminiCloudTts(env, text, preferredVoice);
+    } catch (error) {
+      console.warn("ECHO Gemini Cloud TTS unavailable; trying optional fallback:", String(error?.message || error).slice(0, 180));
+    }
   }
 
-  try {
-    return await synthesizeWithElevenLabs({ env, text, language: locale });
-  } catch (error) {
-    console.error("ECHO cloud TTS failed:", String(error?.message || error).slice(0, 220));
-    throw new EchoError(
-      "تعذر إنشاء الصوت السحابي حاليًا. يمكنك متابعة المحادثة النصية أو استخدام صوت المتصفح.",
-      502
-    );
+  if (env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID) {
+    try {
+      return await synthesizeWithElevenLabs({ env, text, language: locale });
+    } catch (error) {
+      console.error("ECHO ElevenLabs TTS fallback failed:", String(error?.message || error).slice(0, 180));
+    }
   }
+
+  throw new EchoError(
+    "محرك الصوت السحابي غير متاح حاليًا. تحقق من تفعيل Gemini TTS في Cloudflare AI Gateway.",
+    503
+  );
 }
 
 // =====================================
