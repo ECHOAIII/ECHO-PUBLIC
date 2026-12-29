@@ -1996,9 +1996,13 @@ async function generateReply(env, messages, context, options = {}) {
   const candidates = route.models;
   let specialistTeam = { used: false, roles: [], findings: [] };
   const specialistRoles = selectIndependentSpecialists({ voiceMode, cognitionPlan, agentPlan });
-  // Independent specialists are opt-in: running them before the primary model
-  // blocks the first response and increases latency for the common path.
-  if (options.enableSpecialists === true && specialistRoles.length && candidates.length) {
+  // Automatically use a bounded specialist team only for high-complexity,
+  // non-voice requests. Ordinary chat keeps the single-model fast path.
+  const automaticSpecialistReview = !voiceMode &&
+    cognitionPlan.complexity === "high" &&
+    specialistRoles.length > 0;
+  const specialistsEnabled = options.enableSpecialists === true || automaticSpecialistReview;
+  if (specialistsEnabled && specialistRoles.length && candidates.length) {
     try {
       specialistTeam = await runBoundedSpecialistAgents({
         runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
