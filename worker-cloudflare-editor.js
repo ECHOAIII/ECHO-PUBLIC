@@ -1545,7 +1545,8 @@ async function searchPublicWeb(env, userText) {
     const documents = successful.map(page => ({
       title: page.title,
       url: page.url,
-      text: String(page.text || "").slice(0, 7000)
+      text: String(page.text || "").slice(0, 7000),
+      evidenceType: page.evidenceType || "http_extracted_page"
     }));
     const pageText = successful.map((page, i) =>
       "المصدر " + (i + 1) + ": " + page.title + "\nالرابط: " + page.url + "\nالمحتوى المستخرج من الصفحة:\n" + page.text
