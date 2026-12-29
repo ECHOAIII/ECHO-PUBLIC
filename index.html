@@ -3358,7 +3358,7 @@ function waitForTurnstile(maxWait=45000){
 function resetTurnstile(){
  turnstileToken="";
  if(window.turnstile&&widgetId!==null){
-  try{window.turnstile.reset(widgetId);setTurnstileHelp("أكمل التحقق الأمني للطلب التالي.")}
+  try{window.turnstile.reset(widgetId);setTurnstileHelp("تم تأمين الجلسة. لن تحتاج لإعادة التحقق أثناء استمرارها.")}
   catch(e){widgetId=null;initTurnstile()}
  }
 }
