@@ -11,7 +11,7 @@ assert.ok(worker.includes("await saveTaskCheckpoint(env, visitorId, conversation
 assert.ok(worker.includes("calculateFromUserText(userText)"));
 assert.ok(worker.includes("webSearch.text"));
 assert.ok(worker.includes("file.text.startsWith"));
-assert.ok(worker.includes("### متابعة المهمة"));
+assert.ok(!worker.includes("### متابعة المهمة"), "task progress checklist must not be appended to assistant replies");
 assert.ok(store.includes("WHERE job_id = ? AND visitor_id = ? AND job_type = ?"));
 assert.ok(store.includes("WHERE visitor_id = ? AND job_type = ?"));
 assert.ok(store.includes("background_jobs"));
