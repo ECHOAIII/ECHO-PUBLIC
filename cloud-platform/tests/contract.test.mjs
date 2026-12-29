@@ -184,3 +184,55 @@ test("assistant health bridge fails closed on an unhealthy upstream", async () =
   const body = await response.json();
   assert.equal(body.status, "unexpected_upstream_health");
 });
+
+
+test("central brain returns a bounded free-only fast route without inference", async () => {
+  const response = await worker.fetch(makeRequest("/v1/platform/brain/route?task=fast"), {});
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.planner, "echo-cloud-brain");
+  assert.equal(body.policy, "free-only");
+  assert.equal(body.route.primary, "@cf/zai-org/glm-4.7-flash");
+  assert.equal(body.execution.planOnly, true);
+  assert.equal(body.execution.inferenceEnabled, false);
+  assert.equal(body.safeguards.paidModelsIncluded, false);
+  assert.equal(body.safeguards.rawPromptForwarded, false);
+  assert.ok(body.route.models.length <= 3);
+});
+
+test("central brain routes reasoning through the free-only catalog", async () => {
+  const response = await worker.fetch(makeRequest("/v1/platform/brain/route?task=reasoning"), {});
+  const body = await response.json();
+  assert.equal(body.route.primary, "@cf/google/gemma-4-26b-a4b-it");
+  assert.ok(body.route.models.includes("@cf/nvidia/nemotron-3-120b-a12b"));
+  assert.ok(body.route.models.length <= 3);
+});
+
+test("voice and image flags override a generic task without receiving prompt content", async () => {
+  const voice = await worker.fetch(makeRequest("/v1/platform/brain/route?task=general&voice=true"), {});
+  const voiceBody = await voice.json();
+  assert.equal(voiceBody.task, "voice");
+  assert.equal(voiceBody.route.models.length, 1);
+
+  const image = await worker.fetch(makeRequest("/v1/platform/brain/route?task=general&image=true"), {});
+  const imageBody = await image.json();
+  assert.equal(imageBody.task, "vision");
+  assert.equal(imageBody.route.primary, "@cf/google/gemma-4-26b-a4b-it");
+});
+
+test("central brain rejects unknown task labels and malformed flags", async () => {
+  const unknown = await worker.fetch(makeRequest("/v1/platform/brain/route?task=superuser"), {});
+  assert.equal(unknown.status, 400);
+  const malformed = await worker.fetch(makeRequest("/v1/platform/brain/route?task=fast&voice=yes"), {});
+  assert.equal(malformed.status, 400);
+});
+
+test("central brain quota policy is honest about provider-side enforcement", async () => {
+  const response = await worker.fetch(makeRequest("/v1/platform/brain/route?task=general"), {});
+  const body = await response.json();
+  assert.equal(body.quota.freeDailyNeurons, 10000);
+  assert.equal(body.quota.preflightMetering, false);
+  assert.equal(body.quota.enforcement, "provider-enforced");
+  assert.equal(body.quota.onExhaustion, "stop-all-model-attempts");
+  assert.equal(body.safeguards.automaticPaidFallback, false);
+});

@@ -1,13 +1,13 @@
 export const PLATFORM_MANIFEST = Object.freeze({
   name: "ECHO Cloud",
-  version: "0.2.0",
+  version: "0.3.0",
   operatingPolicy: "free-only",
   deploymentModel: "independent-control-plane",
   services: Object.freeze([
     { id: "control-plane", status: "implemented", scope: "health, status, capabilities, and service manifest" },
     { id: "assistant", status: "health-bridge-integrated", scope: "read-only health checks through a Cloudflare service binding; existing ECHO Worker remains authoritative" },
-    { id: "model-router", status: "planned", scope: "task classification and provider selection; no inference calls yet" },
-    { id: "quota-guard", status: "planned", scope: "shared daily quotas and concurrency-safe fail-closed enforcement" },
+    { id: "model-router", status: "plan-only", scope: "deterministic free-only task routing; inference remains in the primary ECHO Worker" },
+    { id: "quota-guard", status: "provider-enforced", scope: "Cloudflare Workers AI daily free allocation; no internal preflight meter in this phase" },
     { id: "memory", status: "existing-integration", scope: "existing consent-aware storage; untouched" },
     { id: "conversations", status: "existing-integration", scope: "existing owner-scoped persistence; untouched" },
     { id: "files", status: "existing-integration", scope: "existing file integration; untouched" },

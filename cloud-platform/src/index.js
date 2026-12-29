@@ -1,4 +1,5 @@
 import { PLATFORM_MANIFEST } from "./manifest.js";
+import { createModelRoutePlan } from "./model-router.js";
 import { FREE_ONLY_POLICY, getRuntimeGates } from "./policy.js";
 
 const DEFAULT_ORIGINS = new Set([
@@ -137,8 +138,8 @@ function statusPayload(env) {
     services: {
       controlPlane: "ready",
       assistant: typeof env?.ECHO_API?.fetch === "function" ? "service-binding-configured" : "service-binding-missing",
-      modelRouter: "planned",
-      quotaGuard: "not-implemented",
+      modelRouter: "plan-only",
+      quotaGuard: "provider-enforced-no-internal-meter",
       memory: "existing-worker-not-migrated",
       conversations: "existing-worker-not-migrated",
       files: "existing-worker-not-migrated",
@@ -172,7 +173,25 @@ export default {
 
     const url = new URL(request.url);
     let result;
-    if (url.pathname === "/health") {
+    if (url.pathname === "/v1/platform/brain/route") {
+      const task = url.searchParams.get("task") || "general";
+      const voiceValue = url.searchParams.get("voice");
+      const imageValue = url.searchParams.get("image");
+      const parseFlag = value => value === null ? false : value === "true" ? true : value === "false" ? false : null;
+      const voice = parseFlag(voiceValue);
+      const image = parseFlag(imageValue);
+      if (voice === null || image === null) {
+        result = { error: "invalid_route_flags" };
+        const invalid = response(result, 400, origin);
+        return request.method === "HEAD" ? new Response(null, { status: 400, headers: invalid.headers }) : invalid;
+      }
+      const plan = createModelRoutePlan({ task, voice, image });
+      if (!plan.ok) {
+        const invalid = response({ error: plan.error }, 400, origin);
+        return request.method === "HEAD" ? new Response(null, { status: 400, headers: invalid.headers }) : invalid;
+      }
+      result = plan;
+    } else if (url.pathname === "/health") {
       result = {
         ok: true,
         service: "echo-cloud-control-plane",
@@ -191,7 +210,7 @@ export default {
         : integrationResponse;
     } else if (url.pathname === "/v1/platform/capabilities") {
       result = {
-        implemented: ["health", "platform-status", "service-manifest", "origin-policy", "assistant-health-bridge"],
+        implemented: ["health", "platform-status", "service-manifest", "origin-policy", "assistant-health-bridge", "model-route-planning"],
         disabled: ["chat-inference", "model-routing", "voice-inference", "file-processing", "background-jobs"],
         disabledReason: "These capabilities require authenticated service contracts and verified free-tier quota enforcement."
       };
