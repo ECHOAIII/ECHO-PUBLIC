@@ -13,6 +13,7 @@ import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/f
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
 import { createObjectStoragePresignedUrl, createNewStorageObjectKey, getFilebaseConfigurationStatus, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
 import { putFilebaseObject, getFilebaseSdkDiagnostic } from "./src/files/filebase-s3-client.js";
+import { isPrivateFileKvConfigured, putPrivateFileKv, getPrivateFileKv, headPrivateFileKv, deletePrivateFileKv } from "./src/files/private-file-kv.js";
 import {
   createPendingFile,
   getOwnedFile,
@@ -183,6 +184,36 @@ async function getB2ResponseDiagnostic(response, stage) {
   };
 }
 
+
+async function getStoredObjectResponse(env, objectKey, init = {}) {
+  if (String(objectKey).startsWith("kv/")) {
+    const object = await getPrivateFileKv(env, objectKey);
+    if (!object) return new Response("Not found", { status: 404 });
+    return new Response(object.bytes, { status: 200, headers: {
+      "Content-Type": object.contentType,
+      "Content-Length": String(object.size)
+    } });
+  }
+  const url = await createObjectStoragePresignedUrl(env, "GET", objectKey, 120);
+  return fetch(url, init);
+}
+async function headStoredObject(env, objectKey) {
+  if (String(objectKey).startsWith("kv/")) {
+    const object = await headPrivateFileKv(env, objectKey);
+    return object ? new Response(null, { status: 200, headers: { "Content-Length": String(object.size) } }) : new Response(null, { status: 404 });
+  }
+  const url = await createObjectStoragePresignedUrl(env, "HEAD", objectKey, 120);
+  return fetch(url, { method: "HEAD" });
+}
+async function deleteStoredObject(env, objectKey) {
+  if (String(objectKey).startsWith("kv/")) {
+    await deletePrivateFileKv(env, objectKey);
+    return new Response(null, { status: 204 });
+  }
+  const url = await createObjectStoragePresignedUrl(env, "DELETE", objectKey, 120);
+  return fetch(url, { method: "DELETE" });
+}
+
 async function inspectFileStorageHealth(env) {
   const targets = [
     { name: "primary", db: env.DB },
@@ -205,12 +236,14 @@ async function inspectFileStorageHealth(env) {
     }
   }));
   const readyDatabases = checks.filter(item => item.ready).length;
+  const privateKvConfigured = isPrivateFileKvConfigured(env);
   const filebaseConfigured = isFilebaseConfigured(env);
   const b2Configured = isB2Configured(env);
-  const configured = filebaseConfigured || b2Configured;
+  const configured = privateKvConfigured || filebaseConfigured || b2Configured;
   return {
-    provider: filebaseConfigured ? (b2Configured ? "filebase-with-b2-legacy" : "filebase-s3") : "backblaze-b2-s3",
-    activeUploadProvider: filebaseConfigured ? "filebase" : (b2Configured ? "backblaze-b2" : null),
+    provider: privateKvConfigured ? "cloudflare-workers-kv" : (filebaseConfigured ? (b2Configured ? "filebase-with-b2-legacy" : "filebase-s3") : "backblaze-b2-s3"),
+    activeUploadProvider: privateKvConfigured ? "cloudflare-workers-kv" : (filebaseConfigured ? "filebase" : (b2Configured ? "backblaze-b2" : null)),
+    legacyFilebaseConfigured: filebaseConfigured,
     legacyB2Configured: b2Configured,
     configured,
     metadataReady: readyDatabases === targets.length,
@@ -2981,7 +3014,7 @@ export default {
       // PRIVATE BACKBLAZE B2 FILE STORAGE
       // =================================
 
-      if (path.startsWith("/files/") && !isFilebaseConfigured(env) && !isB2Configured(env)) {
+      if (path.startsWith("/files/") && !isPrivateFileKvConfigured(env) && !isFilebaseConfigured(env) && !isB2Configured(env)) {
         throw new EchoError("تخزين الملفات غير مُهيأ بالكامل.", 503);
       }
 
@@ -2999,78 +3032,29 @@ export default {
         const fileId = crypto.randomUUID();
         const objectKey = createNewStorageObjectKey(env, visitorId, fileId);
         await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes: bytes.byteLength });
-        const storageProvider = objectKey.startsWith("filebase/") ? "filebase" : "backblaze-b2";
-        const filebaseConfigStatus = getFilebaseConfigurationStatus(env);
-        let b2Stage = "presign_put";
+        let stage = "put";
         try {
-          b2Stage = "put";
-          let uploaded;
-          if (storageProvider === "filebase") {
-            await putFilebaseObject(env, objectKey, bytes, contentType);
-            uploaded = { ok: true };
-          } else {
-            const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
-            uploaded = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
-          }
-          if (!uploaded.ok) {
-            const diagnostic = await getB2ResponseDiagnostic(uploaded, b2Stage);
-            throw Object.assign(new Error("B2 provider rejected upload"), { b2Diagnostic: diagnostic });
-          }
-          b2Stage = "presign_head";
-          const headUrl = await createObjectStoragePresignedUrl(env, "HEAD", objectKey, 120);
-          b2Stage = "head";
-          const head = await fetch(headUrl, { method: "HEAD" });
-          if (!head.ok) {
-            const diagnostic = await getB2ResponseDiagnostic(head, b2Stage);
-            throw Object.assign(new Error("B2 object HEAD request failed"), { b2Diagnostic: diagnostic });
-          }
-          const rawSize = head.headers.get("Content-Length");
-          const actualSize = rawSize === null ? NaN : Number(rawSize);
+          await putPrivateFileKv(env, objectKey, bytes, contentType);
+          stage = "verify";
+          const head = await headStoredObject(env, objectKey);
+          if (!head.ok) throw new Error("Workers KV object verification failed.");
+          const actualSize = Number(head.headers.get("Content-Length"));
           if (!Number.isSafeInteger(actualSize) || actualSize !== bytes.byteLength) {
-            const diagnostic = {
-              stage: "head_verify",
-              status: head.status,
-              expectedSize: bytes.byteLength,
-              actualSize: Number.isSafeInteger(actualSize) ? actualSize : null
-            };
-            const cleanupUrl = await createObjectStoragePresignedUrl(env, "DELETE", objectKey, 120);
-            await fetch(cleanupUrl, { method: "DELETE" }).catch(() => null);
-            throw Object.assign(new Error("B2 object size verification failed"), { b2Diagnostic: diagnostic });
+            await deleteStoredObject(env, objectKey).catch(() => null);
+            throw new Error("Workers KV object size verification failed.");
           }
-          b2Stage = "mark_ready";
+          stage = "mark_ready";
           await markFileReady(env, visitorId, fileId);
-          return json({ service: "ECHO", fileId, fileName, contentType, sizeBytes: actualSize, ready: true }, 200, origin);
+          return json({ service: "ECHO", fileId, fileName, contentType, sizeBytes: actualSize, ready: true, storageProvider: "cloudflare-workers-kv" }, 200, origin);
         } catch (error) {
           await removePendingFileRecord(env, visitorId, fileId).catch(() => null);
-          const diagnostic = error?.b2Diagnostic || (storageProvider === "filebase"
-            ? getFilebaseSdkDiagnostic(error, b2Stage)
-            : {
-                stage: b2Stage,
-                status: null,
-                code: "LOCAL_OR_SIGNING_ERROR",
-                errorType: error?.name || "Error"
-              });
-          console.error("Object storage upload diagnostic:", JSON.stringify({ provider: storageProvider, ...diagnostic }));
-          const providerStatus = Number.isInteger(diagnostic.status) ? diagnostic.status : null;
-          const providerCode = sanitizeB2DiagnosticText(diagnostic.code || (providerStatus ? "HTTP_" + providerStatus : diagnostic.code || "UNKNOWN"));
-          const requestId = sanitizeB2DiagnosticText(diagnostic.requestId || "");
-          const visibleDetails = [
-            providerStatus ? "HTTP " + providerStatus : null,
-            providerCode,
-            diagnostic.message ? "Message: " + sanitizeB2DiagnosticText(diagnostic.message) : null,
-            diagnostic.resource ? "Resource: " + sanitizeB2DiagnosticText(diagnostic.resource) : null,
-            requestId ? "Request ID " + requestId : null
-          ].filter(Boolean).join(" | ");
-          throw new EchoError(
-            "تعذر رفع الملف إلى التخزين السحابي. المرحلة: " + b2Stage +
-            ". مزود التخزين: " + storageProvider + ". حالة إعداد Filebase (وجود القيم فقط): access_key_id=" + (filebaseConfigStatus.accessKeyId ? "present" : "missing") + ", secret_access_key=" + (filebaseConfigStatus.secretAccessKey ? "present" : "missing") + ", bucket_name=" + (filebaseConfigStatus.bucketName ? "present" : "missing") + ". التفاصيل: " + visibleDetails +
-            ". أرسل هذه التفاصيل للدعم.",
-            502
-          );
+          console.error("Workers KV upload diagnostic:", JSON.stringify({ stage, errorType: error?.name || "Error" }));
+          throw new EchoError("تعذر حفظ الملف في Workers KV. المرحلة: " + stage + ". تحقق من ربط مساحة KV ثم حاول مجددًا.", 502);
         }
       }
 
       if (path === "/files/upload-url") {
+        if (isPrivateFileKvConfigured(env)) throw new EchoError("الرفع المباشر بروابط مؤقتة غير مدعوم في Workers KV؛ استخدم مسار رفع ECHO الآمن.", 501);
         const fileName = typeof body.fileName === "string" ? body.fileName.trim().slice(0, 255) : "";
         const contentType = typeof body.contentType === "string" ? body.contentType.trim().slice(0, 160) : "application/octet-stream";
         const sizeBytes = Number(body.sizeBytes);
@@ -3092,13 +3076,11 @@ export default {
         const row = await getOwnedFile(env, visitorId, fileId);
         if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
         if (row.status === "ready") return json({ service: "ECHO", fileId, ready: true }, 200, origin);
-        const headUrl = await createObjectStoragePresignedUrl(env, "HEAD", row.object_key, 120);
-        const head = await fetch(headUrl, { method: "HEAD" });
+        const head = await headStoredObject(env, row.object_key);
         if (!head.ok) throw new EchoError("لم نعثر على الملف المرفوع في التخزين. أعد الرفع ثم حاول مجددًا.", 409);
         const actualSize = Number(head.headers.get("Content-Length"));
         if (!Number.isSafeInteger(actualSize) || actualSize !== Number(row.size_bytes)) {
-          const cleanupUrl = await createObjectStoragePresignedUrl(env, "DELETE", row.object_key, 120);
-          await fetch(cleanupUrl, { method: "DELETE" }).catch(() => null);
+          await deleteStoredObject(env, row.object_key).catch(() => null);
           throw new EchoError("حجم الملف المخزن لا يطابق الحجم المتوقع، وتم رفض تسجيله.", 409);
         }
         await markFileReady(env, visitorId, fileId);
@@ -3118,8 +3100,7 @@ export default {
           if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new EchoError("يدعم التحليل السحابي صور PNG وJPEG وWebP فقط.", 415);
           const sizeBytes = Number(row.size_bytes);
           if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024) throw new EchoError("حجم إحدى الصور يتجاوز الحد السحابي الآمن البالغ 5 ميجابايت.", 413);
-          const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 120);
-          const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
+          const stored = await getStoredObjectResponse(env, row.object_key, { signal: AbortSignal.timeout(15000) });
           if (!stored.ok) throw new EchoError("تعذر قراءة إحدى الصور من التخزين السحابي.", 502);
           const buffer = await stored.arrayBuffer();
           if (buffer.byteLength !== sizeBytes || buffer.byteLength > 5 * 1024 * 1024) throw new EchoError("حجم إحدى الصور المسترجعة غير مطابق للسجل.", 409);
@@ -3166,8 +3147,7 @@ export default {
         if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new EchoError("يدعم التحليل السحابي صور PNG وJPEG وWebP فقط.", 415);
         const sizeBytes = Number(row.size_bytes);
         if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024) throw new EchoError("حجم الصورة يتجاوز الحد السحابي الآمن البالغ 5 ميجابايت.", 413);
-        const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 120);
-        const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
+        const stored = await getStoredObjectResponse(env, row.object_key, { signal: AbortSignal.timeout(15000) });
         if (!stored.ok) throw new EchoError("تعذر قراءة الصورة من التخزين السحابي.", 502);
         const buffer = await stored.arrayBuffer();
         if (buffer.byteLength !== sizeBytes || buffer.byteLength > 5 * 1024 * 1024) throw new EchoError("حجم الصورة المسترجعة غير مطابق للسجل.", 409);
@@ -3211,8 +3191,7 @@ export default {
           throw new EchoError("استخراج النص سحابيًا متاح حاليًا للملفات حتى 5 ميجابايت.", 413);
         }
         if (!isCloudTextFile(row.file_name, row.content_type) && !isCloudDocumentFile(row.file_name, row.content_type)) return json({ service: "ECHO", fileId, supported: false, reason: "binary_format" }, 200, origin);
-        const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 120);
-        const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
+        const stored = await getStoredObjectResponse(env, row.object_key, { signal: AbortSignal.timeout(15000) });
         if (!stored.ok) throw new EchoError("تعذر قراءة الملف من التخزين السحابي.", 502);
         const declared = Number(stored.headers.get("Content-Length"));
         if (Number.isFinite(declared) && declared !== sizeBytes) throw new EchoError("حجم الملف في التخزين غير مطابق للسجل.", 409);
@@ -3267,8 +3246,7 @@ export default {
         if (!/\.pptx$/i.test(String(row.file_name || ""))) throw new EchoError("تحليل الصور المضمنة متاح حاليًا لعروض PPTX فقط.", 415);
         const sizeBytes = Number(row.size_bytes);
         if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_CLOUD_TEXT_BYTES) throw new EchoError("تحليل العرض متاح للملفات حتى 5 ميجابايت.", 413);
-        const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 120);
-        const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
+        const stored = await getStoredObjectResponse(env, row.object_key, { signal: AbortSignal.timeout(15000) });
         if (!stored.ok) throw new EchoError("تعذر قراءة العرض من التخزين السحابي.", 502);
         const declared = Number(stored.headers.get("Content-Length"));
         if (Number.isFinite(declared) && declared !== sizeBytes) throw new EchoError("حجم العرض في التخزين غير مطابق للسجل.", 409);
@@ -3287,8 +3265,15 @@ export default {
         const fileId = url.searchParams.get("id") || "";
         const row = await getOwnedFile(env, visitorId, fileId, "ready");
         if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
-        const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 300);
-        return json({ service: "ECHO", fileId: row.file_id, fileName: row.file_name, contentType: row.content_type, sizeBytes: row.size_bytes, downloadUrl, expiresIn: 300 }, 200, origin);
+        const stored = await getStoredObjectResponse(env, row.object_key, { signal: AbortSignal.timeout(15000) });
+        if (!stored.ok) throw new EchoError("تعذر تنزيل الملف من التخزين السحابي.", 502);
+        const safeName = String(row.file_name || "download").replace(/[\r\n"]/g, "_").slice(0, 180);
+        const headers = new Headers(stored.headers);
+        headers.set("Content-Type", row.content_type || "application/octet-stream");
+        headers.set("Content-Disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(safeName));
+        headers.set("Cache-Control", "private, no-store");
+        for (const [key, value] of Object.entries(cors(origin))) headers.set(key, value);
+        return new Response(stored.body, { status: 200, headers });
       }
 
       if (path === "/files/list") {
@@ -3300,8 +3285,7 @@ export default {
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
         const row = await getOwnedFile(env, visitorId, fileId);
         if (!row) throw new EchoError("الملف غير موجود أو لا تملك صلاحية الوصول إليه.", 404);
-        const deleteUrl = await createObjectStoragePresignedUrl(env, "DELETE", row.object_key, 120);
-        const deleted = await fetch(deleteUrl, { method: "DELETE" });
+        const deleted = await deleteStoredObject(env, row.object_key);
         if (!deleted.ok && deleted.status !== 404) throw new EchoError("تعذر حذف الملف من التخزين.", 502);
         await markFileDeleted(env, visitorId, fileId);
         return json({ service: "ECHO", fileId, deleted: true }, 200, origin);
