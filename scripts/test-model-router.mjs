@@ -83,7 +83,7 @@ assert.equal(extractModelReply({ response: "fallback" }), "fallback");
 
 const workerSource = readFileSync(fileURLToPath(new URL("../worker-cloudflare-editor.js", import.meta.url)), "utf8");
 assert.ok(workerSource.includes("options.enableSpecialists === true"), "JSON specialist fan-out must be opt-in.");
-assert.ok(workerSource.includes("body.enableSpecialists===true && streamSpecialistRoles.length"), "Streaming specialist fan-out must be opt-in.");
+assert.ok(workerSource.includes('env.ECHO_ENABLE_SPECIALISTS === "true" && streamSpecialistRoles.length'), "Streaming specialist fan-out must be opt-in.");
 assert.ok(workerSource.includes("options.enableQualityReview === true"), "Second-pass quality review must be opt-in.");
 assert.ok(workerSource.includes("[...new Set([...preferredIds, ...remainingIds])].slice(0, 3)"), "Fallback chain must be capped at three models.");
 
