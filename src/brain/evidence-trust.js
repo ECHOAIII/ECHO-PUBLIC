@@ -95,11 +95,13 @@ export function buildEvidenceLedger(input = {}) {
     ]);
   }
 
-  addSection(lines, "INTERACTION_MODE (إعدادات أسلوب العرض وليست أدلة موضوعية):", [
-    "voiceMode=" + String(interaction.voiceMode === true) +
-    "; language=" + clean(interaction.language || "auto", 12) +
-    "; dialect=" + clean(interaction.dialect || "auto", 16)
-  ]);
+  if (interaction.voiceMode === true || interaction.language || interaction.dialect) {
+    addSection(lines, "INTERACTION_MODE (إعدادات أسلوب العرض وليست أدلة موضوعية):", [
+      "voiceMode=" + String(interaction.voiceMode === true) +
+      "; language=" + clean(interaction.language || "auto", 12) +
+      "; dialect=" + clean(interaction.dialect || "auto", 16)
+    ]);
+  }
 
   if (lines.length === 2) {
     lines.push("NO_EXTERNAL_EVIDENCE_ATTACHED: لا توجد نتائج ملفات أو صور أو بحث أو حساب في هذا الطلب.");
