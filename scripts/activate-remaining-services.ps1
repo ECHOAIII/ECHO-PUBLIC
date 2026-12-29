@@ -21,6 +21,9 @@ function Put-Secret {
   $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
   try {
     $value = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    if ($Name -eq "EVOLUTION_DB_ADMIN_SECRET" -and [Text.Encoding]::UTF8.GetByteCount($value) -lt 32) {
+      throw "EVOLUTION_DB_ADMIN_SECRET must contain at least 32 UTF-8 bytes."
+    }
     if ($WorkerName) {
       $value | & npx --yes wrangler secret put $Name --name $WorkerName
     } else {
