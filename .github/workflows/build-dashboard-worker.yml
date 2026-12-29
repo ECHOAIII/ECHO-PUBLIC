@@ -52,6 +52,9 @@ jobs:
       - name: Test multilingual cloud TTS adapter
         run: node scripts/test-elevenlabs-tts.mjs
 
+      - name: Test streaming and cloud voice frontend contracts
+        run: node scripts/test-streaming-voice-contract.mjs
+
       - name: Test agent orchestrator
         run: node scripts/test-agent-orchestrator.mjs
 
