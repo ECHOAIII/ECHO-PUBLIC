@@ -3314,117 +3314,9 @@ function renderFiles(){
   chip.append(name,x);box.append(chip);
  });
 }
-async function compressImage(file){
- const maxInputBytes=15*1024*1024;
- if(Number(file.size)>maxInputBytes)throw Error("حجم الصورة الأصلية أكبر من 15 ميجابايت. قلّل حجمها أو اختر نسخة أصغر.");
- const objectUrl=URL.createObjectURL(file),img=new Image();
- let canvas=null;
- try{
-  img.src=objectUrl;
-  await new Promise((res,rej)=>{img.onload=res;img.onerror=()=>rej(Error("تعذر فتح الصورة على هذا الجهاز."))});
-  const pixels=img.width*img.height;
-  if(!img.width||!img.height||pixels>40_000_000)throw Error("أبعاد الصورة كبيرة جدًا للمعالجة الآمنة على الهاتف.");
-  const memory=Number(navigator.deviceMemory)||0;
-  const mobile=window.matchMedia?.("(max-width: 760px)").matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const maxSide=mobile||(memory>0&&memory<=4)?1100:1500;
-  const scale=Math.min(1,maxSide/Math.max(img.width,img.height));
-  canvas=document.createElement("canvas");
-  canvas.width=Math.max(1,Math.round(img.width*scale));
-  canvas.height=Math.max(1,Math.round(img.height*scale));
-  const ctx=canvas.getContext("2d",{alpha:false});
-  if(!ctx)throw Error("المتصفح لا يدعم تجهيز الصور.");
-  ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  let q=.82,result=canvas.toDataURL("image/jpeg",q);
-  while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){q=Math.max(.35,q-.1);result=canvas.toDataURL("image/jpeg",q)}
-  if(result.length*.75>MAX_IMAGE_BYTES)throw Error("تعذر ضغط الصورة إلى الحجم المسموح.");
-  return result;
- }finally{
-  img.src="";
-  URL.revokeObjectURL(objectUrl);
-  if(canvas){canvas.width=1;canvas.height=1}
- }
-}
-async function createSmallImagePreview(source){
- const img=new Image();
- let canvas=null;
- try{
-  img.src=source;
-  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("تعذر إنشاء معاينة الصورة."))});
-  const scale=Math.min(1,360/Math.max(img.width,img.height));
-  canvas=document.createElement("canvas");
-  canvas.width=Math.max(1,Math.round(img.width*scale));
-  canvas.height=Math.max(1,Math.round(img.height*scale));
-  const ctx=canvas.getContext("2d",{alpha:false});
-  if(!ctx)return source;
-  ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  let preview=canvas.toDataURL("image/jpeg",.62);
-  if(preview.length*.75>160*1024)preview=canvas.toDataURL("image/jpeg",.42);
-  return preview;
- }catch(error){
-  console.warn("ECHO thumbnail fallback:",error);
-  return source;
- }finally{
-  img.src="";
-  if(canvas){canvas.width=1;canvas.height=1}
- }
-}
-// File readers are isolated in a browser module; keep wrappers for the existing UI flow.
-const echoFileExtractorReady = import("./src/files/browser-extractor.js")
- .then(module => { window.ECHOFileExtractor = module; return module; })
- .catch(error => {
-  console.error("ECHO file extractor module:", error);
-  throw new Error("تعذر تحميل محرك قراءة الملفات. أعد تحميل الصفحة وحاول مرة أخرى.");
- });
-async function createEchoOcrWorker(){return (await echoFileExtractorReady).createEchoOcrWorker();}
-async function ocrImageSourceDetailed(source,worker=null){return (await echoFileExtractorReady).ocrImageSourceDetailed(source,worker);}
-async function ocrImageSource(source,worker=null){return (await echoFileExtractorReady).ocrImageSource(source,worker);}
-async function extractFile(file){return (await echoFileExtractorReady).extractFile(file);}
-async function fallbackExtractText(file){return (await echoFileExtractorReady).fallbackExtractText(file);}
+// Cloud-only attachment preparation. No browser OCR, PDF parsing, or document extraction.
 async function prepareFiles(input){
- const attachments=[],images=[],previews=[],names=[];
- let imageOcrWorker=null;
- try{
- const imageFiles=input.filter(f=>(f.type||"").startsWith("image/")||/\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name));
- for(const f of imageFiles){
-  names.push(f.name);
-  if(images.length>=MAX_IMAGES){
-   attachments.push({name:f.name,status:"image_not_sent",method:"limit",text:"لم تُرسل الصورة للتحليل المرئي لأن حد الصور في الرسالة ممتلئ. أرسلها في رسالة مستقلة."});
-   continue;
-  }
-  try{
-   const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(await createSmallImagePreview(data));
-   let ocrResult={text:"",confidence:null,lowConfidence:false};
-   try{
-    if(!imageOcrWorker)imageOcrWorker=await createEchoOcrWorker();
-    ocrResult=await ocrImageSourceDetailed(data,imageOcrWorker);
-   }catch(ocrError){console.warn("Local image OCR:",ocrError)}
-   if(ocrResult.text.trim()){
-    const confidenceNote=ocrResult.confidence===null?"":("\nدرجة الثقة التقريبية لمحرك OCR: "+Math.round(ocrResult.confidence)+"%.");
-    const qualityNote=ocrResult.lowConfidence?"\nتنبيه: الثقة منخفضة؛ راجع النص المستخرج ولا تعتمد عليه دون مقارنة بالصورة.":"";
-    attachments.push({name:f.name,status:ocrResult.lowConfidence?"ocr_low_confidence":"ocr_extracted",method:"tesseract_local_ar_en",ocrConfidence:ocrResult.confidence,text:"[نص OCR محلي مجاني مستخرج من الصورة — ليس فهمًا بصريًا كاملًا للصورة]\n"+ocrResult.text+confidenceNote+qualityNote});
-   }else attachments.push({name:f.name,status:"ocr_unavailable",method:"tesseract_local",text:"لم يتمكن محرك OCR المحلي من استخراج نص واضح من الصورة. لم تُرسل الصورة إلى أي خدمة رؤية مدفوعة."});
-  }catch(error){
-   attachments.push({name:f.name,status:"image_preparation_failed",method:"image",text:"تعذر تجهيز الصورة: "+String(error.message||error).slice(0,240)});
-  }
- }
- for(const f of input.filter(x=>!imageFiles.includes(x))){
-  names.push(f.name);
-  let text="",status="extracted",method="browser_parser";
-  try{
-   text=await extractFile(f);
-   if(/\[صفحة \d+ — OCR\]/.test(text))method="pdf_text_and_ocr";
-   else if(/\[صفحة \d+\]/.test(text)&&f.name.toLowerCase().endsWith(".pdf"))method="pdf_text_layer";
-   else if(/\.(pptx|odt|odp|epub|zip)$/i.test(f.name))method="zip_xml_parser";
-   else if(/\.(xlsx|xls|xlsb|xlsm|ods)$/i.test(f.name))method="spreadsheet_parser";
-  }catch(primaryError){
-   status="extraction_failed";
-   text="تعذر استخراج محتوى هذا الملف: "+String(primaryError.message||primaryError).slice(0,220);
-  }
-  if(!text.trim())text="لم يتم العثور على نص قابل للاستخراج. لا يجوز افتراض محتوى الملف.";
-  attachments.push({name:f.name,status,method,text:text.slice(0,30000)});
- }
- return {attachments,images,previews,names};
- }finally{if(imageOcrWorker)await imageOcrWorker.terminate().catch(()=>{})}
+ return {attachments:[],images:[],previews:[],names:input.map(file=>file.name),cloudFiles:[]};
 }
 /* TURNSTILE */
 function setTurnstileHelp(message){
@@ -3700,39 +3592,32 @@ async function sendMessage(){
  try{
   const prepared=await prepareFiles(chosen);
   if(chosen.length){
-   prepared.cloudFiles=[];
-   const cloudSaveFailures=[];
    for(const file of chosen){
-    try{
-     const saved=await uploadFileToCloud(file);
-     prepared.cloudFiles.push({fileId:saved.fileId,fileName:saved.fileName,sizeBytes:saved.sizeBytes});
-     if(/\.(txt|md|csv|tsv|json|jsonl|log|ya?ml|ini|cfg|xml|html?|svg|m?js|cjs|tsx?|jsx|py|java|c|cpp|cs|css|sql|sh|ps1|bat|toml|env|properties|eml|ics|pdf|docx|xlsx|pptx)$/i.test(file.name)){
-      try{
-       const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
-       if(/\.pptx$/i.test(file.name)){
-        try{
-         const visual=await cloudPost("/files/analyze-visuals",{fileId:saved.fileId,imageAnalysisConsent:true,prompt:text||"حلل الصور المضمنة في عرض PowerPoint واربطها بمحتوى الشرائح."});
-         const attachment=prepared.attachments.find(item=>item.name===file.name);
-         if(attachment){attachment.text=[attachment.text,visual.description||"",visual.warning?"تنبيه تحليل الصور: "+visual.warning:""].filter(Boolean).join("\n\n");attachment.method=(attachment.method||"cloud-text-v1")+"+moondream-pptx";attachment.status=visual.warning?"cloud_extracted_with_vision_warning":"cloud_extracted";}
-        }catch(error){console.warn("ECHO PPTX visual analysis:",error);const attachment=prepared.attachments.find(item=>item.name===file.name);if(attachment)attachment.text=(attachment.text||"")+"\n\nتعذر تحليل الصور المضمنة: "+String(error.message||error);}
-       }
-       if(cloudText.supported){
-        const attachment=prepared.attachments.find(item=>item.name===file.name);
-        if(attachment){attachment.text=cloudText.text||"لم يتم العثور على نص قابل للاستخراج.";attachment.status="cloud_extracted";attachment.method="cloud-text-v1";attachment.truncated=Boolean(cloudText.truncated);}
-       }
-      }catch(extractionError){console.warn("ECHO cloud text extraction fallback:",extractionError)}
+    const saved=await uploadFileToCloud(file);
+    prepared.cloudFiles.push({fileId:saved.fileId,fileName:saved.fileName,sizeBytes:saved.sizeBytes});
+    const isImage=/\.(png|jpe?g|webp)$/i.test(file.name)||/^image\/(png|jpeg|webp)$/i.test(file.type||"");
+    let attachment={name:file.name,status:"cloud_uploaded",method:"cloud-only",text:""};
+    if(isImage){
+     const visual=await cloudPost("/files/analyze-image",{fileId:saved.fileId,prompt:text||"حلل الصورة المرفقة واشرح محتواها بدقة."});
+     attachment.text=[visual.description||"",visual.warning?"تنبيه التحليل السحابي: "+visual.warning:""].filter(Boolean).join("\n\n")||"لم ينتج التحليل السحابي وصفًا للصورة.";
+     attachment.status=visual.warning?"cloud_vision_warning":"cloud_vision_analyzed";
+     attachment.method="cloudflare-workers-ai-vision";
+    }else{
+     const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
+     if(!cloudText.supported)throw Error("لا يدعم محرك ECHO السحابي قراءة هذا التنسيق حاليًا: "+file.name);
+     attachment.text=cloudText.text||"لم يتم العثور على نص قابل للاستخراج.";
+     attachment.status="cloud_extracted";
+     attachment.method="cloud-document-extractor";
+     attachment.truncated=Boolean(cloudText.truncated);
+     if(/\.pptx$/i.test(file.name)){
+      const visual=await cloudPost("/files/analyze-visuals",{fileId:saved.fileId,prompt:text||"حلل الصور المضمنة في عرض PowerPoint واربطها بمحتوى الشرائح."});
+      attachment.text=[attachment.text,visual.description||"",visual.warning?"تنبيه تحليل الصور: "+visual.warning:""].filter(Boolean).join("\n\n");
+      attachment.method+="+cloudflare-workers-ai-vision";
+     }
     }
-    }catch(saveError){
-     cloudSaveFailures.push({fileName:file.name,reason:String(saveError.message||saveError)});
-     console.warn("ECHO automatic cloud file save:",file.name,saveError);
-    }
+    prepared.attachments.push(attachment);
    }
-   if(cloudSaveFailures.length){
-    const failed=cloudSaveFailures.map(item=>item.fileName+" ("+item.reason+")").join("، ");
-    echoNotify("تعذر حفظ بعض الملفات في سحابة ECHO؛ ستظل مرفقة بالمحادثة: "+failed);
-   }else if(prepared.cloudFiles.length){
-    echoNotify("تم حفظ "+prepared.cloudFiles.length+" ملف تلقائيًا في سحابة ECHO.");
-   }
+   echoNotify("تم رفع "+prepared.cloudFiles.length+" ملف وتحليله سحابيًا.");
   }
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
   const generateIntent=shouldGenerateImage(userText,prepared);
