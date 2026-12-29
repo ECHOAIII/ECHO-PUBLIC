@@ -46,6 +46,9 @@ jobs:
       - name: Test automatic web-search intent
         run: node scripts/test-search-intent.mjs
 
+      - name: Test Browser Run rendered research
+        run: node scripts/test-browser-run.mjs
+
       - name: Test agent orchestrator
         run: node scripts/test-agent-orchestrator.mjs
 
