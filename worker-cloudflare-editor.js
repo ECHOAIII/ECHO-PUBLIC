@@ -4217,3 +4217,5 @@ export {
 /* [deploy-echo-api] Retry unified evidence engine after aligning remaining stale trust assertions. */
 
 /* [deploy-echo-api] Publish ECHO adaptive reasoning and quality review v3. */
+
+/* [deploy-echo-api] Force production publish of adaptive reasoning v3 after bundle generation. */
