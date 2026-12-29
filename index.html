@@ -2687,7 +2687,7 @@ button{
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
-   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label><label class="memory-consent-inline vision-consent-inline" title="عند التفعيل تُرسل الصور المرفقة والصور المستخرجة من عروض PPTX إلى Moondream على Cloudflare Workers AI. لا يوجد تحويل تلقائي إلى مزود آخر."><input id="visionConsent" type="checkbox"> السماح بتحليل الصور عبر Cloudflare AI</label><label class="memory-consent-inline vision-consent-inline" title="هذا خيار منفصل ومدفوع محتملًا: يرسل الصورة أو وصف الإنشاء إلى Gemini. يظل مغلقًا افتراضيًا."><input id="imageGenerationConsent" type="checkbox"> السماح بإرسال الصور إلى Gemini لإنشاء/تعديل الصور (قد توجد رسوم)</label></div>
+   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label><label class="memory-consent-inline vision-consent-inline" title="بعد تفعيلك لأول مرة، تُرسل الصور المرفقة إلى Moondream عبر Cloudflare Workers AI تلقائيًا في الرسائل التالية على هذا المتصفح. يمكنك إلغاء الموافقة في أي وقت بإزالة علامة الاختيار. لا يوجد تحويل إلى Gemini أو أي مزود آخر."><input id="visionConsent" type="checkbox"> السماح بتحليل الصور سحابيًا عبر Cloudflare AI (تذكّر الموافقة)</label><label class="memory-consent-inline vision-consent-inline" title="هذا خيار منفصل ومدفوع محتملًا: يرسل الصورة أو وصف الإنشاء إلى Gemini. يظل مغلقًا افتراضيًا."><input id="imageGenerationConsent" type="checkbox"> السماح بإرسال الصور إلى Gemini لإنشاء/تعديل الصور (قد توجد رسوم)</label></div>
   </div>
  </section>
 </main>
@@ -3754,7 +3754,6 @@ async function sendMessage(){
   else alert("تعذر إرسال الرسالة: "+(e.message||"خطأ غير معروف"));
   return false;
  }finally{
-  if($("visionConsent"))$("visionConsent").checked=false;
   if($("imageGenerationConsent"))$("imageGenerationConsent").checked=false;
   setSending(false);$("prompt").focus();
  }
@@ -4300,6 +4299,9 @@ function speakText(text,onEnd){
 }
 $("micBtn").onclick=()=>{if(listening)stopListening();else startListening()};
 $("voiceModeBtn").onclick=openVoiceMode;
+const visionConsentStorageKey="echo_cloud_vision_consent_v1";
+try{$("visionConsent").checked=localStorage.getItem(visionConsentStorageKey)==="true"}catch{}
+$("visionConsent").addEventListener("change",()=>{try{localStorage.setItem(visionConsentStorageKey,$("visionConsent").checked?"true":"false")}catch{}});
 $("memoryConsent").addEventListener("change",()=>{$("voiceMemoryConsent").checked=$("memoryConsent").checked});
 $("voiceMemoryConsent").addEventListener("change",()=>{$("memoryConsent").checked=$("voiceMemoryConsent").checked});
 $("closeVoiceBtn").onclick=closeVoiceMode;
