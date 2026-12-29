@@ -7,7 +7,10 @@ function safePublicUrl(value) {
     const url = new URL(String(value || ""));
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+    // Browser Run receives a remote URL, so reject all IP literals and local/reserved hostnames.
+    // This avoids turning the rendered crawler into a proxy for private infrastructure.
+    if (!host || host.includes(":") || /^\d+(?:\.\d+){0,3}$/.test(host) || /^0x[0-9a-f]+$/i.test(host) ||
+        host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
         host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid")) return null;
     if (/^(?:0|10|127|169\.254|192\.168)\./.test(host) ||
         /^172\.(?:1[6-9]|2\d|3[01])\./.test(host) ||
