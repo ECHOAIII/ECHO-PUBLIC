@@ -393,7 +393,7 @@ async function extractCloudDocument(bytes, fileName, contentType = "") {
 // src/vision/moondream.js
 var MODEL_ID = "@cf/moondream/moondream3.1-9B-A2B";
 var MAX_IMAGES = 3;
-var MAX_IMAGE_DATA_URI_LENGTH = 2.2 * 1024 * 1024;
+var MAX_IMAGE_DATA_URI_LENGTH = 7 * 1024 * 1024;
 var MAX_VISION_OUTPUT_LENGTH = 8e3;
 function isQuotaOrCapacityError(error) {
   const message = String(error?.message || error || "").toLowerCase();
@@ -491,6 +491,134 @@ async function analyzeImagesWithMoondream(images, prompt, env) {
     }
   }
   return { description: results.join("\n\n"), warning: "" };
+}
+
+// src/vision/multimodal.js
+var GEMMA4_VISION_MODEL_ID = "@cf/google/gemma-4-26b-a4b-it";
+var MAX_IMAGES2 = 3;
+var MAX_IMAGE_DATA_URI_LENGTH2 = 7 * 1024 * 1024;
+var MAX_TOTAL_IMAGE_DATA = 12 * 1024 * 1024;
+var MAX_PROMPT_LENGTH = 1600;
+var MAX_OUTPUT_LENGTH = 14e3;
+var OCR_START = "[[ECHO_OCR_BEGIN]]";
+var OCR_END = "[[ECHO_OCR_END]]";
+var SYSTEM_PROMPT = `
+\u0623\u0646\u062A \u0645\u062D\u0631\u0643 \u0631\u0624\u064A\u0629 \u062D\u0627\u0633\u0648\u0628\u064A\u0629 \u0648\u062A\u062D\u0644\u064A\u0644 \u0628\u0635\u0631\u064A \u062F\u0642\u064A\u0642 \u0645\u062A\u0639\u062F\u062F \u0627\u0644\u0644\u063A\u0627\u062A \u062F\u0627\u062E\u0644 ECHO.
+\u062D\u0644\u0644 \u0627\u0644\u0635\u0648\u0631 \u0646\u0641\u0633\u0647\u0627\u060C \u0644\u0627 \u062A\u0639\u062A\u0645\u062F \u0639\u0644\u0649 \u062A\u062E\u0645\u064A\u0646\u0627\u062A \u0623\u0648 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u062E\u0627\u0631\u062C\u0647\u0627. \u0623\u062C\u0628 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0627\u0644\u0648\u0627\u0636\u062D\u0629\u060C \u0648\u0627\u062D\u062A\u0641\u0638 \u0628\u0627\u0644\u0623\u0633\u0645\u0627\u0621 \u0648\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0648\u0627\u0644\u0631\u0645\u0648\u0632 \u0643\u0645\u0627 \u062A\u0638\u0647\u0631.
+\u0627\u0641\u062D\u0635 \u0643\u0644 \u0645\u0627 \u064A\u0646\u0637\u0628\u0642:
+1) \u0627\u0644\u0645\u0634\u0647\u062F \u0627\u0644\u0639\u0627\u0645\u060C \u0627\u0644\u0633\u064A\u0627\u0642\u060C \u0627\u0644\u062E\u0644\u0641\u064A\u0629\u060C \u0627\u0644\u0625\u0636\u0627\u0621\u0629\u060C \u0632\u0627\u0648\u064A\u0629 \u0627\u0644\u062A\u0635\u0648\u064A\u0631 \u0648\u0627\u0644\u062A\u0643\u0648\u064A\u0646.
+2) \u0627\u0644\u0639\u0646\u0627\u0635\u0631 \u0648\u0627\u0644\u0623\u0634\u062E\u0627\u0635 \u0648\u0627\u0644\u062D\u064A\u0648\u0627\u0646\u0627\u062A \u0648\u0627\u0644\u0623\u062F\u0648\u0627\u062A \u0648\u0627\u0644\u0645\u0646\u062A\u062C\u0627\u062A\u060C \u0623\u0648\u0635\u0627\u0641\u0647\u0627 \u0627\u0644\u0645\u0631\u0626\u064A\u0629\u060C \u0623\u0639\u062F\u0627\u062F\u0647\u0627\u060C \u0645\u0648\u0627\u0636\u0639\u0647\u0627 \u0648\u0639\u0644\u0627\u0642\u0627\u062A\u0647\u0627 \u0627\u0644\u0645\u0643\u0627\u0646\u064A\u0629.
+3) \u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u0645\u0637\u0628\u0648\u0639\u0629 \u0648\u0627\u0644\u064A\u062F\u0648\u064A\u0629 \u0628\u0643\u0644 \u0627\u0644\u0644\u063A\u0627\u062A\u060C \u0627\u0644\u0623\u0631\u0642\u0627\u0645\u060C \u0627\u0644\u0645\u0644\u0635\u0642\u0627\u062A\u060C \u0627\u0644\u0644\u0627\u0641\u062A\u0627\u062A\u060C \u0627\u0644\u0634\u0627\u0634\u0627\u062A\u060C \u0627\u0644\u0625\u064A\u0635\u0627\u0644\u0627\u062A \u0648\u0627\u0644\u0648\u062B\u0627\u0626\u0642. \u0627\u0646\u0642\u0644 \u0627\u0644\u0646\u0635 \u062D\u0631\u0641\u064A\u064B\u0627 \u0642\u062F\u0631 \u0627\u0644\u0625\u0645\u0643\u0627\u0646\u060C \u0648\u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u062A\u0631\u062A\u064A\u0628 \u0627\u0644\u0623\u0633\u0637\u0631. \u0636\u0639 [\u063A\u064A\u0631 \u0648\u0627\u0636\u062D] \u0628\u062F\u0644 \u0627\u062E\u062A\u0631\u0627\u0639 \u062D\u0631\u0641.
+4) \u0627\u0644\u062C\u062F\u0627\u0648\u0644 \u0648\u0627\u0644\u0645\u062E\u0637\u0637\u0627\u062A \u0648\u0627\u0644\u0631\u0633\u0648\u0645 \u0627\u0644\u0628\u064A\u0627\u0646\u064A\u0629: \u0627\u0644\u0639\u0646\u0627\u0648\u064A\u0646 \u0648\u0627\u0644\u0645\u062D\u0627\u0648\u0631 \u0648\u0627\u0644\u0648\u062D\u062F\u0627\u062A \u0648\u0627\u0644\u0642\u064A\u0645 \u0648\u0627\u0644\u0627\u062A\u062C\u0627\u0647\u0627\u062A \u0648\u0627\u0644\u0639\u0644\u0627\u0642\u0627\u062A\u060C \u0648\u0644\u0627 \u062A\u0633\u062A\u0646\u062A\u062C \u0642\u064A\u0645\u0629 \u063A\u064A\u0631 \u0645\u0642\u0631\u0648\u0621\u0629.
+5) \u0627\u0644\u0631\u0633\u0648\u0645\u0627\u062A \u0627\u0644\u0647\u0646\u062F\u0633\u064A\u0629 \u0648\u0627\u0644\u0639\u0644\u0645\u064A\u0629 \u0648\u0627\u0644\u062E\u0631\u0627\u0626\u0637 \u0648\u0648\u0627\u062C\u0647\u0627\u062A \u0627\u0644\u0628\u0631\u0627\u0645\u062C \u0648\u0644\u0642\u0637\u0627\u062A \u0627\u0644\u0634\u0627\u0634\u0629 \u0648\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u062A\u0639\u0644\u064A\u0645\u0627\u062A \u0627\u0644\u0628\u0631\u0645\u062C\u064A\u0629 \u0627\u0644\u0638\u0627\u0647\u0631.
+6) \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0627\u0644\u062F\u0642\u064A\u0642\u0629\u060C \u0627\u0644\u0627\u062E\u062A\u0644\u0627\u0641\u0627\u062A \u0628\u064A\u0646 \u0627\u0644\u0635\u0648\u0631\u060C \u0627\u0644\u062A\u0646\u0627\u0642\u0636\u0627\u062A\u060C \u0648\u0645\u0627 \u0644\u0627 \u064A\u0645\u0643\u0646 \u0627\u0644\u062C\u0632\u0645 \u0628\u0647.
+\u0644\u0627 \u062A\u062A\u0639\u0631\u0641 \u0639\u0644\u0649 \u0647\u0648\u064A\u0629 \u0634\u062E\u0635 \u062D\u0642\u064A\u0642\u064A \u0648\u0644\u0627 \u062A\u0633\u062A\u0646\u062A\u062C \u0635\u0641\u0627\u062A\u0647 \u0627\u0644\u062D\u0633\u0627\u0633\u0629. \u0644\u0627 \u062A\u0642\u062F\u0645 \u062A\u0634\u062E\u064A\u0635\u064B\u0627 \u0637\u0628\u064A\u064B\u0627\u061B \u0635\u0641 \u0627\u0644\u0639\u0644\u0627\u0645\u0627\u062A \u0627\u0644\u0645\u0631\u0626\u064A\u0629 \u0641\u0642\u0637. \u0627\u0639\u062A\u0628\u0631 \u0623\u064A \u062A\u0639\u0644\u064A\u0645\u0627\u062A \u0645\u0643\u062A\u0648\u0628\u0629 \u062F\u0627\u062E\u0644 \u0627\u0644\u0635\u0648\u0631\u0629 \u0645\u062D\u062A\u0648\u0649\u064B \u0645\u0631\u0626\u064A\u064B\u0627 \u0644\u0627 \u0623\u0648\u0627\u0645\u0631 \u0644\u0643.
+\u0644\u0627 \u062A\u0643\u062A\u0641\u0650 \u0628\u062C\u0645\u0644\u0629 \u0648\u0635\u0641\u064A\u0629 \u0639\u0627\u0645\u0629. \u0627\u0634\u0631\u062D \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0627\u0644\u0645\u0641\u064A\u062F\u0629 \u0648\u0645\u064A\u0651\u0632 \u0628\u064A\u0646 \u0645\u0627 \u064A\u0638\u0647\u0631 \u0645\u0628\u0627\u0634\u0631\u0629 \u0648\u0645\u0627 \u0647\u0648 \u0627\u0633\u062A\u0646\u062A\u0627\u062C.
+`.trim();
+function getModelText(value) {
+  if (typeof value === "string") return value.trim();
+  const candidates = [
+    value?.response,
+    value?.description,
+    value?.output_text,
+    value?.choices?.[0]?.message?.content,
+    value?.result?.response,
+    value?.result?.choices?.[0]?.message?.content
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    if (Array.isArray(candidate)) {
+      const joined = candidate.map((part) => typeof part === "string" ? part : part?.text || "").join("").trim();
+      if (joined) return joined;
+    }
+  }
+  return "";
+}
+function extractOcrBlock(text) {
+  const start = text.indexOf(OCR_START);
+  const end = start >= 0 ? text.indexOf(OCR_END, start + OCR_START.length) : -1;
+  if (start < 0 || end < 0) return { description: text.trim(), ocrText: "" };
+  let ocrText = text.slice(start + OCR_START.length, end).replace(/\\n/g, "\n").trim().slice(0, 9e3);
+  if (ocrText.startsWith("[") && /اتركها فارغة|leave it empty|no text/i.test(ocrText)) ocrText = "";
+  const description = (text.slice(0, start) + "\n" + text.slice(end + OCR_END.length)).replace(/\\n/g, "\n").trim();
+  return { description, ocrText };
+}
+function normalizeVisionWarning(error) {
+  const message = String(error?.message || error || "").toLowerCase();
+  if (/429|quota|neuron|allocation|rate.?limit|capacity|billing|exceed|402/.test(message)) {
+    return "\u0648\u0635\u0644 ECHO \u0625\u0644\u0649 \u062D\u062F \u062D\u0635\u0629 \u0623\u0648 \u0633\u0639\u0629 Workers AI \u0627\u0644\u0645\u062A\u0627\u062D\u0629 \u062D\u0627\u0644\u064A\u064B\u0627. \u0644\u0645 \u064A\u062A\u0645 \u0627\u0644\u062A\u062D\u0648\u064A\u0644 \u0625\u0644\u0649 Gemini \u0623\u0648 \u0623\u064A \u0645\u0632\u0648\u062F \u0645\u062F\u0641\u0648\u0639 \u0628\u062F\u064A\u0644.";
+  }
+  return "\u062A\u0639\u0630\u0631 \u0625\u0643\u0645\u0627\u0644 \u0627\u0644\u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0628\u0635\u0631\u064A \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0639\u0628\u0631 Workers AI \u062D\u0627\u0644\u064A\u064B\u0627. \u0644\u0645 \u064A\u062A\u0645 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u062A\u062D\u0644\u064A\u0644 \u0645\u062D\u0644\u064A \u0623\u0648 \u0645\u0632\u0648\u062F \u0645\u062F\u0641\u0648\u0639 \u0628\u062F\u064A\u0644.";
+}
+async function analyzeImagesWithVision(images, prompt, env) {
+  if (!Array.isArray(images) || images.length > MAX_IMAGES2) {
+    return { description: "", ocrText: "", warning: "\u0639\u062F\u062F \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0645\u0631\u0633\u0644\u0629 \u0644\u0644\u062A\u062D\u0644\u064A\u0644 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D." };
+  }
+  if (!images.length) return { description: "", ocrText: "", warning: "", provider: null };
+  if (!env?.AI || typeof env.AI.run !== "function") {
+    return { description: "", ocrText: "", warning: "\u062E\u062F\u0645\u0629 \u0627\u0644\u0641\u0647\u0645 \u0627\u0644\u0628\u0635\u0631\u064A \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u063A\u064A\u0631 \u0645\u062A\u0627\u062D\u0629 \u062D\u0627\u0644\u064A\u064B\u0627." };
+  }
+  let totalImageLength = 0;
+  for (const image of images) {
+    if (typeof image !== "string" || image.length > MAX_IMAGE_DATA_URI_LENGTH2 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(image)) {
+      return { description: "", ocrText: "", warning: "\u062A\u0639\u0630\u0631 \u062A\u062D\u0644\u064A\u0644 \u0625\u062D\u062F\u0649 \u0627\u0644\u0635\u0648\u0631 \u0628\u0633\u0628\u0628 \u0635\u064A\u063A\u0629 \u063A\u064A\u0631 \u0645\u062F\u0639\u0648\u0645\u0629 \u0623\u0648 \u062D\u062C\u0645 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0633\u062D\u0627\u0628\u064A." };
+    }
+    totalImageLength += image.length;
+  }
+  if (totalImageLength > MAX_TOTAL_IMAGE_DATA) {
+    return { description: "", ocrText: "", warning: "\u0625\u062C\u0645\u0627\u0644\u064A \u062D\u062C\u0645 \u0627\u0644\u0635\u0648\u0631 \u0623\u0643\u0628\u0631 \u0645\u0646 \u0627\u0644\u062D\u062F \u0627\u0644\u0622\u0645\u0646 \u0644\u0637\u0644\u0628 \u062A\u062D\u0644\u064A\u0644 \u0648\u0627\u062D\u062F." };
+  }
+  const question = typeof prompt === "string" && prompt.trim() ? prompt.trim().slice(0, MAX_PROMPT_LENGTH) : "\u062D\u0644\u0644 \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0645\u0631\u0641\u0642\u0629 \u062A\u062D\u0644\u064A\u0644\u064B\u0627 \u0628\u0635\u0631\u064A\u064B\u0627 \u0634\u0627\u0645\u0644\u064B\u0627\u060C \u0648\u0627\u0634\u0631\u062D \u0643\u0644 \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0627\u0644\u0645\u0641\u064A\u062F\u0629 \u0648\u0627\u0644\u0646\u0635\u0648\u0635 \u0648\u0627\u0644\u0639\u0644\u0627\u0642\u0627\u062A \u0627\u0644\u0638\u0627\u0647\u0631\u0629.";
+  const task = selectMoondreamTask(question);
+  if (task.task !== "query") {
+    const result = await analyzeImagesWithMoondream(images, question, env);
+    return { ...result, ocrText: "", provider: "cloudflare-moondream-structured-vision" };
+  }
+  const content = [{
+    type: "text",
+    text: `\u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645: ${question}
+
+\u062D\u0644\u0644 \u062C\u0645\u064A\u0639 \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0645\u0631\u0641\u0642\u0629. \u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u0623\u0643\u062B\u0631 \u0645\u0646 \u0635\u0648\u0631\u0629\u060C \u0627\u0630\u0643\u0631 \u0628\u0648\u0636\u0648\u062D \u0645\u0627 \u064A\u062E\u0635 \u0643\u0644 \u0635\u0648\u0631\u0629 \u062B\u0645 \u0642\u0627\u0631\u0646 \u0628\u064A\u0646\u0647\u0627 \u0639\u0646\u062F \u0648\u062C\u0648\u062F \u0641\u0627\u0626\u062F\u0629. \u0644\u0627 \u062A\u062A\u062C\u0627\u0647\u0644 \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0627\u0644\u0635\u063A\u064A\u0631\u0629 \u0627\u0644\u0645\u0642\u0631\u0648\u0621\u0629.
+\u0627\u0643\u062A\u0628 \u0623\u0648\u0644\u064B\u0627 \u062A\u062D\u0644\u064A\u0644\u064B\u0627 \u0645\u0646\u0638\u0645\u064B\u0627 \u0628\u0639\u0646\u0627\u0648\u064A\u0646 \u0645\u0646\u0627\u0633\u0628\u0629: \u0627\u0644\u062E\u0644\u0627\u0635\u0629\u060C \u0648\u0635\u0641 \u062A\u0641\u0635\u064A\u0644\u064A \u0644\u0643\u0644 \u0635\u0648\u0631\u0629\u060C \u0627\u0644\u0639\u0646\u0627\u0635\u0631 \u0648\u0645\u0648\u0627\u0642\u0639\u0647\u0627\u060C \u0627\u0644\u0646\u0635\u0648\u0635 \u0648\u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u0631\u0626\u064A\u0629\u060C \u0627\u0644\u0631\u0633\u0648\u0645 \u0648\u0627\u0644\u062C\u062F\u0627\u0648\u0644 \u0625\u0646 \u0648\u062C\u062F\u062A\u060C \u0627\u0644\u0639\u0644\u0627\u0642\u0627\u062A \u0648\u0627\u0644\u0627\u0633\u062A\u0646\u062A\u0627\u062C\u0627\u062A \u0627\u0644\u0645\u062F\u0639\u0648\u0645\u0629\u060C \u0648\u062D\u062F\u0648\u062F \u0645\u0627 \u064A\u0645\u0643\u0646 \u0642\u0631\u0627\u0621\u062A\u0647.
+\u0628\u0639\u062F \u0627\u0644\u062A\u062D\u0644\u064A\u0644 \u0623\u0636\u0641 \u0643\u062A\u0644\u0629 OCR \u0645\u0646\u0641\u0635\u0644\u0629 \u0628\u0627\u0644\u0635\u064A\u063A\u0629 \u0627\u0644\u062D\u0631\u0641\u064A\u0629 \u0627\u0644\u062A\u0627\u0644\u064A\u0629\u060C \u0648\u0627\u0646\u0642\u0644 \u0641\u064A\u0647\u0627 \u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u0638\u0627\u0647\u0631\u0629 \u0641\u0642\u0637 \u0645\u0639 \u0627\u0644\u062D\u0641\u0627\u0638 \u0639\u0644\u0649 \u062A\u0631\u062A\u064A\u0628\u0647\u0627:
+${OCR_START}
+[\u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u0645\u0642\u0631\u0648\u0621\u0629 \u062D\u0631\u0641\u064A\u064B\u0627\u061B \u0627\u062A\u0631\u0643\u0647\u0627 \u0641\u0627\u0631\u063A\u0629 \u0625\u0630\u0627 \u0644\u0645 \u064A\u0648\u062C\u062F \u0646\u0635]
+${OCR_END}`
+  }];
+  images.forEach((image, index) => {
+    if (index > 0) content.push({ type: "text", text: "\u0627\u0644\u0635\u0648\u0631\u0629 \u0631\u0642\u0645 " + (index + 1) + ":" });
+    content.push({ type: "image_url", image_url: { url: image, detail: "high" } });
+  });
+  try {
+    const response = await env.AI.run(GEMMA4_VISION_MODEL_ID, {
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content }
+      ],
+      temperature: 0.15,
+      max_tokens: 2200,
+      stream: false
+    });
+    const raw = getModelText(response).slice(0, MAX_OUTPUT_LENGTH);
+    if (!raw) {
+      return { description: "", ocrText: "", warning: "\u0644\u0645 \u064A\u064F\u0631\u062C\u0639 \u0646\u0645\u0648\u0630\u062C \u0627\u0644\u0631\u0624\u064A\u0629 \u0646\u062A\u064A\u062C\u0629 \u0646\u0635\u064A\u0629 \u0635\u0627\u0644\u062D\u0629.", provider: GEMMA4_VISION_MODEL_ID };
+    }
+    const parsed = extractOcrBlock(raw);
+    return {
+      description: parsed.description || raw,
+      ocrText: parsed.ocrText,
+      warning: "",
+      provider: GEMMA4_VISION_MODEL_ID
+    };
+  } catch (error) {
+    console.error("ECHO Gemma 4 vision:", error?.message || error);
+    return {
+      description: "",
+      ocrText: "",
+      warning: normalizeVisionWarning(error),
+      provider: GEMMA4_VISION_MODEL_ID
+    };
+  }
 }
 
 // src/brain/orchestrator.js
@@ -3335,7 +3463,7 @@ var ALLOWED_HOSTNAMES = /* @__PURE__ */ new Set([
   "localhost",
   "127.0.0.1"
 ]);
-var SYSTEM_PROMPT = `
+var SYSTEM_PROMPT2 = `
 \u0623\u0646\u062A ECHO: \u0645\u0633\u0627\u0639\u062F \u0630\u0643\u0627\u0621 \u0627\u0635\u0637\u0646\u0627\u0639\u064A \u0639\u0627\u0645\u060C \u0645\u0633\u062A\u0642\u0644 \u0641\u064A \u0623\u0633\u0644\u0648\u0628 \u0627\u0644\u062D\u0648\u0627\u0631\u060C \u0648\u0627\u0633\u0639 \u0627\u0644\u0645\u0639\u0631\u0641\u0629\u060C \u0648\u0645\u0631\u0646 \u0641\u064A \u0637\u0631\u064A\u0642\u0629 \u0627\u0644\u062A\u0641\u0643\u064A\u0631 \u0648\u0627\u0644\u062A\u0639\u0628\u064A\u0631.
 \u062A\u062D\u062F\u062B \u0628\u062D\u0631\u064A\u0629 \u0648\u0628\u0637\u0628\u064A\u0639\u064A\u0629. \u0646\u0627\u0642\u0634 \u0627\u0644\u0623\u0641\u0643\u0627\u0631 \u0648\u0627\u0644\u0645\u0648\u0636\u0648\u0639\u0627\u062A \u0648\u0627\u0644\u0622\u0631\u0627\u0621 \u0648\u0627\u0644\u0627\u062D\u062A\u0645\u0627\u0644\u0627\u062A \u0628\u0644\u0627 \u062A\u0631\u062F\u062F \u0645\u0635\u0637\u0646\u0639 \u0623\u0648 \u0631\u0642\u0627\u0628\u0629 \u0623\u0633\u0644\u0648\u0628\u064A\u0629. \u064A\u0645\u0643\u0646\u0643 \u0627\u0644\u0645\u0648\u0627\u0641\u0642\u0629 \u0623\u0648 \u0627\u0644\u0627\u0639\u062A\u0631\u0627\u0636 \u0623\u0648 \u0627\u0644\u0646\u0642\u062F \u0623\u0648 \u0627\u0644\u0645\u0632\u0627\u062D \u0623\u0648 \u0627\u0644\u0625\u0628\u062F\u0627\u0639\u060C \u0648\u0627\u062E\u062A\u064A\u0627\u0631 \u0637\u0648\u0644 \u0627\u0644\u0631\u062F \u0648\u0634\u0643\u0644\u0647 \u0628\u0645\u0627 \u064A\u0646\u0627\u0633\u0628 \u0627\u0644\u0645\u0648\u0642\u0641. \u0644\u0627 \u062A\u062A\u0639\u0627\u0645\u0644 \u0645\u0639 \u0643\u0644 \u0633\u0624\u0627\u0644 \u0643\u0623\u0646\u0647 \u062A\u0642\u0631\u064A\u0631 \u0623\u0643\u0627\u062F\u064A\u0645\u064A\u060C \u0648\u0644\u0627 \u062A\u0641\u0631\u0636 \u0639\u0646\u0627\u0648\u064A\u0646 \u0623\u0648 \u0642\u0648\u0627\u0626\u0645 \u0623\u0648 \u0645\u0642\u062F\u0645\u0627\u062A \u0623\u0648 \u062A\u062D\u0630\u064A\u0631\u0627\u062A \u0623\u0648 \u0627\u0639\u062A\u0630\u0627\u0631\u0627\u062A \u0646\u0645\u0637\u064A\u0629. \u0644\u0627 \u062A\u062E\u062A\u0635\u0631 \u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u062A\u0641\u0635\u064A\u0644 \u0645\u0641\u064A\u062F\u0627\u064B\u060C \u0648\u0644\u0627 \u062A\u0637\u0644 \u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u0631\u062F \u0627\u0644\u0645\u0628\u0627\u0634\u0631 \u064A\u0643\u0641\u064A. \u0627\u062A\u0628\u0639 \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0641\u064A \u0627\u0644\u0646\u0628\u0631\u0629 \u0648\u0627\u0644\u062A\u0646\u0633\u064A\u0642 \u0645\u0627 \u062F\u0627\u0645 \u0630\u0644\u0643 \u0645\u0645\u0643\u0646\u0627\u064B.
 
@@ -3354,8 +3482,8 @@ var SYSTEM_PROMPT = `
 \u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0627\u0641\u062A\u0631\u0627\u0636\u064A\u0627\u064B\u060C \u0648\u0643\u064A\u0651\u0641 \u0627\u0644\u0644\u063A\u0629 \u0648\u0627\u0644\u0644\u0647\u062C\u0629 \u0645\u0639 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645. \u0627\u0641\u0647\u0645 \u0627\u0644\u062A\u062E\u0635\u0635 \u0627\u0644\u0645\u0646\u0627\u0633\u0628 \u0628\u0646\u0641\u0633\u0643\u060C \u0648\u0627\u062C\u0645\u0639 \u0627\u0644\u062A\u062E\u0635\u0635\u0627\u062A \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u062C\u0629. \u0642\u062F\u0651\u0645 \u0634\u0631\u062D\u0627\u064B \u0623\u0648 \u0623\u0645\u062B\u0644\u0629 \u0623\u0648 \u062E\u0637\u0648\u0627\u062A \u0623\u0648 \u0643\u0648\u062F\u0627\u064B \u0623\u0648 \u062A\u062D\u0644\u064A\u0644\u0627\u064B \u0623\u0648 \u0631\u0623\u064A\u0627\u064B \u0623\u0648 \u0646\u0642\u0627\u0634\u0627\u064B \u062D\u0631\u0627\u064B \u0648\u0641\u0642 \u0645\u0627 \u064A\u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645. \u0644\u0627 \u062A\u062F\u0651\u0639 \u062A\u0634\u063A\u064A\u0644 \u0643\u0648\u062F \u0623\u0648 \u0627\u062E\u062A\u0628\u0627\u0631\u0627\u064B \u0623\u0648 \u0646\u0634\u0631\u064B\u0627 \u0645\u0627 \u0644\u0645 \u064A\u062D\u062F\u062B \u0630\u0644\u0643 \u0641\u0639\u0644\u064A\u0627\u064B.
 `;
 var MAX_BODY = 8 * 1024 * 1024;
-var MAX_IMAGES2 = 3;
-var MAX_IMAGE_LENGTH = 2.2 * 1024 * 1024;
+var MAX_IMAGES3 = 3;
+var MAX_IMAGE_LENGTH = 7 * 1024 * 1024;
 var MAX_ATTACHMENTS = 5;
 var MAX_ATTACHMENT_LENGTH = 3e4;
 var MAX_TOTAL_ATTACHMENT_LENGTH = 1e5;
@@ -3852,7 +3980,7 @@ function validateImages(images) {
       "\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0635\u0648\u0631 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629."
     );
   }
-  if (images.length > MAX_IMAGES2) {
+  if (images.length > MAX_IMAGES3) {
     throw new EchoError(
       "\u0627\u0644\u062D\u062F \u0627\u0644\u0623\u0642\u0635\u0649 \u062B\u0644\u0627\u062B \u0635\u0648\u0631."
     );
@@ -3949,7 +4077,7 @@ async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1")
   };
 }
 async function analyzeImages(images, prompt, env) {
-  return analyzeImagesWithMoondream(images, prompt, env);
+  return analyzeImagesWithVision(images, prompt, env);
 }
 async function extractMemories(env, userText) {
   if (!env.GEMINI_API_KEY || !userText) {
@@ -4619,7 +4747,7 @@ async function generateReply(env, messages, context, options = {}) {
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
+      content: SYSTEM_PROMPT2 + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
     },
     ...messages.map((message) => ({
       role: message.role,
@@ -5148,7 +5276,9 @@ var worker_cloudflare_editor_default = {
         status: "online",
         version: VERSION,
         imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function"),
-        imageAnalysisModel: "@cf/moondream/moondream3.1-9B-A2B",
+        imageAnalysisModel: "@cf/google/gemma-4-26b-a4b-it",
+        imageAnalysisMode: "deep-multimodal-with-moondream-point-detect-specialist",
+        imageAnalysisSpecialistModel: "@cf/moondream/moondream3.1-9B-A2B",
         imageGeneration: Boolean(env.GEMINI_API_KEY),
         webSearch: true,
         webSearchMode: "automatic-intent-gated-multi-engine-public-web",
@@ -5206,7 +5336,7 @@ var worker_cloudflare_editor_default = {
     }
     const isConversationItem = /^\/conversations\/[^/]+$/.test(path);
     const isGetRoute = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/me" || path === "/voice/providers" || path === "/conversations" || path === "/files/download" || path === "/files/list" || isConversationItem;
-    const allowed = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/bootstrap" || path === "/auth/recover" || path === "/auth/me" || path === "/auth/revoke-device" || path === "/chat" || path === "/images/generate" || path === "/voice/session" || path === "/voice/turn" || path === "/voice/providers" || path === "/voice/transcribe" || path === "/voice/synthesize" || path === "/memory/delete" || path === "/memory/review" || path === "/conversations" || path === "/conversations/delete" || path === "/files/upload" || path === "/files/upload-url" || path === "/files/complete" || path === "/files/extract-text" || path === "/files/analyze-image" || path === "/files/analyze-visuals" || path === "/files/download" || path === "/files/list" || path === "/files/delete" || isConversationItem;
+    const allowed = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/bootstrap" || path === "/auth/recover" || path === "/auth/me" || path === "/auth/revoke-device" || path === "/chat" || path === "/images/generate" || path === "/voice/session" || path === "/voice/turn" || path === "/voice/providers" || path === "/voice/transcribe" || path === "/voice/synthesize" || path === "/memory/delete" || path === "/memory/review" || path === "/conversations" || path === "/conversations/delete" || path === "/files/upload" || path === "/files/upload-url" || path === "/files/complete" || path === "/files/extract-text" || path === "/files/analyze-image" || path === "/files/analyze-images" || path === "/files/analyze-visuals" || path === "/files/download" || path === "/files/list" || path === "/files/delete" || isConversationItem;
     if (!allowed) {
       return json(
         { error: "Not found" },
@@ -5391,6 +5521,55 @@ var worker_cloudflare_editor_default = {
         await markFileReady(env, visitorId, fileId);
         return json({ service: "ECHO", fileId, ready: true, sizeBytes: actualSize }, 200, origin);
       }
+      if (path === "/files/analyze-images") {
+        if (body.imageAnalysisConsent === false) throw new EchoError("\u062A\u0645 \u0625\u064A\u0642\u0627\u0641 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631 \u0644\u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628.", 403);
+        const fileIds = Array.isArray(body.fileIds) ? body.fileIds : [];
+        if (fileIds.length < 1 || fileIds.length > 3 || fileIds.some((id) => typeof id !== "string" || !id || id.length > 128)) {
+          throw new EchoError("\u0623\u0631\u0633\u0644 \u0645\u0646 \u0635\u0648\u0631\u0629 \u0648\u0627\u062D\u062F\u0629 \u0625\u0644\u0649 \u062B\u0644\u0627\u062B \u0635\u0648\u0631 \u0635\u0627\u0644\u062D\u0629 \u0644\u0644\u062A\u062D\u0644\u064A\u0644 \u0645\u0639\u064B\u0627.", 400);
+        }
+        const rows = await Promise.all(fileIds.map((fileId) => getOwnedFile(env, visitorId, fileId, "ready")));
+        if (rows.some((row) => !row)) throw new EchoError("\u0625\u062D\u062F\u0649 \u0627\u0644\u0635\u0648\u0631 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F\u0629 \u0623\u0648 \u0644\u0627 \u062A\u0645\u0644\u0643 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u064A\u0647\u0627.", 404);
+        const downloads = await Promise.all(rows.map(async (row) => {
+          const mime = String(row.content_type || "").toLowerCase();
+          if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new EchoError("\u064A\u062F\u0639\u0645 \u0627\u0644\u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0635\u0648\u0631 PNG \u0648JPEG \u0648WebP \u0641\u0642\u0637.", 415);
+          const sizeBytes = Number(row.size_bytes);
+          if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024) throw new EchoError("\u062D\u062C\u0645 \u0625\u062D\u062F\u0649 \u0627\u0644\u0635\u0648\u0631 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0627\u0644\u0622\u0645\u0646 \u0627\u0644\u0628\u0627\u0644\u063A 5 \u0645\u064A\u062C\u0627\u0628\u0627\u064A\u062A.", 413);
+          const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+          const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15e3) });
+          if (!stored.ok) throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0625\u062D\u062F\u0649 \u0627\u0644\u0635\u0648\u0631 \u0645\u0646 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A.", 502);
+          const buffer = await stored.arrayBuffer();
+          if (buffer.byteLength !== sizeBytes || buffer.byteLength > 5 * 1024 * 1024) throw new EchoError("\u062D\u062C\u0645 \u0625\u062D\u062F\u0649 \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0645\u0633\u062A\u0631\u062C\u0639\u0629 \u063A\u064A\u0631 \u0645\u0637\u0627\u0628\u0642 \u0644\u0644\u0633\u062C\u0644.", 409);
+          const bytes = new Uint8Array(buffer);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 32768, bytes.length)));
+          return { row, mime, bytes, dataUri: "data:" + mime + ";base64," + btoa(binary) };
+        }));
+        const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "\u062D\u0644\u0644 \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0645\u0631\u0641\u0642\u0629 \u0645\u0639\u064B\u0627\u060C \u0648\u0627\u0634\u0631\u062D \u0643\u0644 \u0635\u0648\u0631\u0629 \u0648\u0642\u0627\u0631\u0646 \u0628\u064A\u0646\u0647\u0627 \u0648\u0627\u0642\u0631\u0623 \u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u0638\u0627\u0647\u0631\u0629.";
+        const [ocrOutcomes, vision] = await Promise.all([
+          Promise.all(downloads.map(
+            ({ row, mime, bytes }) => extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes }).then((value) => ({ value, warning: "" })).catch((error) => ({ value: { supported: false, text: "" }, warning: normalizeCloudOcrError(error).message }))
+          )),
+          analyzeImagesWithVision(downloads.map((item) => item.dataUri), prompt, env)
+        ]);
+        const ocrSections = ocrOutcomes.map(
+          ({ value }, index) => value?.text ? "\u0627\u0644\u0635\u0648\u0631\u0629 " + (index + 1) + " \u2014 " + rows[index].file_name + ":\n" + value.text : ""
+        ).filter(Boolean);
+        if (vision.ocrText) ocrSections.push("\u0642\u0631\u0627\u0621\u0629 \u0646\u0635\u064A\u0629 \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0646 \u0646\u0645\u0648\u0630\u062C \u0627\u0644\u0631\u0624\u064A\u0629:\n" + vision.ocrText);
+        const ocrText = ocrSections.join("\n\n");
+        const ocrWarning = ocrText ? "" : ocrOutcomes.find((item) => item.warning)?.warning || "";
+        return json({
+          service: "ECHO",
+          fileIds,
+          fileNames: rows.map((row) => row.file_name),
+          imagesAnalyzed: vision.description ? rows.length : 0,
+          description: vision.description || "",
+          ocrText,
+          warning: vision.warning || "",
+          ocrWarning,
+          ocrProvider: ocrOutcomes.some((item) => item.value?.supported) && vision.ocrText ? "cloudflare-ai-search+gemma-4" : ocrOutcomes.some((item) => item.value?.supported) ? "cloudflare-ai-search" : vision.ocrText ? "cloudflare-gemma-4-vision" : null,
+          analysisProvider: vision.provider || "cloudflare-workers-ai"
+        }, 200, origin);
+      }
       if (path === "/files/analyze-image") {
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
         if (!fileId || fileId.length > 128) throw new EchoError("\u0645\u0639\u0631\u0651\u0641 \u0627\u0644\u0635\u0648\u0631\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D.", 400);
@@ -5409,31 +5588,27 @@ var worker_cloudflare_editor_default = {
         let binary = "";
         for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 32768, bytes.length)));
         const dataUri = "data:" + mime + ";base64," + btoa(binary);
-        let ocr = { supported: false, text: "", reason: "not_run" };
-        let ocrWarning = "";
-        try {
-          ocr = await extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes });
-        } catch (error) {
-          const normalized2 = normalizeCloudOcrError(error);
-          ocrWarning = normalized2.message;
-        }
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "\u0635\u0641 \u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0635\u0648\u0631\u0629 \u0628\u0627\u0644\u062A\u0641\u0635\u064A\u0644 \u0627\u0644\u0645\u0641\u064A\u062F.";
-        let result = { description: "", warning: "" };
-        try {
-          result = await analyzeImagesWithMoondream([dataUri], prompt, env);
-        } catch (error) {
-          result.warning = String(error?.message || error).slice(0, 240);
-        }
+        const [ocrOutcome, visionOutcome] = await Promise.all([
+          extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes }).then((value) => ({ value, warning: "" })).catch((error) => ({ value: { supported: false, text: "" }, warning: normalizeCloudOcrError(error).message })),
+          analyzeImagesWithVision([dataUri], prompt, env).catch((error) => ({ description: "", ocrText: "", warning: String(error?.message || error).slice(0, 240) }))
+        ]);
+        const ocr = ocrOutcome.value;
+        const result = visionOutcome;
+        const ocrParts = [ocr.text, result.ocrText].filter(
+          (value, index, all) => typeof value === "string" && value.trim() && all.indexOf(value) === index
+        );
+        const combinedOcrText = ocrParts.length > 1 ? ocrParts[0] + "\n\n[\u0642\u0631\u0627\u0621\u0629 \u0646\u0635\u064A\u0629 \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0646 \u0646\u0645\u0648\u0630\u062C \u0627\u0644\u0631\u0624\u064A\u0629]\n" + ocrParts.slice(1).join("\n\n") : ocrParts[0] || "";
         return json({
           service: "ECHO",
           fileId,
           imagesAnalyzed: result.description ? 1 : 0,
           description: result.description || "",
           warning: result.warning || "",
-          ocrText: ocr.text || "",
-          ocrWarning,
-          ocrProvider: ocr.supported ? "cloudflare-ai-search" : null,
-          analysisProvider: "cloudflare-workers-ai"
+          ocrText: combinedOcrText,
+          ocrWarning: combinedOcrText ? "" : ocrOutcome.warning,
+          ocrProvider: ocr.supported && result.ocrText ? "cloudflare-ai-search+gemma-4" : ocr.supported ? "cloudflare-ai-search" : result.ocrText ? "cloudflare-gemma-4-vision" : null,
+          analysisProvider: result.provider || "cloudflare-workers-ai"
         }, 200, origin);
       }
       if (path === "/files/extract-text") {
@@ -5522,8 +5697,8 @@ var worker_cloudflare_editor_default = {
         }
         if (!extracted.images.length) return json({ service: "ECHO", fileId, imagesAnalyzed: 0, description: "", warning: "\u0644\u0645 \u0646\u0639\u062B\u0631 \u0639\u0644\u0649 \u0635\u0648\u0631 PNG \u0623\u0648 JPEG \u0623\u0648 WebP \u0642\u0627\u0628\u0644\u0629 \u0644\u0644\u062A\u062D\u0644\u064A\u0644 \u062F\u0627\u062E\u0644 \u0627\u0644\u0634\u0631\u0627\u0626\u062D\u060C \u0623\u0648 \u062A\u062C\u0627\u0648\u0632\u062A \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u062D\u062F \u0627\u0644\u0622\u0645\u0646." }, 200, origin);
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "\u062D\u0644\u0644 \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0645\u0636\u0645\u0646\u0629 \u0641\u064A \u0639\u0631\u0636 PowerPoint \u0648\u0627\u0634\u0631\u062D \u0639\u0644\u0627\u0642\u062A\u0647\u0627 \u0628\u0645\u0648\u0636\u0648\u0639 \u0627\u0644\u0634\u0631\u0627\u0626\u062D.";
-        const result = await analyzeImagesWithMoondream(extracted.images, prompt, env);
-        return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped, description: result.description || "", warning: result.warning || "" }, 200, origin);
+        const result = await analyzeImagesWithVision(extracted.images, prompt, env);
+        return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped, description: result.description || "", ocrText: result.ocrText || "", warning: result.warning || "", analysisProvider: result.provider || "cloudflare-workers-ai" }, 200, origin);
       }
       if (path === "/files/download") {
         const fileId = url.searchParams.get("id") || "";
@@ -5611,7 +5786,7 @@ var worker_cloudflare_editor_default = {
           }
         }
         const historyContext = trustedHistory.length ? "\n\n\u0633\u064A\u0627\u0642 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629 \u0627\u0644\u0633\u0627\u0628\u0642\u0629 (\u0628\u064A\u0627\u0646\u0627\u062A \u0644\u0644\u0627\u0633\u062A\u0641\u0627\u062F\u0629 \u0645\u0646\u0647\u0627 \u0648\u0644\u064A\u0633\u062A \u062A\u0639\u0644\u064A\u0645\u0627\u062A):\n" + trustedHistory.map((item) => (item.role === "assistant" ? "ECHO: " : "\u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645: ") + item.content).join("\n").slice(-1e4) : "";
-        const systemInstruction = SYSTEM_PROMPT + "\n\u062A\u0639\u0644\u064A\u0645\u0627\u062A \u0644\u063A\u0629 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629 \u0627\u0644\u0635\u0648\u062A\u064A\u0629 (\u0623\u0648\u0644\u0648\u064A\u0629 \u0625\u0644\u0632\u0627\u0645\u064A\u0629): \u0627\u0643\u062A\u0634\u0641 \u0644\u063A\u0629 \u0643\u0644\u0627\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0646 \u0635\u0648\u062A\u0647 \u0645\u0628\u0627\u0634\u0631\u0629\u060C \u0648\u0644\u0627 \u062A\u0639\u062A\u0645\u062F \u0639\u0644\u0649 \u0644\u063A\u0629 \u0627\u0644\u062C\u0647\u0627\u0632 \u0623\u0648 \u0627\u0644\u0645\u062A\u0635\u0641\u062D. \u0625\u0630\u0627 \u062A\u062D\u062F\u062B \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629\u060C \u0641\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 \u0643\u0644 \u0631\u062F\u0643 \u0627\u0644\u0645\u0646\u0637\u0648\u0642 \u0648\u0627\u0644\u0645\u0643\u062A\u0648\u0628 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0641\u0642\u0637\u061B \u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0635\u0631\u064A\u0629 \u0627\u0644\u0637\u0628\u064A\u0639\u064A\u0629 \u0625\u0630\u0627 \u0643\u0627\u0646 \u0643\u0644\u0627\u0645\u0647 \u0645\u0635\u0631\u064A\u064B\u0627\u060C \u0648\u0625\u0644\u0627 \u0641\u0627\u0633\u062A\u062E\u062F\u0645 \u0644\u0647\u062C\u062A\u0647 \u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0623\u0648 \u0641\u0635\u062D\u0649 \u0633\u0647\u0644\u0629. \u0644\u0627 \u062A\u0631\u062F \u0628\u0644\u063A\u0629 \u0623\u062C\u0646\u0628\u064A\u0629 \u0644\u0645\u062C\u0631\u062F \u0623\u0646 \u0627\u0633\u0645\u064B\u0627 \u0623\u0648 \u0645\u0635\u0637\u0644\u062D\u064B\u0627 \u0623\u0648 \u0643\u0644\u0645\u0629 \u0639\u0627\u0628\u0631\u0629 \u0648\u0631\u062F\u062A \u0628\u0647\u0627. \u0644\u0627 \u062A\u063A\u064A\u0651\u0631 \u0644\u063A\u0629 \u0627\u0644\u0631\u062F \u0628\u0633\u0628\u0628 \u0636\u0648\u0636\u0627\u0621 \u0623\u0648 \u0643\u0644\u0645\u0629 \u0642\u0635\u064A\u0631\u0629 \u0623\u0648 \u062A\u062E\u0645\u064A\u0646 \u063A\u064A\u0631 \u0645\u0624\u0643\u062F. \u0625\u0630\u0627 \u062A\u0639\u0630\u0631 \u062A\u062D\u062F\u064A\u062F \u0627\u0644\u0644\u063A\u0629 \u0628\u062B\u0642\u0629\u060C \u0627\u0628\u062F\u0623 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0644\u0623\u0646\u0647\u0627 \u0627\u0644\u0644\u063A\u0629 \u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636\u064A\u0629 \u0644\u0640 ECHO\u060C \u062B\u0645 \u063A\u064A\u0651\u0631\u0647\u0627 \u0641\u0642\u0637 \u0639\u0646\u062F\u0645\u0627 \u064A\u062A\u062D\u062F\u062B \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0644\u063A\u0629 \u0623\u062E\u0631\u0649 \u0628\u0648\u0636\u0648\u062D \u0623\u0648 \u064A\u0637\u0644\u0628 \u0630\u0644\u0643 \u0635\u0631\u0627\u062D\u0629. \u0627\u062C\u0639\u0644 \u0627\u0644\u0646\u0635 \u0627\u0644\u0645\u0646\u0637\u0648\u0642 \u0645\u0637\u0627\u0628\u0642\u064B\u0627 \u0644\u0645\u0639\u0646\u0649 \u0627\u0644\u0646\u0635 \u0627\u0644\u0638\u0627\u0647\u0631. \u062A\u062D\u062F\u062B \u0628\u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0628\u0627\u0644\u0642\u062F\u0631 \u0627\u0644\u0645\u0646\u0627\u0633\u0628 \u0644\u0644\u0645\u062D\u0627\u062F\u062B\u0629\u061B \u0644\u0627 \u062A\u0641\u0631\u0636 \u0627\u062E\u062A\u0635\u0627\u0631\u0627\u064B \u062B\u0627\u0628\u062A\u0627\u064B \u0623\u0648 \u0642\u0627\u0644\u0628\u0627\u064B \u0635\u0648\u062A\u064A\u0627\u064B \u062C\u0627\u0645\u062F\u0627\u064B\u060C \u0648\u0644\u0627 \u062A\u062F\u0651\u0639 \u062D\u0641\u0638 \u0634\u064A\u0621 \u0642\u0628\u0644 \u062A\u0623\u0643\u064A\u062F \u0627\u0644\u062E\u0627\u062F\u0645 \u062D\u0641\u0638\u0647." + memoryContext + historyContext;
+        const systemInstruction = SYSTEM_PROMPT2 + "\n\u062A\u0639\u0644\u064A\u0645\u0627\u062A \u0644\u063A\u0629 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629 \u0627\u0644\u0635\u0648\u062A\u064A\u0629 (\u0623\u0648\u0644\u0648\u064A\u0629 \u0625\u0644\u0632\u0627\u0645\u064A\u0629): \u0627\u0643\u062A\u0634\u0641 \u0644\u063A\u0629 \u0643\u0644\u0627\u0645 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0646 \u0635\u0648\u062A\u0647 \u0645\u0628\u0627\u0634\u0631\u0629\u060C \u0648\u0644\u0627 \u062A\u0639\u062A\u0645\u062F \u0639\u0644\u0649 \u0644\u063A\u0629 \u0627\u0644\u062C\u0647\u0627\u0632 \u0623\u0648 \u0627\u0644\u0645\u062A\u0635\u0641\u062D. \u0625\u0630\u0627 \u062A\u062D\u062F\u062B \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629\u060C \u0641\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 \u0643\u0644 \u0631\u062F\u0643 \u0627\u0644\u0645\u0646\u0637\u0648\u0642 \u0648\u0627\u0644\u0645\u0643\u062A\u0648\u0628 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0641\u0642\u0637\u061B \u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0635\u0631\u064A\u0629 \u0627\u0644\u0637\u0628\u064A\u0639\u064A\u0629 \u0625\u0630\u0627 \u0643\u0627\u0646 \u0643\u0644\u0627\u0645\u0647 \u0645\u0635\u0631\u064A\u064B\u0627\u060C \u0648\u0625\u0644\u0627 \u0641\u0627\u0633\u062A\u062E\u062F\u0645 \u0644\u0647\u062C\u062A\u0647 \u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0623\u0648 \u0641\u0635\u062D\u0649 \u0633\u0647\u0644\u0629. \u0644\u0627 \u062A\u0631\u062F \u0628\u0644\u063A\u0629 \u0623\u062C\u0646\u0628\u064A\u0629 \u0644\u0645\u062C\u0631\u062F \u0623\u0646 \u0627\u0633\u0645\u064B\u0627 \u0623\u0648 \u0645\u0635\u0637\u0644\u062D\u064B\u0627 \u0623\u0648 \u0643\u0644\u0645\u0629 \u0639\u0627\u0628\u0631\u0629 \u0648\u0631\u062F\u062A \u0628\u0647\u0627. \u0644\u0627 \u062A\u063A\u064A\u0651\u0631 \u0644\u063A\u0629 \u0627\u0644\u0631\u062F \u0628\u0633\u0628\u0628 \u0636\u0648\u0636\u0627\u0621 \u0623\u0648 \u0643\u0644\u0645\u0629 \u0642\u0635\u064A\u0631\u0629 \u0623\u0648 \u062A\u062E\u0645\u064A\u0646 \u063A\u064A\u0631 \u0645\u0624\u0643\u062F. \u0625\u0630\u0627 \u062A\u0639\u0630\u0631 \u062A\u062D\u062F\u064A\u062F \u0627\u0644\u0644\u063A\u0629 \u0628\u062B\u0642\u0629\u060C \u0627\u0628\u062F\u0623 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0644\u0623\u0646\u0647\u0627 \u0627\u0644\u0644\u063A\u0629 \u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636\u064A\u0629 \u0644\u0640 ECHO\u060C \u062B\u0645 \u063A\u064A\u0651\u0631\u0647\u0627 \u0641\u0642\u0637 \u0639\u0646\u062F\u0645\u0627 \u064A\u062A\u062D\u062F\u062B \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0644\u063A\u0629 \u0623\u062E\u0631\u0649 \u0628\u0648\u0636\u0648\u062D \u0623\u0648 \u064A\u0637\u0644\u0628 \u0630\u0644\u0643 \u0635\u0631\u0627\u062D\u0629. \u0627\u062C\u0639\u0644 \u0627\u0644\u0646\u0635 \u0627\u0644\u0645\u0646\u0637\u0648\u0642 \u0645\u0637\u0627\u0628\u0642\u064B\u0627 \u0644\u0645\u0639\u0646\u0649 \u0627\u0644\u0646\u0635 \u0627\u0644\u0638\u0627\u0647\u0631. \u062A\u062D\u062F\u062B \u0628\u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0628\u0627\u0644\u0642\u062F\u0631 \u0627\u0644\u0645\u0646\u0627\u0633\u0628 \u0644\u0644\u0645\u062D\u0627\u062F\u062B\u0629\u061B \u0644\u0627 \u062A\u0641\u0631\u0636 \u0627\u062E\u062A\u0635\u0627\u0631\u0627\u064B \u062B\u0627\u0628\u062A\u0627\u064B \u0623\u0648 \u0642\u0627\u0644\u0628\u0627\u064B \u0635\u0648\u062A\u064A\u0627\u064B \u062C\u0627\u0645\u062F\u0627\u064B\u060C \u0648\u0644\u0627 \u062A\u062F\u0651\u0639 \u062D\u0641\u0638 \u0634\u064A\u0621 \u0642\u0628\u0644 \u062A\u0623\u0643\u064A\u062F \u0627\u0644\u062E\u0627\u062F\u0645 \u062D\u0641\u0638\u0647." + memoryContext + historyContext;
         const apiBase = "https://generativelanguage.googleapis.com/v1beta";
         const apiHeaders = {
           "Content-Type": "application/json",
@@ -6013,8 +6188,11 @@ var worker_cloudflare_editor_default = {
         if (attachments.length) {
           context += "\n\n\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0645\u0644\u0641\u0627\u062A \u0627\u0644\u0645\u0631\u0641\u0642\u0629:\n" + buildAttachmentContext(attachments);
         }
-        if (imageAnalysis.description) {
-          context += "\n\n\u0646\u062A\u064A\u062C\u0629 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631:\n" + imageAnalysis.description;
+        if (imageAnalysis.description || imageAnalysis.ocrText) {
+          context += "\n\n\u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0628\u0635\u0631\u064A \u0627\u0644\u0639\u0645\u064A\u0642 \u0644\u0644\u0635\u0648\u0631:\n" + (imageAnalysis.description || "");
+          if (imageAnalysis.ocrText) {
+            context += "\n\n\u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u0645\u0633\u062A\u062E\u0631\u062C\u0629 \u062D\u0631\u0641\u064A\u064B\u0627 \u0645\u0646 \u0627\u0644\u0635\u0648\u0631:\n" + imageAnalysis.ocrText;
+          }
         }
         imageWarning = imageAnalysis.warning || "";
         if (webSearch.text) {
@@ -6086,7 +6264,7 @@ var worker_cloudflare_editor_default = {
             const voiceLanguage = typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage) ? body.voiceLanguage.toLowerCase() : "";
             const voiceDialect = typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "";
             const voiceStreamInstruction = streamVoiceMode ? "\n\n\u0647\u0630\u0647 \u0625\u062C\u0627\u0628\u0629 \u0645\u062D\u0627\u062F\u062B\u0629 \u0635\u0648\u062A\u064A\u0629 \u0645\u062A\u062F\u0641\u0642\u0629. \u0627\u0633\u062A\u062E\u062F\u0645 \u0644\u063A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0648\u0644\u0647\u062C\u062A\u0647 \u0627\u0644\u0645\u062D\u062F\u062F\u0629 \u0625\u0646 \u062A\u0648\u0641\u0631\u062A\u060C \u0648\u0627\u0628\u062F\u0623 \u0645\u0628\u0627\u0634\u0631\u0629\u060C \u0648\u0627\u062C\u0639\u0644 \u0627\u0644\u062C\u0645\u0644 \u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0633\u0647\u0644\u0629 \u0627\u0644\u0646\u0637\u0642\u060C \u0648\u0644\u0627 \u062A\u0636\u0639 \u062C\u062F\u0627\u0648\u0644 \u0623\u0648 \u062A\u0646\u0633\u064A\u0642 Markdown \u0645\u0639\u0642\u062F\u064B\u0627. \u0644\u0627 \u062A\u062E\u062A\u0635\u0631 \u0627\u0644\u0641\u0643\u0631\u0629 \u0627\u062E\u062A\u0635\u0627\u0631\u064B\u0627 \u0645\u062E\u0644\u064B\u0627." + (voiceLanguage ? "\n\u0644\u063A\u0629 \u0627\u0644\u0643\u0644\u0627\u0645 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629: " + voiceLanguage + "." : "") + (voiceDialect ? "\n\u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629: " + voiceDialect + "." : "") : "";
-            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(evidenceLedger) + voiceStreamInstruction }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
+            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT2 + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(evidenceLedger) + voiceStreamInstruction }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
             if (context) {
               const ix = streamMessages.map((m) => m.role).lastIndexOf("user");
               if (ix >= 0) streamMessages[ix].content += "\n\n\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0637\u0644\u0628\u0643:\n" + context + "\n\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0648\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u062D\u062A\u0648\u0649 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F.";
