@@ -6,7 +6,7 @@ for (const url of [
   "javascript:alert(1)", "file:///etc/passwd", "http://localhost/admin",
   "http://127.0.0.1/", "http://10.0.0.1/", "http://192.168.1.1/",
   "http://172.16.0.1/", "http://169.254.169.254/latest/meta-data/",
-  "http://[::1]/", "http://service.internal/", "https://user:pass@example.com/"
+  "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://2130706433/", "http://service.internal/", "https://user:pass@example.com/"
 ]) assert.equal(safePublicUrl(url), null, "Unsafe URL accepted: " + url);
 
 const responses = [
