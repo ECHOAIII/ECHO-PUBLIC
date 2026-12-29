@@ -1,0 +1,7 @@
+name = "echo-cloud-control-plane"
+main = "src/index.js"
+compatibility_date = "2026-12-29"
+workers_dev = true
+preview_urls = false
+
+# Intentionally no bindings, routes, secrets, cron triggers, or paid products.
