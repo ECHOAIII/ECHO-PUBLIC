@@ -3606,6 +3606,7 @@ async function sendMessage(){
       visual.warning?"تنبيه التحليل المرئي: "+visual.warning:"",
       visual.ocrWarning?"تنبيه OCR السحابي: "+visual.ocrWarning:""
      ].filter(Boolean).join("\n\n")||"لم ينتج التحليل السحابي نصًا أو وصفًا للصورة.";
+     if(visual.ocrWarning)echoNotify(visual.ocrWarning);
      attachment.status=visual.warning?"cloud_vision_warning":"cloud_vision_analyzed";
      attachment.method="cloudflare-workers-ai-vision";
     }else{
