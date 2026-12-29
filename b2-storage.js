@@ -12,8 +12,8 @@ async function signingKey(secret,date,region){const a=await hmac(encoder.encode(
 export function isFilebaseConfigured(env){return Boolean(String(env.FILEBASE_ACCESS_KEY_ID||"").trim()&&String(env.FILEBASE_SECRET_ACCESS_KEY||"").trim()&&String(env.FILEBASE_BUCKET_NAME||"").trim())}
 export function isB2Configured(env){return Boolean(String(env.B2_KEY_ID||"").trim()&&String(env.B2_APPLICATION_KEY||"").trim()&&String(env.B2_BUCKET_NAME||"").trim())}
 function getConfig(env,provider){
- const f=provider==="filebase",keyId=f?env.FILEBASE_ACCESS_KEY_ID:env.B2_KEY_ID,secret=f?env.FILEBASE_SECRET_ACCESS_KEY:env.B2_APPLICATION_KEY,bucket=f?env.FILEBASE_BUCKET_NAME:env.B2_BUCKET_NAME;
- const endpoint=(f?(env.FILEBASE_ENDPOINT||"https://s3.filebase.io"):(env.B2_ENDPOINT||"https://s3.us-east-005.backblazeb2.com")).replace(/\/$/,""),region=f?(env.FILEBASE_REGION||"auto"):(env.B2_REGION||"us-east-005");
+ const f=provider==="filebase",keyId=String(f?env.FILEBASE_ACCESS_KEY_ID||"":env.B2_KEY_ID||"").trim(),secret=String(f?env.FILEBASE_SECRET_ACCESS_KEY||"":env.B2_APPLICATION_KEY||"").trim(),bucket=String(f?env.FILEBASE_BUCKET_NAME||"":env.B2_BUCKET_NAME||"").trim();
+ const endpoint=String(f?(env.FILEBASE_ENDPOINT||"https://s3.filebase.io"):(env.B2_ENDPOINT||"https://s3.us-east-005.backblazeb2.com")).trim().replace(/\/$/,""),region=String(f?(env.FILEBASE_REGION||"auto"):(env.B2_REGION||"us-east-005")).trim();
  if(!keyId||!secret||!bucket)throw new Error(provider.toUpperCase()+" storage secrets are not configured.");
  const parsed=new URL(endpoint);if(parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.search||parsed.hash)throw new Error("Object storage endpoint must be a clean HTTPS origin.");
  return {keyId,secret,bucket,endpoint,host:parsed.host,region}
