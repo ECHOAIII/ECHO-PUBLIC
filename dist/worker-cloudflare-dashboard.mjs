@@ -1033,7 +1033,7 @@ async function runBoundedSpecialistAgents({
     const preferred = typeof modelsForRole === "function" ? modelsForRole(role) : [];
     const candidates = [...new Set([...Array.isArray(preferred) ? preferred : [preferred], model].filter((item) => typeof item === "string" && item))].slice(0, 3);
     const messages = [
-      { role: "system", content: "\u0623\u0646\u062A \u0645\u062A\u062E\u0635\u0635 \u0645\u0633\u062A\u0642\u0644 \u0636\u0645\u0646 \u0641\u0631\u064A\u0642 ECHO. \u0642\u062F\u0645 \u062A\u062D\u0644\u064A\u0644\u0627\u064B \u0645\u0631\u0643\u0632\u0627\u064B \u0648\u0645\u0641\u064A\u062F\u0627\u064B \u0644\u0644\u0645\u0646\u0633\u0642\u060C \u0644\u0627 \u062A\u062C\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0628\u0627\u0634\u0631\u0629. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0623\u0648 \u0646\u062A\u0627\u0626\u062C.\\n" + SPECIALIST_GUIDANCE[role] },
+      { role: "system", content: "\u0623\u0646\u062A \u0645\u062A\u062E\u0635\u0635 \u0645\u0633\u062A\u0642\u0644 \u0636\u0645\u0646 \u0641\u0631\u064A\u0642 ECHO. \u0642\u062F\u0645 \u062A\u062D\u0644\u064A\u0644\u0627\u064B \u0645\u0631\u0643\u0632\u0627\u064B \u0648\u0645\u0641\u064A\u062F\u0627\u064B \u0644\u0644\u0645\u0646\u0633\u0642\u060C \u0644\u0627 \u062A\u062C\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0628\u0627\u0634\u0631\u0629. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0623\u0648 \u0646\u062A\u0627\u0626\u062C.\n" + SPECIALIST_GUIDANCE[role] },
       ...bounded,
       { role: "user", content: "\u0623\u062E\u0631\u062C \u0646\u0642\u0627\u0637\u0643 \u0627\u0644\u0623\u0633\u0627\u0633\u064A\u0629 \u0641\u064A 5 \u0646\u0642\u0627\u0637 \u0643\u062D\u062F \u0623\u0642\u0635\u0649\u060C \u0648\u0627\u0630\u0643\u0631 \u0623\u064A \u0634\u0643 \u0623\u0648 \u0646\u0642\u0635 \u0641\u064A \u0627\u0644\u0645\u0639\u0637\u064A\u0627\u062A." }
     ];
@@ -4526,8 +4526,8 @@ function getVoiceProviderStatus(env) {
       name: "Cloudflare Workers AI Whisper",
       mode: "cloud speech-to-text",
       sttConfigured: Boolean(env.AI),
-      ttsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
-      configured: Boolean(env.AI) || Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+      ttsConfigured: false,
+      configured: Boolean(env.AI),
       freeTier: true
     },
     {
