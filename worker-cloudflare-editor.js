@@ -3562,12 +3562,34 @@ if (taskPlan?.intent === "research") {
 taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
 evidenceLedger = buildEvidenceLedger({ memories, attachments, imageAnalysis, webSearch, imageCount: images.length, calculationResult });
 // SSE fast path: only uncomplicated text chats, with the regular JSON route as fallback.
-if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan&&cognitionPlan.complexity!=="high"){
+if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
  const route=selectModelRoute(lastUser?.content||"",false,cognitionPlan),model=route.models[0];
  if(model){
-  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
-  if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
+  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\\n\\n"+buildCognitionInstruction(cognitionPlan)+"\\n\\n"+buildAgentInstruction(agentPlan)+"\\n\\n"+buildEvidenceInstruction(evidenceLedger)},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
+  if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\\n\\nمعلومات إضافية مرتبطة بطلبك:\\n"+context+"\\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
+  let streamSpecialists={used:false,roles:[],findings:[]};
+  const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:false,cognitionPlan,agentPlan});
+  if(streamSpecialistRoles.length){
+   try{
+    streamSpecialists=await runBoundedSpecialistAgents({
+     runModel:(selectedModel,requestOptions)=>env.AI.run(selectedModel,requestOptions),
+     model,
+     modelsForRole:role=>{
+      const tag=role==="programmer"?"code":role==="researcher"||role==="analyst"||role==="reviewer"?"reasoning":role==="vision"?"vision":"general";
+      return MODEL_REGISTRY.filter(item=>item.tags.includes(tag)).sort((a,b)=>b.priority-a.priority).map(item=>item.id).filter(id=>route.models.includes(id));
+     },
+     conversation:streamMessages,
+     roles:streamSpecialistRoles,
+     buildRequestOptions:getModelRequestOptions,
+     extractReply:extractModelReply
+    });
+    if(streamSpecialists.used){
+     const packet=buildSharedAgentContext(streamSpecialists.findings,6000);
+     if(packet.used)streamMessages[0].content+="\\n\\n"+packet.text+"\\n\\nتحقق من ملاحظات المتخصصين مقابل الطلب الأصلي واحتفظ بأي خلاف جوهري.";
+    }
+   }catch(agentError){console.warn("ECHO streaming specialists unavailable; continuing with primary model.");}
+  }
   try{
    const provider=await env.AI.run(model,{...getModelRequestOptions(model,streamMessages,route.reasoningEffort,false),stream:true});
    if(provider&&typeof provider.getReader==="function"){
