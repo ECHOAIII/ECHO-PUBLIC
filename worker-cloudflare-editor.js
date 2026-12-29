@@ -1,3 +1,4 @@
+/* [deploy-echo-api] Publish Gemma 4 multimodal vision and batched cloud image analysis. */
 /* [deploy-echo-api] Enable cloud-only OCR and explicit ECHO quota messaging. */
 // Release: automatic free-tier vision and memory tools; no paid fallback. [deploy-echo-api]
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
