@@ -213,7 +213,7 @@ const SYSTEM_PROMPT = `
 
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_IMAGES = 3;
-const MAX_IMAGE_LENGTH = 2.2 * 1024 * 1024;
+const MAX_IMAGE_LENGTH = 7 * 1024 * 1024;
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_LENGTH = 30000;
 const MAX_TOTAL_ATTACHMENT_LENGTH = 100000;
@@ -2969,23 +2969,28 @@ export default {
         let binary = "";
         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
         const dataUri = "data:" + mime + ";base64," + btoa(binary);
-        let ocr = { supported: false, text: "", reason: "not_run" };
-        let ocrWarning = "";
-        try {
-          ocr = await extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes });
-        } catch (error) {
-          const normalized = normalizeCloudOcrError(error);
-          ocrWarning = normalized.message;
-        }
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "صف محتوى الصورة بالتفصيل المفيد.";
-        let result = { description: "", warning: "" };
-        try { result = await analyzeImagesWithVision([dataUri], prompt, env); }
-        catch (error) { result.warning = String(error?.message || error).slice(0, 240); }
+        const [ocrOutcome, visionOutcome] = await Promise.all([
+          extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes })
+            .then(value => ({ value, warning: "" }))
+            .catch(error => ({ value: { supported: false, text: "" }, warning: normalizeCloudOcrError(error).message })),
+          analyzeImagesWithVision([dataUri], prompt, env)
+            .catch(error => ({ description: "", ocrText: "", warning: String(error?.message || error).slice(0, 240) }))
+        ]);
+        const ocr = ocrOutcome.value;
+        const result = visionOutcome;
+        const ocrParts = [ocr.text, result.ocrText].filter((value, index, all) =>
+          typeof value === "string" && value.trim() && all.indexOf(value) === index
+        );
+        const combinedOcrText = ocrParts.length > 1
+          ? ocrParts[0] + "\n\n[قراءة نصية إضافية من نموذج الرؤية]\n" + ocrParts.slice(1).join("\n\n")
+          : (ocrParts[0] || "");
         return json({
           service: "ECHO", fileId, imagesAnalyzed: result.description ? 1 : 0,
           description: result.description || "", warning: result.warning || "",
-          ocrText: ocr.text || "", ocrWarning,
-          ocrProvider: ocr.supported ? "cloudflare-ai-search" : null,
+          ocrText: combinedOcrText,
+          ocrWarning: combinedOcrText ? "" : ocrOutcome.warning,
+          ocrProvider: ocr.supported && result.ocrText ? "cloudflare-ai-search+gemma-4" : ocr.supported ? "cloudflare-ai-search" : result.ocrText ? "cloudflare-gemma-4-vision" : null,
           analysisProvider: result.provider || "cloudflare-workers-ai"
         }, 200, origin);
       }
