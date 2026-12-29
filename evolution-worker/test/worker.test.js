@@ -182,6 +182,7 @@ test("report automatically attempts constrained repair for signed server errors 
   assert.equal("recoveryCode" in data.report, false);
   assert.equal(data.repair.accepted, false);
   assert.equal(data.repair.error, "Workers AI binding is unavailable.");
+  assert.equal(data.repairTracking, null);
   assert.equal(data.nextStep, "diagnosis_completed_repair_not_applied");
 });
 
