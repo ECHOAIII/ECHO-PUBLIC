@@ -24,7 +24,7 @@ for (const id of requiredIds) {
   if (count !== 1) throw new Error(`Expected exactly one element with id=${id}; found ${count}.`);
 }
 for (const removedId of ["deviceVoiceModal", "startDeviceVoice", "stopDeviceVoice", "deviceActionExecutionStatus"]) {
-  if (new RegExp(`\\\\bid=["']${removedId}["']`).test(html)) {
+  if (new RegExp(`\\bid=["']${removedId}["']`).test(html)) {
     throw new Error(`Removed device-control UI unexpectedly returned: ${removedId}.`);
   }
 }
