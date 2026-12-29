@@ -6,7 +6,11 @@ const migration = fs.readFileSync(new URL("../migrations/002_b2_file_objects.sql
 assert.match(worker, /const VERSION = "12\.7"/);
 assert.match(worker, /async function inspectFileStorageHealth\(env\)/);
 assert.match(worker, /fileStorage,/);
-assert.match(worker, /async function inspectEvolutionHealth\(env\)/);
+assert.match(worker, /async function inspectEvolutionHealth\\(env\\)/);
+assert.match(worker, /function fetchEvolution\\(env, targetUrl, init = \\{\\}\\)/);
+assert.match(worker, /fetchEvolution\\(env, expectedOrigin \\+ "\\/health"/);
+assert.equal(config.services?.some(binding => binding.binding === "EVOLUTION" && binding.service === "echo-evolution"), true);
+assert.equal((worker.match(/fetchEvolution\\(/g) || []).length, 4);
 assert.equal(config.d1_databases.length, 10);
 assert.equal(config.vars.CLOUDFLARE_ACCOUNT_ID, config.account_id);
 assert.equal(config.vars.EVOLUTION_REPORT_URL, "https://echo-evolution.khaled-alsawey-77.workers.dev/report");
