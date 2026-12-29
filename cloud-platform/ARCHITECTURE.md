@@ -6,14 +6,14 @@ Build an ECHO-owned cloud platform without breaking the current public ECHO assi
 
 ## Current deployment slice
 
-The control plane is an isolated, stateless, read-only Worker. It exposes health, status, capabilities, and service-manifest endpoints. It has no production routes, data bindings, AI binding, secrets, or privileged operations.
+The control plane is an isolated, stateless, read-only Worker. It exposes health, status, capabilities, service-manifest, and assistant-health endpoints. It has no production routes, database bindings, AI binding, secrets, or privileged operations. A narrowly scoped Cloudflare service binding calls only `GET /health` on the existing `echo-api` Worker; no browser credentials or user payloads are forwarded.
 
 ## Target service topology
 
 | Service | Responsibility | Current state |
 |---|---|---|
 | Edge control plane | Service health, capability manifest, policy status | Implemented |
-| Assistant gateway | Session/auth boundary, chat stream | Existing Worker; not migrated |
+| Assistant gateway | Session/auth boundary, chat stream | Existing Worker; health-only service-binding bridge connected |
 | Model router | Task classification and capability-based selection | Planned |
 | Quota guard | Shared daily budget, per-user caps, concurrency-safe reservations | Planned |
 | Memory | Consent-aware retrieval and persistence | Existing Worker/D1; untouched |

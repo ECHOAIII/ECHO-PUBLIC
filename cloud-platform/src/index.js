@@ -61,6 +61,70 @@ function response(data, status = 200, origin = null) {
   return new Response(data === null ? null : JSON.stringify(data), { status, headers });
 }
 
+async function inspectAssistantIntegration(env) {
+  const binding = env?.ECHO_API;
+  if (!binding || typeof binding.fetch !== "function") {
+    return {
+      integration: "echo-api-service-binding",
+      configured: false,
+      reachable: false,
+      status: "service_binding_missing"
+    };
+  }
+
+  try {
+    // The control plane sends a fresh, header-minimal health request. It never
+    // forwards browser cookies, session tokens, prompts, or user data.
+    const upstream = await binding.fetch(new Request("https://echo-api/health", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4000)
+    }));
+    if (!upstream.ok) {
+      return {
+        integration: "echo-api-service-binding",
+        configured: true,
+        reachable: false,
+        status: "upstream_http_" + upstream.status
+      };
+    }
+
+    const health = await upstream.json();
+    if (health?.service !== "ECHO" || health?.status !== "online") {
+      return {
+        integration: "echo-api-service-binding",
+        configured: true,
+        reachable: false,
+        status: "unexpected_upstream_health"
+      };
+    }
+
+    return {
+      integration: "echo-api-service-binding",
+      configured: true,
+      reachable: true,
+      status: "online",
+      version: typeof health.version === "string" ? health.version.slice(0, 32) : null,
+      capabilities: {
+        imageAnalysisConfigured: health.imageAnalysis === true,
+        webSearchAdvertised: health.webSearch === true,
+        memoryConfigured: health.memory === true,
+        conversationsConfigured: health.conversations === true,
+        cloudTtsConfigured: health.cloudTtsConfigured === true,
+        evolutionReachable: health.evolutionConnection === true
+      },
+      observedAt: new Date().toISOString()
+    };
+  } catch {
+    return {
+      integration: "echo-api-service-binding",
+      configured: true,
+      reachable: false,
+      status: "upstream_unavailable"
+    };
+  }
+}
+
 function statusPayload(env) {
   const gates = getRuntimeGates(env);
   return {
@@ -72,7 +136,7 @@ function statusPayload(env) {
     gates,
     services: {
       controlPlane: "ready",
-      assistant: "existing-worker-not-migrated",
+      assistant: typeof env?.ECHO_API?.fetch === "function" ? "service-binding-configured" : "service-binding-missing",
       modelRouter: "planned",
       quotaGuard: "not-implemented",
       memory: "existing-worker-not-migrated",
@@ -84,6 +148,7 @@ function statusPayload(env) {
     },
     deployment: {
       productionRouteAttached: false,
+      assistantServiceBinding: typeof env?.ECHO_API?.fetch === "function",
       databaseBindings: false,
       secretBindings: false,
       gpuHostConfigured: false
@@ -118,9 +183,15 @@ export default {
       result = statusPayload(env);
     } else if (url.pathname === "/v1/platform/manifest") {
       result = PLATFORM_MANIFEST;
+    } else if (url.pathname === "/v1/platform/integrations/assistant") {
+      const integration = await inspectAssistantIntegration(env);
+      const integrationResponse = response(integration, integration.reachable ? 200 : 503, origin);
+      return request.method === "HEAD"
+        ? new Response(null, { status: integrationResponse.status, headers: integrationResponse.headers })
+        : integrationResponse;
     } else if (url.pathname === "/v1/platform/capabilities") {
       result = {
-        implemented: ["health", "platform-status", "service-manifest", "origin-policy"],
+        implemented: ["health", "platform-status", "service-manifest", "origin-policy", "assistant-health-bridge"],
         disabled: ["chat-inference", "model-routing", "voice-inference", "file-processing", "background-jobs"],
         disabledReason: "These capabilities require authenticated service contracts and verified free-tier quota enforcement."
       };

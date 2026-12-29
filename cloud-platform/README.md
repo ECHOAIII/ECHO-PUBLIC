@@ -5,7 +5,8 @@ An isolated, free-only control-plane foundation for the ECHO project.
 ## Implemented
 
 - Stateless Cloudflare Worker control plane.
-- Read-only `/health`, `/v1/platform/status`, `/v1/platform/manifest`, and `/v1/platform/capabilities` endpoints.
+- Read-only `/health`, `/v1/platform/status`, `/v1/platform/manifest`, `/v1/platform/capabilities`, and `/v1/platform/integrations/assistant` endpoints.
+- Internal Cloudflare service binding to the existing `echo-api` Worker; the bridge calls only `GET /health` and returns a filtered health summary.
 - Strict origin allowlist; wildcard and insecure non-local origins are rejected.
 - Security headers, no-store responses, and GET/HEAD/OPTIONS-only contract.
 - Runtime status reports unimplemented services honestly.
@@ -14,7 +15,7 @@ An isolated, free-only control-plane foundation for the ECHO project.
 
 ## Not implemented yet
 
-This is not a complete AI cloud and does not run inference. It does not yet host chat, memory, files, model routing, background jobs, voice, or GPU workloads. Existing ECHO production services remain in place and are not modified.
+This is not a complete AI cloud and does not run inference. The assistant bridge is health-only: it does not proxy chat, read conversations or memory, access files, or invoke models. It does not yet host model routing, background jobs, voice, or GPU workloads. The existing ECHO production Worker and its databases remain authoritative and are not modified by this bridge.
 
 ## Local validation
 

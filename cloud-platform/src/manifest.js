@@ -5,7 +5,7 @@ export const PLATFORM_MANIFEST = Object.freeze({
   deploymentModel: "independent-control-plane",
   services: Object.freeze([
     { id: "control-plane", status: "implemented", scope: "health, status, capabilities, and service manifest" },
-    { id: "assistant", status: "existing-integration", scope: "existing ECHO Worker remains authoritative" },
+    { id: "assistant", status: "health-bridge-integrated", scope: "read-only health checks through a Cloudflare service binding; existing ECHO Worker remains authoritative" },
     { id: "model-router", status: "planned", scope: "task classification and provider selection; no inference calls yet" },
     { id: "quota-guard", status: "planned", scope: "shared daily quotas and concurrency-safe fail-closed enforcement" },
     { id: "memory", status: "existing-integration", scope: "existing consent-aware storage; untouched" },
