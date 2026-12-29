@@ -5372,16 +5372,21 @@ var worker_cloudflare_editor_default = {
       if (!isGetRoute) {
         body = await readBody(request);
         if (path !== "/voice/turn") {
-          const valid = await verifyTurnstile(
-            body.turnstileToken,
-            request,
-            env
-          );
-          if (!valid) {
-            throw new EchoError(
-              "\u0623\u0643\u0645\u0644 \u0627\u0644\u062A\u062D\u0642\u0642 \u0627\u0644\u0623\u0645\u0646\u064A \u062B\u0645 \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649.",
-              403
+          const requestSessionToken = getSessionToken(request, body);
+          const authenticatedSession = requestSessionToken ? await authenticate(env, requestSessionToken) : null;
+          const requiresTurnstile = path === "/auth/recover" || !authenticatedSession;
+          if (requiresTurnstile) {
+            const valid = await verifyTurnstile(
+              body.turnstileToken,
+              request,
+              env
             );
+            if (!valid) {
+              throw new EchoError(
+                "\u0623\u0643\u0645\u0644 \u0627\u0644\u062A\u062D\u0642\u0642 \u0627\u0644\u0623\u0645\u0646\u064A \u0639\u0646\u062F \u0628\u062F\u0621 \u0627\u0644\u062C\u0644\u0633\u0629 \u0623\u0648 \u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0627\u0644\u062D\u0633\u0627\u0628.",
+                403
+              );
+            }
           }
         }
       }
