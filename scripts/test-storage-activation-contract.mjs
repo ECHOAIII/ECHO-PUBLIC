@@ -12,7 +12,7 @@ assert.match(worker, /b2Stage = "presign_put"/);
 assert.match(worker, /b2Stage = "presign_head"/);
 assert.match(worker, /b2Stage = "head"/);
 assert.match(worker, /b2Stage = "mark_ready"/);
-assert.match(worker, /B2 upload diagnostic:/);
+assert.doesNotMatch(worker, /B2 upload diagnostic:/);
 assert.match(worker, /مزود التخزين: " \+ storageProvider/);
 assert.match(worker, /Object storage upload diagnostic:/);
 assert.doesNotMatch(worker, /تفاصيل B2/);
