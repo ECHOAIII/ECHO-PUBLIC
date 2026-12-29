@@ -46,17 +46,20 @@ if (html.includes('id="saveFilesToCloud"') || html.includes("حفظ نسخة م�
 if (!html.includes("if(chosen.length){") || !html.includes("await uploadFileToCloud(file)")) {
   throw new Error("Attached files must be saved to cloud storage automatically.");
 }
-for (const repeatedChallenge of [
-  "const token=await waitForTurnstile();",
-  "turnstileToken:token",
-  "resetTurnstile();"
-]) {
-  if (html.includes(repeatedChallenge)) {
-    throw new Error("Authenticated chat and file workflows must not request or reset Turnstile per operation: " + repeatedChallenge);
+const authenticatedFlows = [
+  ["cloudPost", "async function cloudPost(path,payload){", "async function uploadFileToCloud(file){"],
+  ["image generation", "async function requestImageGeneration(prepared, prompt){", "async function sendMessage(){"],
+  ["chat reply", "async function requestReply(prepared){", "function addAssistant("],
+  ["voice API", "async function liveApi(path,data){", "async function loadVoiceProviders()"]
+];
+for (const [name, start, end] of authenticatedFlows) {
+  const from = html.indexOf(start);
+  const to = html.indexOf(end, from + start.length);
+  if (from < 0 || to < 0) throw new Error("Could not inspect authenticated " + name + " flow.");
+  const flow = html.slice(from, to);
+  if (flow.includes("waitForTurnstile(") || flow.includes("turnstileToken") || flow.includes("resetTurnstile(")) {
+    throw new Error("Authenticated " + name + " must not request or reset Turnstile for each operation.");
   }
-}
-if (!html.includes("async function cloudPost(path,payload){") || !html.includes("async function liveApi(path,data){")) {
-  throw new Error("Authenticated API helpers must use the established account session without repeated challenges.");
 }
 if (!html.includes("const fileBuffer=await file.arrayBuffer()") || html.includes("const dataUrl=await dataUrl(file)")) {
   throw new Error("Cloud uploads must encode file bytes without a shadowed dataUrl binding.");
