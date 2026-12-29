@@ -23,7 +23,7 @@ export function planAgentTeam(cognitionPlan = {}) {
   if (intent === "image_understanding" || tags.has("vision")) roles.push("vision");
   if (intent === "device_action") roles.push("device_safety");
   if (intent === "calculation") roles.push("calculator");
-  if (cognitionPlan.complexity === "high" || roles.length > 2) roles.push("reviewer");
+  if (cognitionPlan.qualityReviewRequired === true || cognitionPlan.complexity === "high" || roles.length > 2) roles.push("reviewer");
   const uniqueRoles = [...new Set(roles)].slice(0, 5);
   return {
     version: "1.0.0",
@@ -50,7 +50,7 @@ export function buildAgentInstruction(agentPlan) {
 
 export function shouldRunAgentReview({ voiceMode = false, cognitionPlan = {}, agentPlan = {} } = {}) {
   return voiceMode !== true &&
-    cognitionPlan.complexity === "high" &&
+    (cognitionPlan.qualityReviewRequired === true || cognitionPlan.complexity === "high") &&
     Array.isArray(agentPlan.roles) &&
     agentPlan.roles.includes("reviewer");
 }
