@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { analyzeImagesWithVision, GEMMA4_VISION_MODEL_ID } from "../src/vision/multimodal.js";
 import { MOONDREAM_MODEL_ID } from "../src/vision/moondream.js";
+
+const workerSource = readFileSync(new URL("../worker-cloudflare-editor.js", import.meta.url), "utf8");
+assert.match(workerSource, /path === "\\/files\\/analyze-images"/);
+assert.match(workerSource, /if \(path === "\\/files\\/analyze-images"\)/);
+assert.match(workerSource, /imageAnalysisModel: "@cf\\/google\\/gemma-4-26b-a4b-it"/);
+assert.match(workerSource, /MAX_IMAGE_LENGTH = 7 \* 1024 \* 1024/);
 
 const imageA = "data:image/jpeg;base64,AAAA";
 const imageB = "data:image/png;base64,BBBB";
