@@ -185,6 +185,20 @@ test("report automatically attempts constrained repair for signed server errors 
   assert.equal(data.nextStep, "diagnosis_completed_repair_not_applied");
 });
 
+test("repair status endpoint requires a signed request and exact commit SHA", async () => {
+  const missingSignature = await worker.fetch(new Request("https://evolution.example/repair/status", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ commitSha: "a".repeat(40) })
+  }), env);
+  assert.equal(missingSignature.status, 401);
+
+  const invalidSha = await worker.fetch(signedRequest({
+    commitSha: "not-a-commit"
+  }, {}, "/repair/status"), env);
+  assert.equal(invalidSha.status, 400);
+});
+
 test("report rejects stale signed requests", async () => {
   const raw = JSON.stringify({ component: "api", errorCode: "HTTP_500" });
   const oldTimestamp = String(Math.floor(Date.now() / 1000) - 600);
