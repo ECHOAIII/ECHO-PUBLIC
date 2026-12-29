@@ -4030,7 +4030,7 @@ async function processVoiceFallbackBlob(blob){
  }
 }
 async function speakTextWithProvider(text,onEnd){
- const cleanText=String(text||"").replace(/```[\\s\\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\\/\\/\\S+/g,"رابط").replace(/[#*_>]/g," ").slice(0,5000);
+ const cleanText=String(text||"").replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_>]/g," ").slice(0,5000);
  const token=++speechOutputToken;
  if(window.speechSynthesis)window.speechSynthesis.cancel();
  if(activeVoiceAudio){activeVoiceAudio.pause();activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio=null}
