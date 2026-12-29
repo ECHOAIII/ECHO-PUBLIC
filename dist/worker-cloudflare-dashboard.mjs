@@ -2974,7 +2974,70 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.6";
+var VERSION = "12.7";
+async function inspectEvolutionHealth(env) {
+  const reportUrl = env.EVOLUTION_REPORT_URL;
+  const dependencyUrl = env.EVOLUTION_DEPENDENCY_URL;
+  const configured = Boolean(reportUrl && dependencyUrl && env.EVOLUTION_INGEST_SECRET);
+  if (!configured) return { configured: false, reachable: false, status: "not_configured" };
+  try {
+    const report = new URL(reportUrl);
+    const dependency = new URL(dependencyUrl);
+    const expectedOrigin = "https://echo-evolution.khaled-alsawey-77.workers.dev";
+    if (report.origin !== expectedOrigin || report.pathname !== "/report" || dependency.origin !== expectedOrigin || dependency.pathname !== "/dependencies") {
+      return { configured: false, reachable: false, status: "invalid_endpoint_configuration" };
+    }
+    const response = await fetch(expectedOrigin + "/ping", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(2500)
+    });
+    if (!response.ok) return { configured: true, reachable: false, status: "http_" + response.status };
+    const data = await response.json().catch(() => ({}));
+    const reachable = data?.service === "ECHO Evolution" && data?.status === "online";
+    return {
+      configured: true,
+      reachable,
+      status: reachable ? "online" : "unexpected_health_response",
+      version: typeof data?.version === "string" ? data.version.slice(0, 40) : null
+    };
+  } catch {
+    return { configured: true, reachable: false, status: "probe_failed" };
+  }
+}
+async function inspectFileStorageHealth(env) {
+  const targets = [
+    { name: "primary", db: env.DB },
+    ...Array.from({ length: 9 }, (_, index) => {
+      const suffix = String(index + 1).padStart(2, "0");
+      return { name: "shard-" + suffix, db: env["DB_SHARD_" + suffix] };
+    })
+  ];
+  const checks = await Promise.all(targets.map(async (target) => {
+    if (!target.db || typeof target.db.prepare !== "function") {
+      return { name: target.name, ready: false };
+    }
+    try {
+      const table = await target.db.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'file_objects' LIMIT 1"
+      ).first();
+      return { name: target.name, ready: Boolean(table) };
+    } catch {
+      return { name: target.name, ready: false };
+    }
+  }));
+  const readyDatabases = checks.filter((item) => item.ready).length;
+  const configured = Boolean(env.B2_KEY_ID && env.B2_APPLICATION_KEY && env.B2_BUCKET_NAME);
+  return {
+    provider: "backblaze-b2-s3",
+    configured,
+    metadataReady: readyDatabases === targets.length,
+    readyDatabases,
+    requiredDatabases: targets.length,
+    uploadsEnabled: configured && readyDatabases === targets.length,
+    note: configured && readyDatabases === targets.length ? "File storage configuration and metadata tables are ready." : "B2 credentials or one or more file_objects metadata tables are missing."
+  };
+}
 var ALLOWED_ORIGINS = /* @__PURE__ */ new Set([
   "http://127.0.0.1:8080",
   "http://localhost:8080",
@@ -4760,6 +4823,8 @@ var worker_cloudflare_editor_default = {
       }
     }
     if (path === "/health" && request.method === "GET") {
+      const fileStorage = await inspectFileStorageHealth(env);
+      const evolutionHealth = await inspectEvolutionHealth(env);
       return json({
         service: "ECHO",
         status: "online",
@@ -4802,13 +4867,13 @@ var worker_cloudflare_editor_default = {
         conversationSync: true,
         voice: "cloudflare-whisper-with-optional-elevenlabs-cloud-tts-and-browser-fallback",
         cloudTtsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+        fileStorage,
         audioStorage: false,
-        imageStorage: false,
-        evolutionConnection: Boolean(
-          env.EVOLUTION_DEPENDENCY_URL && env.EVOLUTION_INGEST_SECRET
-        ),
-        errorReporting: Boolean(
-          env.EVOLUTION_REPORT_URL && env.EVOLUTION_INGEST_SECRET
+        imageStorage: fileStorage.uploadsEnabled,
+        evolutionConnection: evolutionHealth.reachable,
+        evolutionHealth,
+        errorReportingConfigured: Boolean(
+          evolutionHealth.reachable && env.EVOLUTION_REPORT_URL && env.EVOLUTION_INGEST_SECRET
         ),
         automaticDatabaseChanges: false,
         automaticMerge: false,
