@@ -80,4 +80,12 @@ const plain = await analyzeImagesWithVision([imageA], "اشرح الصورة", {
 assert.equal(plain.description, "يظهر مبنى في الصورة.");
 assert.equal(plain.ocrText, "");
 
+const noVisibleText = await analyzeImagesWithVision([imageA], "صف الصورة", {
+  AI: { async run() {
+    return { response: "لا يظهر نص واضح.\\n[[ECHO_OCR_BEGIN]]\\n[النصوص المقروءة حرفيًا؛ اتركها فارغة إذا لم يوجد نص]\\n[[ECHO_OCR_END]]" };
+  } }
+});
+assert.equal(noVisibleText.ocrText, "", "model placeholder text must not be reported as extracted OCR");
+
+
 console.log("ECHO Gemma 4 multimodal vision tests passed.");
