@@ -63,7 +63,7 @@ import {
 
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MODEL_ROUTER_VERSION = "2.0.0";
+const MODEL_ROUTER_VERSION = "2.1.0";
 
 // Curated open-weight chat models not listed by Cloudflare as requiring paid billing.
 // Workers AI's free daily Neuron allowance is shared across all models.
