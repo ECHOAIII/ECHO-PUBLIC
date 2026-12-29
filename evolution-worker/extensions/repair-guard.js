@@ -44,7 +44,7 @@ export function claimRepairAttempt(incidentKey, now = Date.now()) {
   return { allowed: true, retryAfterMs: COOLDOWN_MS };
 }
 
-export function finishRepairAttempt(incidentKey, outcome, fingerprint = null, now = Date.now()) {
+export function finishRepairAttempt(incidentKey, outcome, now = Date.now(), fingerprint = null) {
   if (!validKey(incidentKey) ||
       !["accepted", "rejected", "failed"].includes(outcome)) return false;
   const current = attempts.get(incidentKey);
