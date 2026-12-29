@@ -2599,7 +2599,9 @@ export default {
         status: "online",
         version: VERSION,
         imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function"),
-        imageAnalysisModel: "@cf/moondream/moondream3.1-9B-A2B",
+        imageAnalysisModel: "@cf/google/gemma-4-26b-a4b-it",
+        imageAnalysisMode: "deep-multimodal-with-moondream-point-detect-specialist",
+        imageAnalysisSpecialistModel: "@cf/moondream/moondream3.1-9B-A2B",
         imageGeneration: Boolean(env.GEMINI_API_KEY),
         webSearch: true,
         webSearchMode: "automatic-intent-gated-multi-engine-public-web",
@@ -3074,7 +3076,7 @@ export default {
         if (!extracted.images.length) return json({ service: "ECHO", fileId, imagesAnalyzed: 0, description: "", warning: "لم نعثر على صور PNG أو JPEG أو WebP قابلة للتحليل داخل الشرائح، أو تجاوزت الصور الحد الآمن." }, 200, origin);
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "حلل الصور المضمنة في عرض PowerPoint واشرح علاقتها بموضوع الشرائح.";
         const result = await analyzeImagesWithVision(extracted.images, prompt, env);
-        return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped, description: result.description || "", warning: result.warning || "" }, 200, origin);
+        return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped, description: [result.description || "", result.ocrText ? "النصوص المقروءة من الصور المضمنة:\\n" + result.ocrText : ""].filter(Boolean).join("\\n\\n"), ocrText: result.ocrText || "", warning: result.warning || "", analysisProvider: result.provider || "cloudflare-workers-ai" }, 200, origin);
       }
 
       if (path === "/files/download") {
@@ -3726,10 +3728,13 @@ if (path === "/tasks") {
             buildAttachmentContext(attachments);
         }
 
-        if (imageAnalysis.description) {
+        if (imageAnalysis.description || imageAnalysis.ocrText) {
           context +=
-            "\n\nنتيجة تحليل الصور:\n" +
-            imageAnalysis.description;
+            "\n\nنتيجة التحليل البصري العميق للصور:\n" +
+            (imageAnalysis.description || "");
+          if (imageAnalysis.ocrText) {
+            context += "\n\nالنصوص المستخرجة حرفيًا من الصور:\n" + imageAnalysis.ocrText;
+          }
         }
         imageWarning = imageAnalysis.warning || "";
 
