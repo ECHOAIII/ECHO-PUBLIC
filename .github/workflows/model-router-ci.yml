@@ -2,12 +2,12 @@ name: ECHO Smart Model Router Validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, echo-brain-fast-path]
     paths:
       - "worker-cloudflare-editor.js"
       - ".github/workflows/model-router-ci.yml"
   push:
-    branches: [main]
+    branches: [main, echo-brain-fast-path]
     paths:
       - "worker-cloudflare-editor.js"
       - ".github/workflows/model-router-ci.yml"
@@ -29,6 +29,12 @@ jobs:
         run: node --input-type=module --check < worker-cloudflare-editor.js
       - name: Test memory candidate matching
         run: node scripts/test-memory-candidate-matcher.mjs
+      - name: Test model routing and bounded fallback
+        run: node scripts/test-model-router.mjs
+      - name: Check inline frontend JavaScript
+        run: node scripts/check-frontend.mjs
+      - name: Test incremental streaming voice contract
+        run: node scripts/test-streaming-voice-contract.mjs
       - name: Verify router safeguards
         run: |
           node --input-type=module <<'NODE'
@@ -43,7 +49,7 @@ jobs:
             'hasImagePayload',
             'function isGlobalQuotaError(error)',
             'manager: true',
-            'freeTierOnly: true',
+            'freeTierOnly: false',
             'function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null)',
             'function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode = false)',
             'automaticFallback: true',
@@ -76,8 +82,8 @@ jobs:
             if (!source.includes('id: "' + model + '"')) throw new Error("Missing managed model: " + model);
           }
           if (!source.includes("hasImagePayload")) throw new Error("Image-aware model routing is missing.");
-          if (!source.includes('const VERSION = "12.0";')) {
-            throw new Error("Worker version was not incremented.");
+          if (!source.includes('const VERSION = "12.9";')) {
+            throw new Error("Worker version was not incremented to 12.9.");
           }
           console.log("Model router safeguards verified.");
           NODE

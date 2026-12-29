@@ -63,7 +63,7 @@ import {
 
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MODEL_ROUTER_VERSION = "2.0.0";
+const MODEL_ROUTER_VERSION = "2.1.0";
 
 // Curated open-weight chat models not listed by Cloudflare as requiring paid billing.
 // Workers AI's free daily Neuron allowance is shared across all models.
@@ -82,7 +82,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.7";
+const VERSION = "12.9";
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -1721,7 +1721,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
   const userText = getModelRoutingText(userContent);
   if (voiceMode) {
     const voiceFallbacks = ["@cf/openai/gpt-oss-20b", "@cf/ibm-granite/granite-4.0-h-micro", REASONING_MODEL];
-    return { primary: MODEL, fallback: voiceFallbacks[0], models: [MODEL, ...voiceFallbacks], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
+    return { primary: MODEL, fallback: voiceFallbacks[0], models: [MODEL, ...voiceFallbacks.slice(0, 2)], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
   }
   const reasoningEffort = cognitionPlan?.reasoningEffort || getReasoningEffort(userText);
   const taskTags = cognitionPlan?.tags?.length ? new Set(cognitionPlan.tags) : classifyModelTask(userContent);
@@ -1784,7 +1784,8 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
     .slice()
     .sort((a, b) => b.priority - a.priority)
     .map(model => model.id);
-  const models = [...new Set([...preferredIds, ...remainingIds])];
+  // Keep a small, predictable fallback chain. A long sequential model sweep increases tail latency and can consume shared quota.
+  const models = [...new Set([...preferredIds, ...remainingIds])].slice(0, 3);
   return {
     primary: models[0] || MODEL,
     fallback: models[1] || REASONING_MODEL,
@@ -1880,7 +1881,9 @@ async function generateReply(env, messages, context, options = {}) {
   const candidates = route.models;
   let specialistTeam = { used: false, roles: [], findings: [] };
   const specialistRoles = selectIndependentSpecialists({ voiceMode, cognitionPlan, agentPlan });
-  if (specialistRoles.length && candidates.length) {
+  // Independent specialists are opt-in: running them before the primary model
+  // blocks the first response and increases latency for the common path.
+  if (options.enableSpecialists === true && specialistRoles.length && candidates.length) {
     try {
       specialistTeam = await runBoundedSpecialistAgents({
         runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
@@ -1924,7 +1927,8 @@ async function generateReply(env, messages, context, options = {}) {
       );
       reply = extractModelReply(result);
       if (typeof reply === "string" && reply.trim()) {
-        if (!specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
+        // A second model pass is also opt-in; the default path returns the first valid draft.
+        if (options.enableQualityReview === true && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           try {
             const reviewResult = await runBoundedAgentReview({
               runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
@@ -3696,15 +3700,21 @@ if (taskPlan?.intent === "research") {
 taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
 evidenceLedger = buildEvidenceLedger({ memories, attachments, imageAnalysis, webSearch, imageCount: images.length, calculationResult });
 // SSE fast path: only uncomplicated text chats, with the regular JSON route as fallback.
-if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
+if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
- const route=selectModelRoute(lastUser?.content||"",false,cognitionPlan),model=route.models[0];
+ const streamVoiceMode=body.voiceMode===true;
+  const route=selectModelRoute(lastUser?.content||"",streamVoiceMode,cognitionPlan),model=route.models[0];
  if(model){
-  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
+  const voiceLanguage=typeof body.voiceLanguage==="string"&&/^[a-z]{2,3}$/i.test(body.voiceLanguage)?body.voiceLanguage.toLowerCase():"";
+  const voiceDialect=typeof body.voiceDialect==="string"&&/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect)?body.voiceDialect:"";
+  const voiceStreamInstruction=streamVoiceMode?"\n\nهذه إجابة محادثة صوتية متدفقة. استخدم لغة المستخدم ولهجته المحددة إن توفرت، وابدأ مباشرة، واجعل الجمل طبيعية وسهلة النطق، ولا تضع جداول أو تنسيق Markdown معقدًا. لا تختصر الفكرة اختصارًا مخلًا."+(voiceLanguage?"\nلغة الكلام المكتشفة: "+voiceLanguage+".":"")+(voiceDialect?"\nاللهجة المكتشفة: "+voiceDialect+".":""):"";
+  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)+voiceStreamInstruction},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
   if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
   let streamSpecialists={used:false,roles:[],findings:[]};
-  const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:false,cognitionPlan,agentPlan});
-  if(streamSpecialistRoles.length){
+  const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:streamVoiceMode,cognitionPlan,agentPlan});
+  // Keep the streaming first-token path on the primary model by default.
+  // Specialist fan-out is available only when explicitly requested.
+  if(!streamVoiceMode && env.ECHO_ENABLE_SPECIALISTS === "true" && streamSpecialistRoles.length){
    try{
     streamSpecialists=await runBoundedSpecialistAgents({
      runModel:(selectedModel,requestOptions)=>env.AI.run(selectedModel,requestOptions),
@@ -3725,7 +3735,7 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
    }catch(agentError){console.warn("ECHO streaming specialists unavailable; continuing with primary model.");}
   }
   try{
-   const provider=await env.AI.run(model,{...getModelRequestOptions(model,streamMessages,route.reasoningEffort,false),stream:true});
+   const provider=await env.AI.run(model,{...getModelRequestOptions(model,streamMessages,route.reasoningEffort,streamVoiceMode),stream:true});
    if(provider&&typeof provider.getReader==="function"){
     const encoder=new TextEncoder(),bodyStream=new ReadableStream({async start(controller){
      const streamStartedAt=Date.now(),reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="",firstTokenMs=null;
