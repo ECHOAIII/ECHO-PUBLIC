@@ -90,7 +90,7 @@ export function validateExtensionSource(source) {
   }
 }
 
-export async function runAutonomousExtensionEdit(env, report) {
+export async function runAutonomousExtensionEdit(env, report, options = {}) {
   if (!env.AI) return { accepted: false, error: "Workers AI binding is unavailable." };
   if (!env.GITHUB_TOKEN) return { accepted: false, error: "GITHUB_TOKEN is not configured." };
 
@@ -155,6 +155,24 @@ export async function runAutonomousExtensionEdit(env, report) {
   validateExtensionSource(updated);
   const reason = clean(candidate.reason, 400);
   if (!reason) throw new Error("A reason is required for every autonomous edit.");
+  const fingerprintInput = new TextEncoder().encode(path + String.fromCharCode(10) + candidate.before + String.fromCharCode(10) + candidate.after);
+  const fingerprintDigest = await crypto.subtle.digest("SHA-256", fingerprintInput);
+  const editFingerprint = Array.from(new Uint8Array(fingerprintDigest), byte =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+  const blockedFingerprints = Array.isArray(options.blockedFingerprints)
+    ? options.blockedFingerprints.filter(value => typeof value === "string")
+    : [];
+  if (blockedFingerprints.includes(editFingerprint)) {
+    return {
+      accepted: false,
+      error: "Repeated repair proposal rejected: identical edit was attempted previously.",
+      file: path,
+      editFingerprint,
+      reason,
+      databaseAccess: false
+    };
+  }
 
   await github(env, "/repos/" + REPO + "/contents/" + path, {
     method: "PUT",
@@ -172,6 +190,7 @@ export async function runAutonomousExtensionEdit(env, report) {
     branch: BRANCH,
     file: path,
     reason,
+    editFingerprint,
     deployment: "github_actions_triggered",
     pullRequest: false,
     databaseAccess: false
