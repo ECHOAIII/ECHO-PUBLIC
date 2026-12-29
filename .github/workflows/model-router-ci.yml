@@ -78,7 +78,7 @@ jobs:
             if (!source.includes('id: "' + model + '"')) throw new Error("Missing managed model: " + model);
           }
           if (!source.includes("hasImagePayload")) throw new Error("Image-aware model routing is missing.");
-          if (!source.includes('const VERSION = "12.7";')) {
+          if (!source.includes('const VERSION = "12.8";')) {
             throw new Error("Worker version was not incremented.");
           }
           console.log("Model router safeguards verified.");
