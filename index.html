@@ -396,7 +396,7 @@ async function startRepairStatusPolling(){
    if(response.ok&&data.repairStatus){
     const notice=consumeEvolutionRepair({repairStatus:data.repairStatus});
     if(notice)addAssistant("**متابعة الإصلاح التلقائي:** "+notice);
-    if(data.repairStatus.status&&data.repairStatus.status!=="pending"){
+    if(["failed","deployment_verified","deployed_but_health_not_ready","invalid"].includes(data.repairStatus.status)){
      stopRepairStatusPolling();return;
     }
    }
