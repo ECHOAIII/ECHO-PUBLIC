@@ -2908,7 +2908,7 @@ let voiceMode=false,recognition=null,listening=false;
 let finalTranscript="",shouldSendVoice=false,popupChatId=null;
 let voiceFallbackMode="";
 let voiceRecorder=null,voiceRecorderStream=null,voiceRecorderChunks=[];
-let voiceVadContext=null,voiceVadTimer=null,voiceVadLastSoundAt=0,voiceVadSpeechStartedAt=0,voiceAutoRestartTimer=null;
+let voiceVadContext=null,voiceVadTimer=null,voiceVadLastSoundAt=0,voiceVadSpeechStartedAt=0,voiceVadRecordingStartedAt=0,voiceAutoRestartTimer=null;
 let voiceLastLanguage="ar",voiceLastDialect="ar-EG",voiceProviders=null;
 let voiceStreamHandled=false,voiceStreamQueue=[],voiceStreamBuffer="",voiceStreamSpeaking=false,voiceStreamFinished=false,voiceStreamGeneration=0,voiceStreamResumeScheduled=false;
 
@@ -3957,7 +3957,7 @@ async function loadVoiceProviders(){
 function stopVoiceActivityDetection(){
  if(voiceVadTimer){clearInterval(voiceVadTimer);voiceVadTimer=null}
  if(voiceVadContext){try{void voiceVadContext.close()}catch(e){}voiceVadContext=null}
- voiceVadLastSoundAt=0;voiceVadSpeechStartedAt=0;
+ voiceVadLastSoundAt=0;voiceVadSpeechStartedAt=0;voiceVadRecordingStartedAt=0;
 }
 function startVoiceActivityDetection(){
  stopVoiceActivityDetection();
@@ -3965,6 +3965,7 @@ function startVoiceActivityDetection(){
  if(!AudioContextClass||!voiceRecorderStream)return;
  try{
   voiceVadContext=new AudioContextClass();
+  voiceVadRecordingStartedAt=Date.now();
   const source=voiceVadContext.createMediaStreamSource(voiceRecorderStream);
   const analyser=voiceVadContext.createAnalyser();analyser.fftSize=512;source.connect(analyser);
   const samples=new Uint8Array(analyser.fftSize);
@@ -3975,7 +3976,7 @@ function startVoiceActivityDetection(){
    const rms=Math.sqrt(sum/samples.length),now=Date.now();
    if(rms>0.022){if(!voiceVadSpeechStartedAt)voiceVadSpeechStartedAt=now;voiceVadLastSoundAt=now}
    if(voiceVadSpeechStartedAt&&now-voiceVadSpeechStartedAt>350&&now-voiceVadLastSoundAt>950){stopVoiceActivityDetection();try{voiceRecorder.stop()}catch(e){}}
-   if(now-(voiceVadSpeechStartedAt||voiceVadLastSoundAt||now)>24000){stopVoiceActivityDetection();try{voiceRecorder.stop()}catch(e){}}
+   if(voiceVadRecordingStartedAt&&now-voiceVadRecordingStartedAt>24000){stopVoiceActivityDetection();try{voiceRecorder.stop()}catch(e){}}
   },120);
  }catch(error){console.warn("Voice activity detection unavailable:",error);stopVoiceActivityDetection()}
 }
@@ -4002,7 +4003,7 @@ async function startVoiceFallback(){
 async function processVoiceFallbackBlob(blob){
  if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}
  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
- if(!blob||blob.size<1200){setVoiceState("لم يتم التقاط كلام واضح","حاول التحدث بالقرب من الميكروفون.");return}
+ if(!blob||blob.size<1200){setVoiceState("لم ألتقط كلامًا واضحًا","سأعيد الاستماع تلقائيًا؛ تحدث عندما تكون جاهزًا.");if(voiceMode)setTimeout(()=>{if(voiceMode&&!sending)void startVoiceFallback()},700);return}
  if(blob.size>4.5*1024*1024){setVoiceState("التسجيل طويل جدًا","اختصر كلامك إلى أقل من 30 ثانية.");return}
  try{
   setVoiceState("أحلل اللغة واللهجة","نختار محرك التعرف الأنسب تلقائيًا...");
@@ -4194,7 +4195,7 @@ function openVoiceMode(){
  setVoiceState("جارٍ تشغيل الميكروفون","اسمح للمتصفح مرة واحدة، ثم تحدث بشكل طبيعي.");
  $("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;
  if(voiceAutoRestartTimer)clearTimeout(voiceAutoRestartTimer);
- voiceAutoRestartTimer=setTimeout(()=>{voiceAutoRestartTimer=null;if(voiceMode&&!sending)void startVoiceFallback()},250);
+ void startVoiceFallback();
 }
 async function closeVoiceMode(){
  voiceMode=false;shouldSendVoice=false;if(voiceAutoRestartTimer){clearTimeout(voiceAutoRestartTimer);voiceAutoRestartTimer=null}stopVoiceActivityDetection();resetVoiceStreamSpeech(true);await stopGeminiVoice();if(voiceRecorder){try{voiceRecorder.stop()}catch(e){}voiceRecorder=null}if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}voiceFallbackMode="";
