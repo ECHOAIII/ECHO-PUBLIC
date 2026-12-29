@@ -11,8 +11,7 @@ import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } 
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
-import { createObjectStoragePresignedUrl, createNewStorageObjectKey, getFilebaseConfigurationStatus, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
-import { putFilebaseObject, getFilebaseSdkDiagnostic } from "./src/files/filebase-s3-client.js";
+import { createObjectStoragePresignedUrl, createNewStorageObjectKey, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
 import { isPrivateFileKvConfigured, putPrivateFileKv, getPrivateFileKv, headPrivateFileKv, deletePrivateFileKv } from "./src/files/private-file-kv.js";
 import {
   createPendingFile,
@@ -3019,6 +3018,7 @@ export default {
       }
 
       if (path === "/files/upload") {
+        if (!isPrivateFileKvConfigured(env)) throw new EchoError("تخزين الملفات المجاني Workers KV غير مربوط بهذا الـ Worker.", 503);
         const fileName = typeof body.fileName === "string" ? body.fileName.trim().slice(0, 255) : "";
         const contentType = typeof body.contentType === "string" ? body.contentType.trim().slice(0, 160) : "application/octet-stream";
         const encoded = typeof body.data === "string" ? body.data : "";
@@ -3054,21 +3054,7 @@ export default {
       }
 
       if (path === "/files/upload-url") {
-        if (isPrivateFileKvConfigured(env)) throw new EchoError("الرفع المباشر بروابط مؤقتة غير مدعوم في Workers KV؛ استخدم مسار رفع ECHO الآمن.", 501);
-        const fileName = typeof body.fileName === "string" ? body.fileName.trim().slice(0, 255) : "";
-        const contentType = typeof body.contentType === "string" ? body.contentType.trim().slice(0, 160) : "application/octet-stream";
-        const sizeBytes = Number(body.sizeBytes);
-        if (!fileName || !Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 100 * 1024 * 1024) {
-          throw new EchoError("اسم الملف أو حجمه غير صالح. الحد الأقصى لهذه المرحلة 100 ميجابايت.", 400);
-        }
-        if (!contentType.includes("/") || /[\r\n]/.test(contentType)) {
-          throw new EchoError("نوع الملف غير صالح.", 400);
-        }
-        const fileId = crypto.randomUUID();
-        const objectKey = createNewStorageObjectKey(env, visitorId, fileId);
-        await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes });
-        const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 600);
-        return json({ service: "ECHO", fileId, uploadUrl, method: "PUT", contentType, expiresIn: 600, maxSizeBytes: 100 * 1024 * 1024 }, 200, origin);
+        throw new EchoError("الرفع المباشر بروابط مؤقتة غير مدعوم في مخزن Workers KV؛ استخدم مسار رفع ECHO الآمن.", 501);
       }
 
       if (path === "/files/complete") {
