@@ -55,6 +55,9 @@ for (const localProcessor of ["createEchoOcrWorker", "ocrImageSourceDetailed", "
 if (!html.includes('cloudPost("/files/analyze-image"') || !html.includes('cloudPost("/files/extract-text"')) {
   throw new Error("Images and documents must be analyzed by ECHO cloud endpoints only.");
 }
+if (!html.includes("visual.ocrText") || !html.includes("النص المستخرج بواسطة OCR السحابي")) {
+  throw new Error("Image attachments must include cloud OCR output when text is detected.");
+}
 if (!html.includes("function echoConfirm(") || !html.includes("function echoPrompt(")) {
   throw new Error("ECHO in-app confirmation and prompt dialogs are missing.");
 }
