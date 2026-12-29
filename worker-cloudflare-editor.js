@@ -1831,6 +1831,19 @@ function isGlobalQuotaError(error) {
   return /daily.{0,30}(?:limit|quota|neuron)|(?:limit|quota).{0,30}(?:exceeded|daily|neuron)|free allocation|neurons?.{0,30}(?:exhausted|exceeded)/.test(message);
 }
 
+// Operational telemetry is deliberately content-free: never pass prompts,
+// replies, visitor identifiers, conversation IDs, or file names to this logger.
+function emitOperationalMetric(event, fields = {}) {
+  const metric = {
+    service: "ECHO",
+    version: VERSION,
+    event,
+    timestamp: new Date().toISOString(),
+    ...fields
+  };
+  console.info("ECHO_METRIC " + JSON.stringify(metric));
+}
+
 function extractModelReply(result) {
   return result?.choices?.[0]?.message?.content ||
     result?.response ||
@@ -1844,6 +1857,9 @@ async function generateReply(env, messages, context, options = {}) {
   const cognitionPlan = options.cognitionPlan || planCognition({ text: lastUserMessage?.content || "", voiceMode });
   const agentPlan = options.agentPlan || planAgentTeam(cognitionPlan);
   const route = selectModelRoute(lastUserMessage?.content || "", voiceMode, cognitionPlan);
+  const generationStartedAt = Date.now();
+  let selectedModel = null;
+  let modelAttempts = 0;
   const conversation = [
     {
       role: "system",
@@ -1920,6 +1936,7 @@ async function generateReply(env, messages, context, options = {}) {
   let reply = "";
   for (let index = 0; index < candidates.length; index++) {
     const model = candidates[index];
+    modelAttempts++;
     try {
       const result = await env.AI.run(
         model,
@@ -1927,6 +1944,7 @@ async function generateReply(env, messages, context, options = {}) {
       );
       reply = extractModelReply(result);
       if (typeof reply === "string" && reply.trim()) {
+        selectedModel = model;
         // A second model pass is also opt-in; the default path returns the first valid draft.
         if (options.enableQualityReview === true && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           try {
@@ -1964,12 +1982,35 @@ async function generateReply(env, messages, context, options = {}) {
   }
 
   if (typeof reply !== "string" || !reply.trim()) {
+    emitOperationalMetric("generation_failed", {
+      requestId: options.requestId || null,
+      intent: cognitionPlan.intent,
+      complexity: cognitionPlan.complexity,
+      voiceMode,
+      primaryModel: route.primary,
+      modelAttempts,
+      fallbackCount: Math.max(0, modelAttempts - 1),
+      quotaLimited: true,
+      durationMs: Date.now() - generationStartedAt
+    });
     throw new EchoError(
       "لم يصل رد من ECHO.",
       502
     );
   }
 
+  emitOperationalMetric("generation_completed", {
+    requestId: options.requestId || null,
+    intent: cognitionPlan.intent,
+    complexity: cognitionPlan.complexity,
+    voiceMode,
+    primaryModel: route.primary,
+    selectedModel,
+    modelAttempts,
+    fallbackCount: Math.max(0, modelAttempts - 1),
+    specialistFanout: specialistTeam.used,
+    durationMs: Date.now() - generationStartedAt
+  });
   return reply.trim();
 }
 
@@ -3427,6 +3468,7 @@ if (path === "/tasks") {
 
       if (path === "/chat") {
         const requestStartedAt = Date.now();
+        const requestId = crypto.randomUUID();
         const messages = validateMessages(
           body.messages
         );
@@ -3574,7 +3616,22 @@ if (path === "/tasks") {
           else await persistResearch;
         }
 
-        console.info("ECHO chat context latency:", Date.now() - contextStartedAt, "ms");
+        const contextMs = Date.now() - contextStartedAt;
+        console.info("ECHO chat context latency:", contextMs, "ms");
+        emitOperationalMetric("chat_context_ready", {
+          requestId,
+          intent: cognitionPlan.intent,
+          complexity: cognitionPlan.complexity,
+          reasoningEffort: cognitionPlan.reasoningEffort,
+          voiceMode: body.voiceMode === true,
+          contextMs,
+          memoryMethod: memoryResult.method || "unavailable",
+          memoryCount: (memoryResult.memories || []).length,
+          attachmentCount: attachments.length,
+          imageCount: images.length,
+          webSearchEnabled,
+          searchElapsedMs: Number(webSearch.searchElapsedMs) || 0
+        });
         const memories = memoryResult.memories || [];
         const memoryGraph = buildMemoryKnowledgeGraph(memoryResult.graphMemories || memories);
         const memoryLifecycle = assessMemoryLifecycle(memoryResult.graphMemories || memories, memoryGraph);
@@ -3735,14 +3792,16 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
    }catch(agentError){console.warn("ECHO streaming specialists unavailable; continuing with primary model.");}
   }
   try{
+   const modelRequestStartedAt=Date.now();
    const provider=await env.AI.run(model,{...getModelRequestOptions(model,streamMessages,route.reasoningEffort,streamVoiceMode),stream:true});
+   const providerSetupMs=Date.now()-modelRequestStartedAt;
    if(provider&&typeof provider.getReader==="function"){
     const encoder=new TextEncoder(),bodyStream=new ReadableStream({async start(controller){
-     const streamStartedAt=Date.now(),reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="",firstTokenMs=null;
+     const streamStartedAt=Date.now(),reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="",firstTokenMs=null,firstTokenEndToEndMs=null;
      const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
-     const line=raw=>{const s=raw.trim();if(!s.startsWith("data:"))return;const v=s.slice(5).trim();if(!v||v==="[DONE]")return;try{const x=JSON.parse(v),t=typeof x.response==="string"?x.response:typeof x.choices?.[0]?.delta?.content==="string"?x.choices[0].delta.content:typeof x.choices?.[0]?.message?.content==="string"?x.choices[0].message.content:"";if(t){if(firstTokenMs===null)firstTokenMs=Date.now()-streamStartedAt;full+=t;emit("delta",{text:t})}}catch{}};
-     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());console.info("ECHO stream latency:",JSON.stringify({firstTokenMs,totalMs:Date.now()-streamStartedAt,contextMs:streamStartedAt-requestStartedAt}));emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
-     catch(e){console.error("ECHO stream failed:",String(e?.message||e).slice(0,160));emit("error",{error:"انقطع توليد الرد أو تعذر إكماله. يمكنك إعادة المحاولة."})}
+     const line=raw=>{const s=raw.trim();if(!s.startsWith("data:"))return;const v=s.slice(5).trim();if(!v||v==="[DONE]")return;try{const x=JSON.parse(v),t=typeof x.response==="string"?x.response:typeof x.choices?.[0]?.delta?.content==="string"?x.choices[0].delta.content:typeof x.choices?.[0]?.message?.content==="string"?x.choices[0].message.content:"";if(t){if(firstTokenMs===null){firstTokenMs=Date.now()-streamStartedAt;firstTokenEndToEndMs=Date.now()-requestStartedAt;}full+=t;emit("delta",{text:t})}}catch{}};
+     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());const streamTotalMs=Date.now()-streamStartedAt;const requestTotalMs=Date.now()-requestStartedAt;console.info("ECHO stream latency:",JSON.stringify({firstTokenMs,totalMs:streamTotalMs,contextMs:streamStartedAt-requestStartedAt}));emitOperationalMetric("stream_completed",{requestId,intent:cognitionPlan.intent,complexity:cognitionPlan.complexity,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs:contextStartedAt-requestStartedAt,firstTokenMs,firstTokenEndToEndMs,totalMs:streamTotalMs,requestTotalMs,outputCharacters:full.length});emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
+     catch(e){console.error("ECHO stream failed:",String(e?.message||e).slice(0,160));emitOperationalMetric("stream_failed",{requestId,intent:cognitionPlan.intent,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs:contextStartedAt-requestStartedAt,firstTokenEndToEndMs,totalMs:Date.now()-requestStartedAt,errorType:e?.name||"Error"});emit("error",{error:"انقطع توليد الرد أو تعذر إكماله. يمكنك إعادة المحاولة."})}
      finally{try{reader.releaseLock()}catch{}controller.close()}
     }});
     if(memoryConsent&&userText.trim()&&ctx?.waitUntil)ctx.waitUntil(saveExtractedMemories(env,visitorId,userText).catch(e=>{console.error("Background memory save:",e?.message||e);return 0}));
@@ -3758,7 +3817,7 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger }
+          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId }
         );
         console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
 
