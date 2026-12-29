@@ -58,6 +58,7 @@ if (!html.includes('cloudPost("/files/analyze-image"') || !html.includes('cloudP
 if (!html.includes("visual.ocrText") || !html.includes("النص المستخرج بواسطة OCR السحابي")) {
   throw new Error("Image attachments must include cloud OCR output when text is detected.");
 }
+if (!html.includes("echoNotify(visual.ocrWarning)")) {\n  throw new Error("Cloud OCR quota warning must be shown directly to the user.");\n}
 if (!html.includes("function echoConfirm(") || !html.includes("function echoPrompt(")) {
   throw new Error("ECHO in-app confirmation and prompt dialogs are missing.");
 }
