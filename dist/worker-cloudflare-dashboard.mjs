@@ -1558,48 +1558,47 @@ async function sha256Hex(value) {
   return hex(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
 }
 async function hmac(key, value) {
-  const cryptoKey = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(value)));
+  const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, encoder.encode(value)));
 }
 async function signingKey(secret, date, region) {
-  const kDate = await hmac(encoder.encode("AWS4" + secret), date);
-  const kRegion = await hmac(kDate, region);
-  const kService = await hmac(kRegion, "s3");
-  return hmac(kService, "aws4_request");
+  const a = await hmac(encoder.encode("AWS4" + secret), date), b = await hmac(a, region), c = await hmac(b, "s3");
+  return hmac(c, "aws4_request");
 }
-function getConfig(env) {
-  const keyId = env.B2_KEY_ID;
-  const secret = env.B2_APPLICATION_KEY;
-  const bucket = env.B2_BUCKET_NAME;
-  const endpoint = (env.B2_ENDPOINT || "https://s3.us-east-005.backblazeb2.com").replace(/\/$/, "");
-  const region = env.B2_REGION || "us-east-005";
-  if (!keyId || !secret || !bucket) throw new Error("B2 storage secrets are not configured.");
+function isFilebaseConfigured(env) {
+  return Boolean(env.FILEBASE_ACCESS_KEY_ID && env.FILEBASE_SECRET_ACCESS_KEY && env.FILEBASE_BUCKET_NAME);
+}
+function isB2Configured(env) {
+  return Boolean(env.B2_KEY_ID && env.B2_APPLICATION_KEY && env.B2_BUCKET_NAME);
+}
+function getConfig(env, provider) {
+  const f = provider === "filebase", keyId = f ? env.FILEBASE_ACCESS_KEY_ID : env.B2_KEY_ID, secret = f ? env.FILEBASE_SECRET_ACCESS_KEY : env.B2_APPLICATION_KEY, bucket = f ? env.FILEBASE_BUCKET_NAME : env.B2_BUCKET_NAME;
+  const endpoint = (f ? env.FILEBASE_ENDPOINT || "https://s3.filebase.io" : env.B2_ENDPOINT || "https://s3.us-east-005.backblazeb2.com").replace(/\/$/, ""), region = f ? env.FILEBASE_REGION || "auto" : env.B2_REGION || "us-east-005";
+  if (!keyId || !secret || !bucket) throw new Error(provider.toUpperCase() + " storage secrets are not configured.");
   const parsed = new URL(endpoint);
-  if (parsed.protocol !== "https:") throw new Error("B2 endpoint must use HTTPS.");
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("Object storage endpoint must be a clean HTTPS origin.");
   return { keyId, secret, bucket, endpoint, host: parsed.host, region };
 }
-async function createB2PresignedUrl(env, method, objectKey, expiresSeconds = 600) {
-  const cfg = getConfig(env);
-  if (!["GET", "PUT", "HEAD", "DELETE"].includes(method)) throw new Error("Unsupported B2 operation.");
+async function createPresignedUrl(env, provider, method, objectKey, expiresSeconds = 600) {
+  const c = getConfig(env, provider);
+  if (!["GET", "PUT", "HEAD", "DELETE"].includes(method)) throw new Error("Unsupported object storage operation.");
   if (!Number.isInteger(expiresSeconds) || expiresSeconds < 1 || expiresSeconds > 604800) throw new Error("Invalid URL expiration.");
-  const now = /* @__PURE__ */ new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const date = amzDate.slice(0, 8);
-  const scope = date + "/" + cfg.region + "/s3/aws4_request";
-  const path = "/" + enc(cfg.bucket) + "/" + encodePath(objectKey);
-  const params = new URLSearchParams({
-    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
-    "X-Amz-Credential": cfg.keyId + "/" + scope,
-    "X-Amz-Date": amzDate,
-    "X-Amz-Expires": String(expiresSeconds),
-    "X-Amz-SignedHeaders": "host"
-  });
-  const query = canonicalQuery(params);
-  const canonicalRequest = [method, path, query, "host:" + cfg.host, "host", "UNSIGNED-PAYLOAD"].join("\n");
-  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonicalRequest)].join("\n");
-  const key = await signingKey(cfg.secret, date, cfg.region);
-  const signature = hex(await hmac(key, stringToSign));
-  return cfg.endpoint + path + "?" + query + "&X-Amz-Signature=" + signature;
+  const now = /* @__PURE__ */ new Date(), amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, ""), date = amzDate.slice(0, 8), scope = date + "/" + c.region + "/s3/aws4_request", path = "/" + enc(c.bucket) + "/" + encodePath(objectKey);
+  const params = new URLSearchParams({ "X-Amz-Algorithm": "AWS4-HMAC-SHA256", "X-Amz-Credential": c.keyId + "/" + scope, "X-Amz-Date": amzDate, "X-Amz-Expires": String(expiresSeconds), "X-Amz-SignedHeaders": "host" }), query = canonicalQuery(params);
+  const canonical = [method, path, query, "host:" + c.host, "host", "UNSIGNED-PAYLOAD"].join("\n"), toSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonical)].join("\n"), key = await signingKey(c.secret, date, c.region);
+  return c.endpoint + path + "?" + query + "&X-Amz-Signature=" + hex(await hmac(key, toSign));
+}
+async function createB2PresignedUrl(env, method, key, expires = 600) {
+  return createPresignedUrl(env, "b2", method, key, expires);
+}
+async function createFilebasePresignedUrl(env, method, key, expires = 600) {
+  return createPresignedUrl(env, "filebase", method, key, expires);
+}
+function createNewStorageObjectKey(env, visitorId, fileId) {
+  return (isFilebaseConfigured(env) ? "filebase/" : "") + visitorId + "/" + fileId;
+}
+async function createObjectStoragePresignedUrl(env, method, key, expires = 600) {
+  return String(key).startsWith("filebase/") ? createFilebasePresignedUrl(env, method, key, expires) : createB2PresignedUrl(env, method, key, expires);
 }
 
 // src/storage/file-core.js
@@ -3556,15 +3555,19 @@ async function inspectFileStorageHealth(env) {
     }
   }));
   const readyDatabases = checks.filter((item) => item.ready).length;
-  const configured = Boolean(env.B2_KEY_ID && env.B2_APPLICATION_KEY && env.B2_BUCKET_NAME);
+  const filebaseConfigured = isFilebaseConfigured(env);
+  const b2Configured = isB2Configured(env);
+  const configured = filebaseConfigured || b2Configured;
   return {
-    provider: "backblaze-b2-s3",
+    provider: filebaseConfigured ? b2Configured ? "filebase-with-b2-legacy" : "filebase-s3" : "backblaze-b2-s3",
+    activeUploadProvider: filebaseConfigured ? "filebase" : b2Configured ? "backblaze-b2" : null,
+    legacyB2Configured: b2Configured,
     configured,
     metadataReady: readyDatabases === targets.length,
     readyDatabases,
     requiredDatabases: targets.length,
     uploadsEnabled: configured && readyDatabases === targets.length,
-    note: configured && readyDatabases === targets.length ? "File storage configuration and metadata tables are ready." : "B2 credentials or one or more file_objects metadata tables are missing."
+    note: configured && readyDatabases === targets.length ? "File storage configuration and metadata tables are ready." : "Object storage credentials or one or more file_objects metadata tables are missing."
   };
 }
 var ALLOWED_ORIGINS = /* @__PURE__ */ new Set([
@@ -5612,7 +5615,7 @@ var worker_cloudflare_editor_default = {
           repairStatus
         }, responseStatus, origin);
       }
-      if (path.startsWith("/files/") && (!env.B2_KEY_ID || !env.B2_APPLICATION_KEY || !env.B2_BUCKET_NAME)) {
+      if (path.startsWith("/files/") && !isFilebaseConfigured(env) && !isB2Configured(env)) {
         throw new EchoError("\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0645\u0644\u0641\u0627\u062A \u063A\u064A\u0631 \u0645\u064F\u0647\u064A\u0623 \u0628\u0627\u0644\u0643\u0627\u0645\u0644.", 503);
       }
       if (path === "/files/upload") {
@@ -5631,11 +5634,11 @@ var worker_cloudflare_editor_default = {
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         const fileId = crypto.randomUUID();
-        const objectKey = visitorId + "/" + fileId;
+        const objectKey = createNewStorageObjectKey(env, visitorId, fileId);
         await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes: bytes.byteLength });
         let b2Stage = "presign_put";
         try {
-          const uploadUrl = await createB2PresignedUrl(env, "PUT", objectKey, 300);
+          const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
           b2Stage = "put";
           const uploaded = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
           if (!uploaded.ok) {
@@ -5643,7 +5646,7 @@ var worker_cloudflare_editor_default = {
             throw Object.assign(new Error("B2 provider rejected upload"), { b2Diagnostic: diagnostic });
           }
           b2Stage = "presign_head";
-          const headUrl = await createB2PresignedUrl(env, "HEAD", objectKey, 120);
+          const headUrl = await createObjectStoragePresignedUrl(env, "HEAD", objectKey, 120);
           b2Stage = "head";
           const head = await fetch(headUrl, { method: "HEAD" });
           if (!head.ok) {
@@ -5659,7 +5662,7 @@ var worker_cloudflare_editor_default = {
               expectedSize: bytes.byteLength,
               actualSize: Number.isSafeInteger(actualSize) ? actualSize : null
             };
-            const cleanupUrl = await createB2PresignedUrl(env, "DELETE", objectKey, 120);
+            const cleanupUrl = await createObjectStoragePresignedUrl(env, "DELETE", objectKey, 120);
             await fetch(cleanupUrl, { method: "DELETE" }).catch(() => null);
             throw Object.assign(new Error("B2 object size verification failed"), { b2Diagnostic: diagnostic });
           }
@@ -5700,9 +5703,9 @@ var worker_cloudflare_editor_default = {
           throw new EchoError("\u0646\u0648\u0639 \u0627\u0644\u0645\u0644\u0641 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D.", 400);
         }
         const fileId = crypto.randomUUID();
-        const objectKey = visitorId + "/" + fileId;
+        const objectKey = createNewStorageObjectKey(env, visitorId, fileId);
         await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes });
-        const uploadUrl = await createB2PresignedUrl(env, "PUT", objectKey, 600);
+        const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 600);
         return json({ service: "ECHO", fileId, uploadUrl, method: "PUT", contentType, expiresIn: 600, maxSizeBytes: 100 * 1024 * 1024 }, 200, origin);
       }
       if (path === "/files/complete") {
@@ -5710,12 +5713,12 @@ var worker_cloudflare_editor_default = {
         const row = await getOwnedFile(env, visitorId, fileId);
         if (!row) throw new EchoError("\u0627\u0644\u0645\u0644\u0641 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F \u0623\u0648 \u0644\u0627 \u062A\u0645\u0644\u0643 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u064A\u0647.", 404);
         if (row.status === "ready") return json({ service: "ECHO", fileId, ready: true }, 200, origin);
-        const headUrl = await createB2PresignedUrl(env, "HEAD", row.object_key, 120);
+        const headUrl = await createObjectStoragePresignedUrl(env, "HEAD", row.object_key, 120);
         const head = await fetch(headUrl, { method: "HEAD" });
         if (!head.ok) throw new EchoError("\u0644\u0645 \u0646\u0639\u062B\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0645\u0631\u0641\u0648\u0639 \u0641\u064A \u0627\u0644\u062A\u062E\u0632\u064A\u0646. \u0623\u0639\u062F \u0627\u0644\u0631\u0641\u0639 \u062B\u0645 \u062D\u0627\u0648\u0644 \u0645\u062C\u062F\u062F\u064B\u0627.", 409);
         const actualSize = Number(head.headers.get("Content-Length"));
         if (!Number.isSafeInteger(actualSize) || actualSize !== Number(row.size_bytes)) {
-          const cleanupUrl = await createB2PresignedUrl(env, "DELETE", row.object_key, 120);
+          const cleanupUrl = await createObjectStoragePresignedUrl(env, "DELETE", row.object_key, 120);
           await fetch(cleanupUrl, { method: "DELETE" }).catch(() => null);
           throw new EchoError("\u062D\u062C\u0645 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u0645\u062E\u0632\u0646 \u0644\u0627 \u064A\u0637\u0627\u0628\u0642 \u0627\u0644\u062D\u062C\u0645 \u0627\u0644\u0645\u062A\u0648\u0642\u0639\u060C \u0648\u062A\u0645 \u0631\u0641\u0636 \u062A\u0633\u062C\u064A\u0644\u0647.", 409);
         }
@@ -5735,7 +5738,7 @@ var worker_cloudflare_editor_default = {
           if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new EchoError("\u064A\u062F\u0639\u0645 \u0627\u0644\u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0635\u0648\u0631 PNG \u0648JPEG \u0648WebP \u0641\u0642\u0637.", 415);
           const sizeBytes = Number(row.size_bytes);
           if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024) throw new EchoError("\u062D\u062C\u0645 \u0625\u062D\u062F\u0649 \u0627\u0644\u0635\u0648\u0631 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0627\u0644\u0622\u0645\u0646 \u0627\u0644\u0628\u0627\u0644\u063A 5 \u0645\u064A\u062C\u0627\u0628\u0627\u064A\u062A.", 413);
-          const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+          const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 120);
           const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15e3) });
           if (!stored.ok) throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0625\u062D\u062F\u0649 \u0627\u0644\u0635\u0648\u0631 \u0645\u0646 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A.", 502);
           const buffer = await stored.arrayBuffer();
@@ -5780,7 +5783,7 @@ var worker_cloudflare_editor_default = {
         if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new EchoError("\u064A\u062F\u0639\u0645 \u0627\u0644\u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0635\u0648\u0631 PNG \u0648JPEG \u0648WebP \u0641\u0642\u0637.", 415);
         const sizeBytes = Number(row.size_bytes);
         if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024) throw new EchoError("\u062D\u062C\u0645 \u0627\u0644\u0635\u0648\u0631\u0629 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0627\u0644\u0622\u0645\u0646 \u0627\u0644\u0628\u0627\u0644\u063A 5 \u0645\u064A\u062C\u0627\u0628\u0627\u064A\u062A.", 413);
-        const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+        const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 120);
         const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15e3) });
         if (!stored.ok) throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0635\u0648\u0631\u0629 \u0645\u0646 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A.", 502);
         const buffer = await stored.arrayBuffer();
@@ -5822,7 +5825,7 @@ var worker_cloudflare_editor_default = {
           throw new EchoError("\u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0627\u0644\u0646\u0635 \u0633\u062D\u0627\u0628\u064A\u064B\u0627 \u0645\u062A\u0627\u062D \u062D\u0627\u0644\u064A\u064B\u0627 \u0644\u0644\u0645\u0644\u0641\u0627\u062A \u062D\u062A\u0649 5 \u0645\u064A\u062C\u0627\u0628\u0627\u064A\u062A.", 413);
         }
         if (!isCloudTextFile(row.file_name, row.content_type) && !isCloudDocumentFile(row.file_name, row.content_type)) return json({ service: "ECHO", fileId, supported: false, reason: "binary_format" }, 200, origin);
-        const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+        const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 120);
         const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15e3) });
         if (!stored.ok) throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0645\u0644\u0641 \u0645\u0646 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A.", 502);
         const declared = Number(stored.headers.get("Content-Length"));
@@ -5883,7 +5886,7 @@ var worker_cloudflare_editor_default = {
         if (!/\.pptx$/i.test(String(row.file_name || ""))) throw new EchoError("\u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0645\u0636\u0645\u0646\u0629 \u0645\u062A\u0627\u062D \u062D\u0627\u0644\u064A\u064B\u0627 \u0644\u0639\u0631\u0648\u0636 PPTX \u0641\u0642\u0637.", 415);
         const sizeBytes = Number(row.size_bytes);
         if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_CLOUD_TEXT_BYTES) throw new EchoError("\u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0639\u0631\u0636 \u0645\u062A\u0627\u062D \u0644\u0644\u0645\u0644\u0641\u0627\u062A \u062D\u062A\u0649 5 \u0645\u064A\u062C\u0627\u0628\u0627\u064A\u062A.", 413);
-        const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+        const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 120);
         const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15e3) });
         if (!stored.ok) throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0639\u0631\u0636 \u0645\u0646 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A.", 502);
         const declared = Number(stored.headers.get("Content-Length"));
@@ -5905,7 +5908,7 @@ var worker_cloudflare_editor_default = {
         const fileId = url.searchParams.get("id") || "";
         const row = await getOwnedFile(env, visitorId, fileId, "ready");
         if (!row) throw new EchoError("\u0627\u0644\u0645\u0644\u0641 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F \u0623\u0648 \u0644\u0627 \u062A\u0645\u0644\u0643 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u064A\u0647.", 404);
-        const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 300);
+        const downloadUrl = await createObjectStoragePresignedUrl(env, "GET", row.object_key, 300);
         return json({ service: "ECHO", fileId: row.file_id, fileName: row.file_name, contentType: row.content_type, sizeBytes: row.size_bytes, downloadUrl, expiresIn: 300 }, 200, origin);
       }
       if (path === "/files/list") {
@@ -5916,7 +5919,7 @@ var worker_cloudflare_editor_default = {
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
         const row = await getOwnedFile(env, visitorId, fileId);
         if (!row) throw new EchoError("\u0627\u0644\u0645\u0644\u0641 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F \u0623\u0648 \u0644\u0627 \u062A\u0645\u0644\u0643 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u064A\u0647.", 404);
-        const deleteUrl = await createB2PresignedUrl(env, "DELETE", row.object_key, 120);
+        const deleteUrl = await createObjectStoragePresignedUrl(env, "DELETE", row.object_key, 120);
         const deleted = await fetch(deleteUrl, { method: "DELETE" });
         if (!deleted.ok && deleted.status !== 404) throw new EchoError("\u062A\u0639\u0630\u0631 \u062D\u0630\u0641 \u0627\u0644\u0645\u0644\u0641 \u0645\u0646 \u0627\u0644\u062A\u062E\u0632\u064A\u0646.", 502);
         await markFileDeleted(env, visitorId, fileId);
