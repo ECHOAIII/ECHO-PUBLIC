@@ -11,6 +11,7 @@ on:
       - "src/brain/orchestrator.js"
       - "src/brain/evidence-trust.js"
       - "scripts/test-evidence-trust.mjs"
+      - "scripts/test-brain-orchestrator.mjs"
       - "scripts/test-search-intent.mjs"
       - "scripts/test-streaming-voice-contract.mjs"
       - "src/vision/**"
@@ -48,6 +49,8 @@ jobs:
         run: node scripts/test-moondream-vision.mjs
       - name: Test unified evidence and provenance ledger
         run: node scripts/test-evidence-trust.mjs
+      - name: Test central cognition and conversational follow-ups
+        run: node scripts/test-brain-orchestrator.mjs
       - name: Test memory candidate matching
         run: node scripts/test-memory-candidate-matcher.mjs
       - name: Test Arabic social intent and web search routing
