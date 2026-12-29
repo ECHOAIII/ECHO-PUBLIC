@@ -47,9 +47,9 @@ function extractOcrBlock(text) {
   const start = text.indexOf(OCR_START);
   const end = start >= 0 ? text.indexOf(OCR_END, start + OCR_START.length) : -1;
   if (start < 0 || end < 0) return { description: text.trim(), ocrText: "" };
-  let ocrText = text.slice(start + OCR_START.length, end).trim().slice(0, 9000);
+  let ocrText = text.slice(start + OCR_START.length, end).replace(/\\n/g, "\n").trim().slice(0, 9000);
   if (ocrText.startsWith("[") && /اتركها فارغة|leave it empty|no text/i.test(ocrText)) ocrText = "";
-  const description = (text.slice(0, start) + "\n" + text.slice(end + OCR_END.length)).trim();
+  const description = (text.slice(0, start) + "\n" + text.slice(end + OCR_END.length)).replace(/\\n/g, "\n").trim();
   return { description, ocrText };
 }
 
