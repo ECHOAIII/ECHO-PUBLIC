@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -11,20 +11,24 @@ const output = resolve(root, "dist/worker-cloudflare-dashboard.mjs");
 mkdirSync(dirname(output), { recursive: true });
 
 // Pin the bundler so the same source produces a reproducible deployment artifact.
-execFileSync("npm", [
-  "exec",
-  "--yes",
-  "--package=esbuild@0.25.12",
-  "--",
-  "esbuild",
-  entry,
+// Use a shell so Windows can resolve npm.cmd while Unix resolves npm.
+const quote = (value) => '"' + String(value).replace(/"/g, '\\"') + '"';
+const command = [
+  "npm exec --yes --package=esbuild@0.25.12 -- esbuild",
+  quote(entry),
   "--bundle",
   "--format=esm",
   "--platform=browser",
   "--target=es2022",
   "--legal-comments=none",
-  "--outfile=" + output
-], { cwd: root, stdio: "inherit" });
+  "--outfile=" + quote(output)
+].join(" ");
+
+execSync(command, {
+  cwd: root,
+  stdio: "inherit",
+  shell: true
+});
 
 const bytes = readFileSync(output);
 const source = bytes.toString("utf8");
