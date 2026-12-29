@@ -73,5 +73,11 @@
       "binding": "CLOUD_CONTROL_PLANE",
       "service": "echo-cloud-control-plane"
     }
+  ],
+  "ai_search_namespaces": [
+    {
+      "binding": "AI_SEARCH",
+      "namespace": "default"
+    }
   ]
 }
