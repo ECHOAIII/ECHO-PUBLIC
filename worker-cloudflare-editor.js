@@ -87,31 +87,41 @@ async function inspectEvolutionHealth(env) {
   const reportUrl = env.EVOLUTION_REPORT_URL;
   const dependencyUrl = env.EVOLUTION_DEPENDENCY_URL;
   const configured = Boolean(reportUrl && dependencyUrl && env.EVOLUTION_INGEST_SECRET);
-  if (!configured) return { configured: false, reachable: false, status: "not_configured" };
+  if (!configured) return { configured: false, reachable: false, ready: false, status: "not_configured" };
   try {
     const report = new URL(reportUrl);
     const dependency = new URL(dependencyUrl);
     const expectedOrigin = "https://echo-evolution.khaled-alsawey-77.workers.dev";
     if (report.origin !== expectedOrigin || report.pathname !== "/report" ||
         dependency.origin !== expectedOrigin || dependency.pathname !== "/dependencies") {
-      return { configured: false, reachable: false, status: "invalid_endpoint_configuration" };
+      return { configured: false, reachable: false, ready: false, status: "invalid_endpoint_configuration" };
     }
-    const response = await fetch(expectedOrigin + "/ping", {
+    const response = await fetch(expectedOrigin + "/health", {
       method: "GET",
       headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(2500)
+      signal: AbortSignal.timeout(3000)
     });
-    if (!response.ok) return { configured: true, reachable: false, status: "http_" + response.status };
+    if (!response.ok) return { configured: true, reachable: false, ready: false, status: "http_" + response.status };
     const data = await response.json().catch(() => ({}));
-    const reachable = data?.service === "ECHO Evolution" && data?.status === "online";
+    const reachable = data?.service === "ECHO Evolution" &&
+      ["ready", "configuration_required"].includes(data?.status);
+    const remote = data?.configured && typeof data.configured === "object" ? data.configured : {};
     return {
       configured: true,
       reachable,
-      status: reachable ? "online" : "unexpected_health_response",
-      version: typeof data?.version === "string" ? data.version.slice(0, 40) : null
+      ready: reachable && data.status === "ready",
+      status: reachable ? data.status : "unexpected_health_response",
+      version: typeof data?.version === "string" ? data.version.slice(0, 40) : null,
+      remoteCapabilities: {
+        workersAI: remote.workersAI === true,
+        githubWriteToken: remote.githubWriteToken === true,
+        ingestionSecret: remote.ingestionSecret === true,
+        databaseAdminSecret: remote.databaseAdminSecret === true,
+        databaseBindings: Number.isInteger(remote.databaseBindings) ? remote.databaseBindings : 0
+      }
     };
   } catch {
-    return { configured: true, reachable: false, status: "probe_failed" };
+    return { configured: true, reachable: false, ready: false, status: "probe_failed" };
   }
 }
 
@@ -2556,8 +2566,20 @@ export default {
         evolutionHealth,
         errorReportingConfigured: Boolean(
           evolutionHealth.reachable &&
+          evolutionHealth.remoteCapabilities?.ingestionSecret &&
           env.EVOLUTION_REPORT_URL &&
           env.EVOLUTION_INGEST_SECRET
+        ),
+        autonomousRepairReady: Boolean(
+          evolutionHealth.reachable &&
+          evolutionHealth.remoteCapabilities?.workersAI &&
+          evolutionHealth.remoteCapabilities?.githubWriteToken &&
+          evolutionHealth.remoteCapabilities?.ingestionSecret
+        ),
+        evolutionDatabaseAdminReady: Boolean(
+          evolutionHealth.reachable &&
+          evolutionHealth.remoteCapabilities?.databaseAdminSecret &&
+          evolutionHealth.remoteCapabilities?.databaseBindings === 10
         ),
         automaticDatabaseChanges: false,
         automaticMerge: false,
