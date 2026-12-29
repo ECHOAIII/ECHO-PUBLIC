@@ -21,7 +21,7 @@ All /v1/* routes require Authorization: Bearer ECHO_VOICE_ENGINE_TOKEN.
 
 The service deliberately has one Uvicorn worker and per-model locks: a single GPU should not load duplicate copies of the model or run unbounded concurrent generations. Put a queue and multiple GPU replicas behind a private load balancer when scaling.
 
-## Run locally (GPU required for practical performance)
+## Run locally (NVIDIA GPU recommended)
 
     docker build -t echo-voice-engine ./voice-engine
     docker run --gpus all --rm -p 8080:8080 -e ECHO_VOICE_ENGINE_TOKEN=replace-with-a-long-random-secret echo-voice-engine
