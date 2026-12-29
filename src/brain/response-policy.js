@@ -6,7 +6,10 @@ const RESPONSE_MODE_BY_INTENT = Object.freeze({
   planning: "planning",
   calculation: "calculation",
   deep_reasoning: "reasoning",
-  device_action: "action_guidance"
+  device_action: "action_guidance",
+  translation: "translation", summarization: "summarization", explanation: "teaching", tutoring: "teaching",
+  comparison: "comparison", recommendation: "decision_support", troubleshooting: "troubleshooting",
+  extraction: "structured_extraction", writing: "writing"
 });
 
 function safeText(value, limit = 5000) {
@@ -17,8 +20,16 @@ export function classifyResponseMode(plan = {}, userText = "") {
   const intent = String(plan.intent || "general_question");
   if (RESPONSE_MODE_BY_INTENT[intent]) return RESPONSE_MODE_BY_INTENT[intent];
   const text = safeText(userText, 2000);
-  if (/(?:ابتكر|تخيل|صغ|قصة|قصيدة|سيناريو|منشور|رسالة|draft|write\\s+(?:a\\s+)?story|creative)/iu.test(text)) return "creative";
-  if (/(?:اكتب|أنشئ|صمم|طور|عدّل|اصلح|نفذ|implement|write|build|fix|refactor)\s*(?:لي|لنا)?\s*(?:كود|برنامج|دالة|صفحة|api|code|app|function|script)?/iu.test(text)) return "coding";
+  if (/(?:ترجم|ترجمة|translate|translation)/iu.test(text)) return "translation";
+  if (/(?:لخص|تلخيص|ملخص|اختصر|summari[sz]e|summary)/iu.test(text)) return "summarization";
+  if (/(?:اشرح|شرح|فهمني|علمني|علّميني|درس|teach|explain|tutorial)/iu.test(text)) return "teaching";
+  if (/(?:قارن|مقارنة|الفرق بين|ايهما افضل|أيهما أفضل|compare|comparison|versus|\\bvs\\b)/iu.test(text)) return "comparison";
+  if (/(?:تنصحني|بماذا تنصح|ايه رأيك|ما رأيك|اختار|أختار|قرار|recommend|advice|should i)/iu.test(text)) return "decision_support";
+  if (/(?:حل المشكلة|حل الخطأ|مش شغال|لا يعمل|error|bug|troubleshoot|debug)/iu.test(text)) return "troubleshooting";
+  if (/(?:استخرج|استخراج|حوّل.*جدول|حول.*جدول|extract|parse into|structured data)/iu.test(text)) return "structured_extraction";
+  if (/(?:اكتب|صغ|حرر|حرّر|اعد صياغة|أعد صياغة|رسالة|ايميل|إيميل|بريد|draft|rewrite|polish)/iu.test(text)) return "writing";
+  if (/(?:ابتكر|تخيل|قصة|قصيدة|سيناريو|منشور إبداعي|creative)/iu.test(text)) return "creative";
+  if (/(?:اكتب|أنشئ|صمم|طور|عدّل|اصلح|نفذ|implement|write|build|fix|refactor).*?(?:كود|برنامج|دالة|صفحة|api|code|app|function|script)/iu.test(text)) return "coding";
   return "conversation";
 }
 
@@ -65,6 +76,14 @@ export function buildResponseInstruction(plan = {}, options = {}) {
     action_guidance: [
       "نمط الإجراءات: تحقق من الصلاحية والأثر قبل أي فعل. نفّذ فقط عبر أداة متاحة ومصرح بها، وميّز بين ما تم فعله وما تقترحه على المستخدم."
     ],
+    translation: ["نمط الترجمة: حافظ على المعنى والنبرة والسياق والمصطلحات والأسماء والتنسيق. لا تلخص ولا تضف تفسيراً إلا إذا طلب المستخدم ذلك."],
+    summarization: ["نمط التلخيص: استخرج الأفكار والنتائج الأساسية دون اختلاق أو إسقاط قيد يغير المعنى. اضبط مستوى التفصيل على طلب المستخدم."],
+    teaching: ["نمط التعليم: ابدأ من مستوى المتعلم، واشرح الفكرة بلغة بسيطة ثم انتقل تدريجياً للتفاصيل. استخدم مثالاً محلولاً، واكشف الأخطاء الشائعة، ولا تفترض معرفة مصطلحات لم تُشرح."],
+    comparison: ["نمط المقارنة: قارن الخيارات على معايير متطابقة، وافصل الحقائق عن التفضيلات. أبرز المفاضلات والحالات التي يتفوق فيها كل خيار، ثم أعط خلاصة مشروطة بالهدف."],
+    decision_support: ["نمط دعم القرار: حدد الهدف والقيود والمخاطر والتكلفة والبدائل. قدم توصية مبررة إذا كانت المعلومات كافية، وبيّن ما الذي قد يغيرها."],
+    troubleshooting: ["نمط استكشاف الأخطاء: افصل السبب عن الأعراض، واقترح اختباراً صغيراً يميز بين الاحتمالات، ثم إصلاحاً قابلاً للتراجع. لا تدّع نجاح إصلاح لم يُختبر."],
+    structured_extraction: ["نمط استخراج البيانات: استخرج الحقول المطلوبة فقط، حافظ على القيم والوحدات، وعلّم الحقول الناقصة بدلاً من تخمينها. حافظ على بنية صالحة قابلة للمعالجة."],
+    writing: ["نمط الكتابة: سلّم نصاً نهائياً قابلاً للنسخ والإرسال، ملتزماً بالجمهور والنبرة والغرض. لا تخترع أسماء أو مواعيد أو التزامات؛ استخدم عناصر نائبة عند غياب معلومة جوهرية."],
     creative: [
       "النمط الإبداعي: التزم بالنوع والنبرة والقيود التي طلبها المستخدم، وابتكر دون إضافة شروحات أو مقدمات خارج العمل المطلوب."
     ],
