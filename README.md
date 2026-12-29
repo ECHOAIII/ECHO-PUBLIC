@@ -51,3 +51,10 @@ The Worker source imports maintained modules from `src/`. Run `node scripts/buil
 - Worker 11.9 adds a bounded task runtime with explicit step states, registered-capability execution, and approval gates; the chat route exposes task plans without claiming unperformed steps are complete.
 
 - Worker 12.0 adds a bounded arithmetic tool, connects task progress to existing web-search and extracted-file context, and persists owner-scoped task checkpoints in the existing `background_jobs` table. Checkpoints are readable through authenticated `GET /tasks`; no database migration is required.
+
+
+## Fast-path orchestration — Worker 12.8
+- Keeps the default response path on one primary model call; independent specialist calls and a second quality-review generation are opt-in internal flags, not automatic latency on every complex request.
+- Caps the model fallback chain at three candidates (primary plus at most two alternatives), including voice routing, to limit sequential retries and shared-quota consumption.
+- Preserves cognition planning, specialist-role instructions, evidence context, and existing tools. No database schema, records, or secrets are changed.
+- This is a source-level latency optimization. Actual response-time improvement must be measured against production traffic; this branch is not deployed.
