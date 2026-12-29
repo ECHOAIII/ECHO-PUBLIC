@@ -1721,7 +1721,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
   const userText = getModelRoutingText(userContent);
   if (voiceMode) {
     const voiceFallbacks = ["@cf/openai/gpt-oss-20b", "@cf/ibm-granite/granite-4.0-h-micro", REASONING_MODEL];
-    return { primary: MODEL, fallback: voiceFallbacks[0], models: [MODEL, ...voiceFallbacks], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
+    return { primary: MODEL, fallback: voiceFallbacks[0], models: [MODEL, ...voiceFallbacks.slice(0, 2)], task: "voice_fast", tier: "fast_response", reasoningEffort: "low" };
   }
   const reasoningEffort = cognitionPlan?.reasoningEffort || getReasoningEffort(userText);
   const taskTags = cognitionPlan?.tags?.length ? new Set(cognitionPlan.tags) : classifyModelTask(userContent);
@@ -1784,7 +1784,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
     .slice()
     .sort((a, b) => b.priority - a.priority)
     .map(model => model.id);
-  const models = [...new Set([...preferredIds, ...remainingIds])];
+  // Keep a small, predictable fallback chain. A long sequential model sweep increases tail latency and can consume shared quota.\n  const models = [...new Set([...preferredIds, ...remainingIds])].slice(0, 3);
   return {
     primary: models[0] || MODEL,
     fallback: models[1] || REASONING_MODEL,
@@ -1880,7 +1880,7 @@ async function generateReply(env, messages, context, options = {}) {
   const candidates = route.models;
   let specialistTeam = { used: false, roles: [], findings: [] };
   const specialistRoles = selectIndependentSpecialists({ voiceMode, cognitionPlan, agentPlan });
-  if (specialistRoles.length && candidates.length) {
+  // Independent specialists are opt-in: running them before the primary model\n  // blocks the first response and increases latency for the common path.\n  if (options.enableSpecialists === true && specialistRoles.length && candidates.length) {
     try {
       specialistTeam = await runBoundedSpecialistAgents({
         runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
@@ -1924,7 +1924,7 @@ async function generateReply(env, messages, context, options = {}) {
       );
       reply = extractModelReply(result);
       if (typeof reply === "string" && reply.trim()) {
-        if (!specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
+        // A second model pass is also opt-in; the default path returns the first valid draft.\n        if (options.enableQualityReview === true && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           try {
             const reviewResult = await runBoundedAgentReview({
               runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
