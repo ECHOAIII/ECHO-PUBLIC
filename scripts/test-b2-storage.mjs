@@ -90,3 +90,66 @@ assert.equal(signedPut.headers["X-Amz-Content-Sha256"], Buffer.from(await crypto
 assert.equal(/^\d{8}T\d{6}Z$/.test(signedPut.headers["X-Amz-Date"]), true);
 
 console.log("B2 and Filebase presigned URL contract tests passed.");
+
+
+import { putFilebaseObject, getFilebaseSdkDiagnostic } from "../src/files/filebase-s3-client.js";
+
+const sdkEnv = {
+  FILEBASE_ACCESS_KEY_ID: "sdk-test-key",
+  FILEBASE_SECRET_ACCESS_KEY: "sdk-test-secret",
+  FILEBASE_BUCKET_NAME: "echo-private-storage",
+  FILEBASE_ENDPOINT: "https://s3.filebase.io",
+  FILEBASE_REGION: "auto"
+};
+let sdkConfig;
+let sdkCommand;
+let sdkDestroyed = false;
+class FakeS3Client {
+  constructor(config) { sdkConfig = config; }
+  async send(command) { sdkCommand = command; return { ETag: '"test-etag"' }; }
+  destroy() { sdkDestroyed = true; }
+}
+class FakePutObjectCommand {
+  constructor(input) { this.input = input; }
+}
+const sdkBody = new TextEncoder().encode("SDK upload contract");
+const sdkResult = await putFilebaseObject(
+  sdkEnv,
+  "filebase/visitor/file-id",
+  sdkBody,
+  "text/plain",
+  { S3Client: FakeS3Client, PutObjectCommand: FakePutObjectCommand }
+);
+assert.equal(sdkResult.ETag, '"test-etag"');
+assert.equal(sdkConfig.endpoint, "https://s3.filebase.io");
+assert.equal(sdkConfig.region, "auto");
+assert.equal(sdkConfig.forcePathStyle, true);
+assert.equal(sdkConfig.credentials.accessKeyId, "sdk-test-key");
+assert.equal(sdkConfig.credentials.secretAccessKey, "sdk-test-secret");
+assert.equal(sdkConfig.maxAttempts, 1);
+assert.equal(sdkConfig.requestChecksumCalculation, "WHEN_REQUIRED");
+assert.equal(sdkCommand.input.Bucket, "echo-private-storage");
+assert.equal(sdkCommand.input.Key, "filebase/visitor/file-id");
+assert.equal(sdkCommand.input.Body, sdkBody);
+assert.equal(sdkCommand.input.ContentType, "text/plain");
+assert.equal(sdkDestroyed, true);
+
+const sdkError = Object.assign(new Error("Access Denied"), {
+  name: "AccessDenied",
+  $metadata: { httpStatusCode: 403, requestId: "filebase-request-123" }
+});
+assert.deepEqual(getFilebaseSdkDiagnostic(sdkError, "put"), {
+  stage: "put",
+  status: 403,
+  code: "AccessDenied",
+  message: "Access Denied",
+  requestId: "filebase-request-123",
+  resource: ""
+});
+
+await assert.rejects(
+  () => putFilebaseObject({ ...sdkEnv, FILEBASE_ENDPOINT: "http://s3.filebase.io" }, "key", sdkBody),
+  /clean HTTPS origin/
+);
+
+console.log("AWS SDK Filebase upload adapter contracts passed.");
