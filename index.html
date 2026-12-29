@@ -3238,8 +3238,13 @@ async function cloudPost(path,payload){
 }
 async function uploadFileToCloud(file){
  if(file.size>5*1024*1024)throw Error("الملف "+file.name+" أكبر من 5 ميجابايت.");
- const dataUrl=await dataUrl(file);
- const encoded=String(dataUrl).split(",")[1]||"";
+ const fileBuffer=await file.arrayBuffer();
+ const fileBytes=new Uint8Array(fileBuffer);
+ let binary="";
+ for(let offset=0;offset<fileBytes.length;offset+=0x8000){
+  binary+=String.fromCharCode(...fileBytes.subarray(offset,Math.min(offset+0x8000,fileBytes.length)));
+ }
+ const encoded=btoa(binary);
  if(!encoded)throw Error("تعذر قراءة الملف "+file.name);
  const inferredType=file.type||(/\.png$/i.test(file.name)?"image/png":/\.jpe?g$/i.test(file.name)?"image/jpeg":/\.webp$/i.test(file.name)?"image/webp":"application/octet-stream");
   return cloudPost("/files/upload",{fileName:file.name,contentType:inferredType,data:encoded});
