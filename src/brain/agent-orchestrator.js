@@ -143,7 +143,7 @@ export async function runBoundedSpecialistAgents({
     const preferred = typeof modelsForRole === "function" ? modelsForRole(role) : [];
     const candidates = [...new Set([...(Array.isArray(preferred) ? preferred : [preferred]), model].filter(item => typeof item === "string" && item))].slice(0, 3);
     const messages = [
-      { role: "system", content: "أنت متخصص مستقل ضمن فريق ECHO. قدم تحليلاً مركزاً ومفيداً للمنسق، لا تجب المستخدم مباشرة. لا تخترع معلومات أو نتائج.\\n" + SPECIALIST_GUIDANCE[role] },
+      { role: "system", content: "أنت متخصص مستقل ضمن فريق ECHO. قدم تحليلاً مركزاً ومفيداً للمنسق، لا تجب المستخدم مباشرة. لا تخترع معلومات أو نتائج.\n" + SPECIALIST_GUIDANCE[role] },
       ...bounded,
       { role: "user", content: "أخرج نقاطك الأساسية في 5 نقاط كحد أقصى، واذكر أي شك أو نقص في المعطيات." }
     ];
