@@ -145,12 +145,12 @@ async function inspectEvolutionHealth(env) {
 
 function sanitizeB2DiagnosticText(value) {
   return String(value || "")
-    .replace(/[\\u0000-\\u001f\\u007f]/g, " ")
-    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[url]")
-    .replace(/X-Amz-[A-Za-z0-9-]+=[^&\\s]+/gi, "[signed]")
-    .replace(/(?:AWS4-HMAC-SHA256|Signature)=?[^&\\s]*/gi, "[signature]")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[url]")
+    .replace(/X-Amz-[A-Za-z0-9-]+=[^&\s]+/gi, "[signed]")
+    .replace(/(?:AWS4-HMAC-SHA256|Signature)=?[^&\s]*/gi, "[signature]")
     .replace(/(?:AKIA|ASIA)[A-Z0-9]{12,}/g, "[key]")
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, 160);
 }
@@ -163,7 +163,7 @@ async function getB2ResponseDiagnostic(response, stage) {
     try { body = (await response.text()).slice(0, 4096); } catch {}
   }
   const tag = name => {
-    const match = body.match(new RegExp("<" + name + ">([\\s\\S]*?)</" + name + ">", "i"));
+    const match = body.match(new RegExp("<" + name + ">([\s\S]*?)</" + name + ">", "i"));
     return match ? sanitizeB2DiagnosticText(match[1].replace(/<[^>]*>/g, "")) : "";
   };
   const requestId = sanitizeB2DiagnosticText(
