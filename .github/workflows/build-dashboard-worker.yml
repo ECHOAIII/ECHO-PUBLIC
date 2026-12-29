@@ -49,6 +49,9 @@ jobs:
       - name: Test Browser Run rendered research
         run: node scripts/test-browser-run.mjs
 
+      - name: Test multilingual cloud TTS adapter
+        run: node scripts/test-elevenlabs-tts.mjs
+
       - name: Test agent orchestrator
         run: node scripts/test-agent-orchestrator.mjs
 
