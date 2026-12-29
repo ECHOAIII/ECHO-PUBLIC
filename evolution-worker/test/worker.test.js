@@ -4,6 +4,7 @@ import worker from "../src/index.js";
 import { createHmac } from "node:crypto";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { createIncidentKey, incidentMaterial } from "../extensions/incident-correlation.js";
+import { createIncidentEvent, logIncidentEvent } from "../extensions/incident-history.js";
 
 const secret = "test-evolution-secret-with-at-least-32-bytes";
 const env = { EVOLUTION_INGEST_SECRET: secret };
@@ -69,6 +70,40 @@ test("incident correlation separates different components and excludes message c
   const otherComponent = { ...base, component: "frontend" };
   assert.equal(await createIncidentKey(base), await createIncidentKey(changedMessage));
   assert.notEqual(await createIncidentKey(base), await createIncidentKey(otherComponent));
+});
+
+
+test("incident lifecycle events are correlated and contain only bounded operational fields", () => {
+  const event = createIncidentEvent({
+    event: "repair_accepted",
+    incidentKey: "inc_0123456789abcdefabcd",
+    requestId: "123e4567-e89b-12d3-a456-426614174000",
+    category: "server",
+    severity: "high",
+    accepted: true,
+    status: 503,
+    message: "PRIVATE USER MESSAGE",
+    sessionToken: "SECRET"
+  });
+  assert.equal(event.event, "repair_accepted");
+  assert.equal(event.incidentKey, "inc_0123456789abcdefabcd");
+  assert.equal(event.accepted, true);
+  assert.equal("message" in event, false);
+  assert.equal("sessionToken" in event, false);
+  assert.equal("requestId" in event, true);
+});
+
+test("incident lifecycle logger rejects unknown events and logs sanitized records", () => {
+  assert.throws(() => createIncidentEvent({
+    event: "delete_everything",
+    incidentKey: "inc_0123456789abcdefabcd"
+  }), TypeError);
+  let written = "";
+  const record = logIncidentEvent({
+    event: "incident_received",
+    incidentKey: "inc_0123456789abcdefabcd"
+  }, { log(value) { written = value; } });
+  assert.deepEqual(JSON.parse(written), record);
 });
 
 test("health confirms isolated diagnostic-only mode", async () => {
