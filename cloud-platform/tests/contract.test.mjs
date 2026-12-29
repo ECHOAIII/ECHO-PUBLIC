@@ -19,7 +19,7 @@ test("status is honest about every unimplemented service", async () => {
   const body = await response.json();
   assert.equal(body.controlPlane, "ready");
   assert.equal(body.gates.inferenceEnabled, false);
-  assert.equal(body.services.quotaGuard, "not-implemented");
+  assert.equal(body.services.quotaGuard, "provider-enforced-no-internal-meter");
   assert.equal(body.services.voice, "experimental-no-host");
   assert.equal(body.deployment.productionRouteAttached, false);
   assert.equal(body.deployment.databaseBindings, false);
