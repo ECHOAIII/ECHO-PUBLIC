@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { shouldSearchWeb } from "../src/research/search-intent.mjs";
+
+const yes = [
+  "ابحث عن نتيجة الزمالك ضد بيراميدز",
+  "ما آخر أخبار كوبا اليوم؟",
+  "كم سعر الدولار الآن؟",
+  "قارن أسعار اللابتوبات الحالية",
+  "حالة الطقس اليوم في القاهرة",
+  "latest Cloudflare Workers AI models",
+  "Who won the match yesterday?",
+  "افتح الرابط https://example.com",
+  "ما أحدث إصدار من Node.js؟",
+  "موعد مباراة الأهلي القادمة"
+];
+for (const value of yes) assert.equal(shouldSearchWeb(value), true, "Expected search: " + value);
+
+const no = [
+  "اشرح لي مفهوم قواعد البيانات",
+  "اكتب لي برنامج جافا بسيط",
+  "ما الفرق بين RAM و ROM؟",
+  "اكتب قصة قصيرة عن السفر",
+  "حل المعادلة 2 + 2",
+  "اشرح لي هذا المفهوم من معرفتك فقط",
+  "ما هو التفكير المنطقي؟"
+];
+for (const value of no) assert.equal(shouldSearchWeb(value), false, "Expected no search: " + value);
+
+assert.equal(shouldSearchWeb("ابحث عن سعر الذهب بدون بحث"), false);
+assert.equal(shouldSearchWeb("سؤال عادي", { force: true }), true);
+assert.equal(shouldSearchWeb(""), false);
+assert.equal(shouldSearchWeb(null), false);
+
+console.log("ECHO automatic web-search intent tests passed.");
