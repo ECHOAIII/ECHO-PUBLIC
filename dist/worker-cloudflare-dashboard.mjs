@@ -1565,8 +1565,12 @@ async function signingKey(secret, date, region) {
   const a = await hmac(encoder.encode("AWS4" + secret), date), b = await hmac(a, region), c = await hmac(b, "s3");
   return hmac(c, "aws4_request");
 }
+function getFilebaseConfigurationStatus(env) {
+  return { accessKeyId: Boolean(String(env.FILEBASE_ACCESS_KEY_ID || "").trim()), secretAccessKey: Boolean(String(env.FILEBASE_SECRET_ACCESS_KEY || "").trim()), bucketName: Boolean(String(env.FILEBASE_BUCKET_NAME || "").trim()) };
+}
 function isFilebaseConfigured(env) {
-  return Boolean(String(env.FILEBASE_ACCESS_KEY_ID || "").trim() && String(env.FILEBASE_SECRET_ACCESS_KEY || "").trim() && String(env.FILEBASE_BUCKET_NAME || "").trim());
+  const s = getFilebaseConfigurationStatus(env);
+  return s.accessKeyId && s.secretAccessKey && s.bucketName;
 }
 function isB2Configured(env) {
   return Boolean(String(env.B2_KEY_ID || "").trim() && String(env.B2_APPLICATION_KEY || "").trim() && String(env.B2_BUCKET_NAME || "").trim());
@@ -1595,7 +1599,7 @@ async function createFilebasePresignedUrl(env, method, key, expires = 600) {
   return createPresignedUrl(env, "filebase", method, key, expires);
 }
 function createNewStorageObjectKey(env, visitorId, fileId) {
-  return (isFilebaseConfigured(env) ? "filebase/" : "") + visitorId + "/" + fileId;
+  return "filebase/" + visitorId + "/" + fileId;
 }
 async function createObjectStoragePresignedUrl(env, method, key, expires = 600) {
   return String(key).startsWith("filebase/") ? createFilebasePresignedUrl(env, method, key, expires) : createB2PresignedUrl(env, method, key, expires);
@@ -5637,6 +5641,7 @@ var worker_cloudflare_editor_default = {
         const objectKey = createNewStorageObjectKey(env, visitorId, fileId);
         await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes: bytes.byteLength });
         const storageProvider = objectKey.startsWith("filebase/") ? "filebase" : "backblaze-b2";
+        const filebaseConfigStatus = getFilebaseConfigurationStatus(env);
         let b2Stage = "presign_put";
         try {
           const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
@@ -5688,7 +5693,7 @@ var worker_cloudflare_editor_default = {
             requestId ? "Request ID " + requestId : null
           ].filter(Boolean).join(" | ");
           throw new EchoError(
-            "\u062A\u0639\u0630\u0631 \u0631\u0641\u0639 \u0627\u0644\u0645\u0644\u0641 \u0625\u0644\u0649 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A. \u0627\u0644\u0645\u0631\u062D\u0644\u0629: " + b2Stage + ". \u0645\u0632\u0648\u062F \u0627\u0644\u062A\u062E\u0632\u064A\u0646: " + storageProvider + ". \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644: " + visibleDetails + ". \u0623\u0631\u0633\u0644 \u0647\u0630\u0647 \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0644\u0644\u062F\u0639\u0645.",
+            "\u062A\u0639\u0630\u0631 \u0631\u0641\u0639 \u0627\u0644\u0645\u0644\u0641 \u0625\u0644\u0649 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A. \u0627\u0644\u0645\u0631\u062D\u0644\u0629: " + b2Stage + ". \u0645\u0632\u0648\u062F \u0627\u0644\u062A\u062E\u0632\u064A\u0646: " + storageProvider + ". \u062D\u0627\u0644\u0629 \u0625\u0639\u062F\u0627\u062F Filebase (\u0648\u062C\u0648\u062F \u0627\u0644\u0642\u064A\u0645 \u0641\u0642\u0637): access_key_id=" + (filebaseConfigStatus.accessKeyId ? "present" : "missing") + ", secret_access_key=" + (filebaseConfigStatus.secretAccessKey ? "present" : "missing") + ", bucket_name=" + (filebaseConfigStatus.bucketName ? "present" : "missing") + ". \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644: " + visibleDetails + ". \u0623\u0631\u0633\u0644 \u0647\u0630\u0647 \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0644\u0644\u062F\u0639\u0645.",
             502
           );
         }
