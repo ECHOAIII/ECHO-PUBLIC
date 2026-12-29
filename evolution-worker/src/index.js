@@ -133,7 +133,7 @@ async function attemptIncidentRepair(env, report, incidentKey, requestId, analys
       incidentKey, requestId, category: analysis.category,
       severity: analysis.severity, accepted: Boolean(repair.accepted), status: report.status
     });
-    finishRepairAttempt(incidentKey, repair.accepted ? "accepted" : "rejected", repair.editFingerprint || null);
+    finishRepairAttempt(incidentKey, repair.accepted ? "accepted" : "rejected", Date.now(), repair.editFingerprint || null);
     return repair;
   } catch (error) {
     finishRepairAttempt(incidentKey, "failed");
