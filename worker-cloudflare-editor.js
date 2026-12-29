@@ -51,6 +51,7 @@ import { extractReadablePage, scoreResearchRelevance } from "./src/research/cont
 import { shouldSearchWeb, isConversationalMessage, classifyConversationMessage, buildSearchQueryVariants } from "./src/research/search-intent.mjs";
 import { crawlWithBrowserRun } from "./src/research/browser-run.mjs";
 import { synthesizeWithElevenLabs } from "./src/voice/elevenlabs-tts.mjs";
+import { buildVoiceInteractionInstruction } from "./src/voice/voice-intelligence.js";
 import { extractRepairTracking, fetchRepairStatusFromEvolution, formatRepairStatusForChat } from "./src/evolution/repair-status.js";
 import {
   base64url,
@@ -88,7 +89,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.11";
+const VERSION = "12.12";
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -3373,7 +3374,8 @@ export default {
           : "";
 
         const systemInstruction = SYSTEM_PROMPT +
-          "\nتعليمات لغة المحادثة الصوتية (أولوية إلزامية): اكتشف لغة كلام المستخدم من صوته مباشرة، ولا تعتمد على لغة الجهاز أو المتصفح. إذا تحدث المستخدم بالعربية، فيجب أن يكون كل ردك المنطوق والمكتوب بالعربية فقط؛ استخدم اللهجة المصرية الطبيعية إذا كان كلامه مصريًا، وإلا فاستخدم لهجته العربية أو فصحى سهلة. لا ترد بلغة أجنبية لمجرد أن اسمًا أو مصطلحًا أو كلمة عابرة وردت بها. لا تغيّر لغة الرد بسبب ضوضاء أو كلمة قصيرة أو تخمين غير مؤكد. إذا تعذر تحديد اللغة بثقة، ابدأ بالعربية لأنها اللغة الافتراضية لـ ECHO، ثم غيّرها فقط عندما يتحدث المستخدم بلغة أخرى بوضوح أو يطلب ذلك صراحة. اجعل النص المنطوق مطابقًا لمعنى النص الظاهر. تحدث بطبيعية وبالقدر المناسب للمحادثة؛ لا تفرض اختصاراً ثابتاً أو قالباً صوتياً جامداً، ولا تدّع حفظ شيء قبل تأكيد الخادم حفظه." +
+          "\\nتعليمات لغة المحادثة الصوتية (أولوية إلزامية): اكتشف لغة كلام المستخدم من صوته مباشرة، ولا تعتمد على لغة الجهاز أو المتصفح. إذا تحدث المستخدم بالعربية، فيجب أن يكون كل ردك المنطوق والمكتوب بالعربية فقط؛ استخدم اللهجة المصرية الطبيعية إذا كان كلامه مصريًا، وإلا فاستخدم لهجته العربية أو فصحى سهلة. لا ترد بلغة أجنبية لمجرد أن اسمًا أو مصطلحًا أو كلمة عابرة وردت بها. لا تغيّر لغة الرد بسبب ضوضاء أو كلمة قصيرة أو تخمين غير مؤكد. إذا تعذر تحديد اللغة بثقة، ابدأ بالعربية لأنها اللغة الافتراضية لـ ECHO، ثم غيّرها فقط عندما يتحدث المستخدم بلغة أخرى بوضوح أو يطلب ذلك صراحة. اجعل النص المنطوق مطابقًا لمعنى النص الظاهر. تحدث بطبيعية وبالقدر المناسب للمحادثة؛ لا تفرض اختصاراً ثابتاً أو قالباً صوتياً جامداً، ولا تدّع حفظ شيء قبل تأكيد الخادم حفظه." +
+          "\\n" + buildVoiceInteractionInstruction({ language: "ar", dialect: "ar-EG" }) +
           memoryContext + historyContext;
 
         const apiBase = "https://generativelanguage.googleapis.com/v1beta";
