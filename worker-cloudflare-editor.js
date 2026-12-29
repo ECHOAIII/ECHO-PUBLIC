@@ -83,6 +83,19 @@ const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
 const VERSION = "12.7";
 
+// Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
+// Keep the public HTTPS fallback for local/dev environments without the binding.
+function fetchEvolution(env, targetUrl, init = {}) {
+  const target = new URL(targetUrl);
+  if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
+    return env.EVOLUTION.fetch(new Request(
+      `https://echo-evolution${target.pathname}${target.search}`,
+      init
+    ));
+  }
+  return fetch(target.toString(), init);
+}
+
 async function inspectEvolutionHealth(env) {
   const reportUrl = env.EVOLUTION_REPORT_URL;
   const dependencyUrl = env.EVOLUTION_DEPENDENCY_URL;
@@ -96,7 +109,7 @@ async function inspectEvolutionHealth(env) {
         dependency.origin !== expectedOrigin || dependency.pathname !== "/dependencies") {
       return { configured: false, reachable: false, ready: false, status: "invalid_endpoint_configuration" };
     }
-    const response = await fetch(expectedOrigin + "/health", {
+    const response = await fetchEvolution(env, expectedOrigin + "/health", {
       method: "GET",
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(3000)
@@ -316,7 +329,8 @@ async function requestDependencyProposalToEchoEvolution(
   ).join("");
 
   try {
-    const response = await fetch(
+    const response = await fetchEvolution(
+      env,
       env.EVOLUTION_DEPENDENCY_URL,
       {
         method: "POST",
@@ -434,7 +448,8 @@ async function reportErrorToEchoEvolution(env, details) {
       byte => byte.toString(16).padStart(2, "0")
     ).join("");
 
-    const response = await fetch(
+    const response = await fetchEvolution(
+      env,
       env.EVOLUTION_REPORT_URL,
       {
         method: "POST",
