@@ -4336,7 +4336,7 @@ function queueVoiceStreamSpeech(delta="",final=false){
  if(!voiceMode)return;
  if(typeof delta==="string"&&delta)voiceStreamBuffer+=delta;
  while(voiceStreamBuffer.length>0){
-  const limit=260;let cut=-1;
+  const limit=160;let cut=-1;
   const punctuation=/[.!?؟؛\n]/g;let match;
   while((match=punctuation.exec(voiceStreamBuffer))){if(match.index>=18&&match.index<=limit){cut=match.index+1;break;}}
   if(cut<0&&voiceStreamBuffer.length>150){cut=voiceStreamBuffer.lastIndexOf(" ",150);if(cut<70)cut=150;}
