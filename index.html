@@ -3224,17 +3224,13 @@ function formatCloudSize(value){
  return n<1024*1024?(n/1024).toFixed(1)+" KB":(n/1024/1024).toFixed(2)+" MB";
 }
 async function cloudPost(path,payload){
- const token=await waitForTurnstile();
- if(!token)throw Error("أكمل التحقق الأمني أولًا.");
- try{
-  const response=await fetch(API_URL+path,{
-   method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({...payload,sessionToken,turnstileToken:token})
-  });
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw Error(data.error||"فشل طلب التخزين السحابي.");
-  return data;
- }finally{resetTurnstile()}
+ const response=await fetch(API_URL+path,{
+  method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({...payload,sessionToken})
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw Error(data.error||"فشل طلب التخزين السحابي.");
+ return data;
 }
 async function uploadFileToCloud(file){
  if(file.size>5*1024*1024)throw Error("الملف "+file.name+" أكبر من 5 ميجابايت.");
@@ -3566,11 +3562,9 @@ async function requestImageGeneration(prepared, prompt){
  const chat=current();if(!chat)throw Error("المحادثة غير موجودة");
  showTyping();
  try{
-  const token=await waitForTurnstile();
-  if(!token)throw Error("أكمل التحقق الأمني من Cloudflare ثم حاول مجددًا.");
   const response=await fetch(API_URL+"/images/generate",{
    method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({prompt,images:prepared.images||[],imageGenerationConsent:true,turnstileToken:token,sessionToken,aspectRatio:"1:1"})
+   body:JSON.stringify({prompt,images:prepared.images||[],sessionToken,aspectRatio:"1:1"})
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||"تعذر إنشاء الصورة.");
@@ -3580,7 +3574,6 @@ async function requestImageGeneration(prepared, prompt){
   save();renderAll();
   return data.description||"تم إنشاء الصورة.";
  }catch(error){$("typing")?.remove();throw error}
- finally{resetTurnstile()}
 }
 
 async function sendMessage(){
@@ -3689,9 +3682,6 @@ async function requestReply(prepared){
  showTyping();
 
  try{
-  const token=await waitForTurnstile();
-  if(!token)throw Error("أكمل التحقق الأمني من Cloudflare ثم حاول مجددًا.");
-
   const messages=chat.messages.slice(-20).map(m=>({
    role:m.role==="assistant"?"assistant":"user",
    content:m.content||""
@@ -3703,7 +3693,6 @@ async function requestReply(prepared){
    attachments:prepared.attachments||[],
    images:prepared.images||[],
    imageAnalysisConsent:true, // Use configured Cloudflare Workers AI vision automatically; no paid-provider fallback.
-   turnstileToken:token,
    sessionToken,
    memoryConsent:true, // Automatic memory retrieval and background extraction; sensitive candidates remain filtered server-side.
 
@@ -3832,7 +3821,6 @@ async function requestReply(prepared){
   }
  }finally{
   controller=null;
-  resetTurnstile();
  }
 }
 
@@ -3856,13 +3844,9 @@ let liveAuth="",liveInteraction="",liveConversationId=null,liveClosing=false;
 let liveStreams=new Map(),pendingUserTranscript="",liveReconnects=0;
 let activeVoiceAudio=null,activeVoiceObjectUrl="";
 let speechOutputToken=0;
-async function liveApi(path,data,secure=false){
- let challenge="";
- if(secure){challenge=await waitForTurnstile();if(!challenge)throw Error("أكمل التحقق الأمني أولًا")}
- try{
-  const r=await fetch(API_URL+path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({...data,...(secure?{turnstileToken:challenge}:{})})});
-  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر الاتصال بخدمة الصوت");return d;
- }finally{if(secure)resetTurnstile()}
+async function liveApi(path,data){
+ const r=await fetch(API_URL+path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify(data)});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر الاتصال بخدمة الصوت");return d;
 }
 async function loadVoiceProviders(){
  if(voiceProviders)return voiceProviders;
@@ -3897,7 +3881,7 @@ async function processVoiceFallbackBlob(blob){
   setVoiceState("أحلل اللغة واللهجة","نختار محرك التعرف الأنسب تلقائيًا...");
   const bytes=new Uint8Array(await blob.arrayBuffer());let binary="";
   for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
-  const result=await liveApi("/voice/transcribe",{audioBase64:btoa(binary),mimeType:blob.type||"audio/webm",languageHint:voiceLastDialect},true);
+  const result=await liveApi("/voice/transcribe",{audioBase64:btoa(binary),mimeType:blob.type||"audio/webm",languageHint:voiceLastDialect});
   const spoken=String(result.text||"").trim();if(!spoken){setVoiceState("لم أفهم الكلام","حاول مرة أخرى بصوت أوضح.");return}
   voiceLastLanguage=result.language||"und";voiceLastDialect=result.dialect||voiceLastLanguage;
   $("voiceTranscript").textContent="أنت: "+spoken;
@@ -3966,7 +3950,7 @@ async function connectGeminiVoice(){
  if(!echoAccount.authenticated){showAccountModal();throw Error("فعّل حساب ECHO أولًا")}
  setVoiceState("جارٍ الاتصال بالمحرك الصوتي","نجهز الاتصال الصوتي الآمن...");
  const chat=current();
- const data=await liveApi("/voice/session",{conversationId:chat?.conversationId||liveConversationId||null,memoryConsent:true},true);
+ const data=await liveApi("/voice/session",{conversationId:chat?.conversationId||liveConversationId||null,memoryConsent:true});
  liveAuth=data.authToken;liveInteraction=data.interactionId;liveConversationId=data.conversationId||null;
  if(chat&&liveConversationId){chat.conversationId=liveConversationId;save()}
  if(!navigator.mediaDevices?.getUserMedia)throw Error("المتصفح لا يدعم الميكروفون");

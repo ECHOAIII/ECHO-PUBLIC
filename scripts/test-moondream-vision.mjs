@@ -102,5 +102,5 @@ assert.ok(frontendSource.includes('cloudPost("/files/analyze-visuals"'));
 assert.ok(workerSource.includes('imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function")'));
 assert.ok(!frontendSource.includes('id="imageGenerationConsent"'), "Gemini image-generation controls must be hidden.");
 assert.ok(frontendSource.includes('if(generateIntent){') && frontendSource.includes("إنشاء الصور غير متاح حاليًا."), "Gemini image generation must remain disabled.");
-assert.ok(frontendSource.includes('imageGenerationConsent:true'));
+assert.ok(!frontendSource.includes('imageGenerationConsent:true'), "The public frontend must not enable Gemini image generation implicitly.");
 console.log("Image privacy and health capability regression checks passed.");
