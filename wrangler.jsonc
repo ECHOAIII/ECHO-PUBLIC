@@ -58,5 +58,10 @@
       "database_name": "echo-shard-09",
       "database_id": "26821794-4d73-4795-bc2f-2885f73d3d9e"
     }
-  ]
+  ],
+  "vars": {
+    "CLOUDFLARE_ACCOUNT_ID": "cbcc9afc324daa662dff58e766937cbe",
+    "EVOLUTION_DEPENDENCY_URL": "https://echo-evolution.khaled-alsawey-77.workers.dev/dependencies",
+    "EVOLUTION_REPORT_URL": "https://echo-evolution.khaled-alsawey-77.workers.dev/report"
+  }
 }
