@@ -26,6 +26,30 @@ async function createPresignedUrl(env,provider,method,objectKey,expiresSeconds=6
  const canonical=[method,path,query,"host:"+c.host,"host","UNSIGNED-PAYLOAD"].join("\n"),toSign=["AWS4-HMAC-SHA256",amzDate,scope,await sha256Hex(canonical)].join("\n"),key=await signingKey(c.secret,date,c.region);
  return c.endpoint+path+"?"+query+"&X-Amz-Signature="+hex(await hmac(key,toSign))
 }
+
+export async function createFilebaseSignedPutRequest(env,objectKey,body,contentType="application/octet-stream"){
+ const c=getConfig(env,"filebase");
+ const bytes=body instanceof Uint8Array?body:new Uint8Array(body);
+ const now=new Date(),amzDate=now.toISOString().replace(/[:-]|\.\d{3}/g,""),date=amzDate.slice(0,8);
+ const scope=date+"/"+c.region+"/s3/aws4_request";
+ const path="/"+enc(c.bucket)+"/"+encodePath(objectKey);
+ const payloadHash=hex(await crypto.subtle.digest("SHA-256",bytes));
+ const signedHeaders="content-type;host;x-amz-content-sha256;x-amz-date";
+ const canonicalHeaders="content-type:"+String(contentType).trim()+"\nhost:"+c.host+"\nx-amz-content-sha256:"+payloadHash+"\nx-amz-date:"+amzDate;
+ const canonicalRequest=["PUT",path,"",canonicalHeaders,signedHeaders,payloadHash].join("\n");
+ const toSign=["AWS4-HMAC-SHA256",amzDate,scope,await sha256Hex(canonicalRequest)].join("\n");
+ const key=await signingKey(c.secret,date,c.region);
+ const signature=hex(await hmac(key,toSign));
+ return {
+  url:c.endpoint+path,
+  headers:{
+   "Content-Type":String(contentType).trim(),
+   "X-Amz-Content-Sha256":payloadHash,
+   "X-Amz-Date":amzDate,
+   "Authorization":"AWS4-HMAC-SHA256 Credential="+c.keyId+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature
+  }
+ };
+}
 export async function createB2PresignedUrl(env,method,key,expires=600){return createPresignedUrl(env,"b2",method,key,expires)}
 export async function createFilebasePresignedUrl(env,method,key,expires=600){return createPresignedUrl(env,"filebase",method,key,expires)}
 export function createNewStorageObjectKey(env,visitorId,fileId){return "filebase/"+visitorId+"/"+fileId}
