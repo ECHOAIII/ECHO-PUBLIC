@@ -2702,6 +2702,7 @@ export default {
       path === "/files/upload-url" ||
       path === "/files/complete" ||
       path === "/files/extract-text" ||
+      path === "/files/analyze-image" ||
       path === "/files/analyze-visuals" ||
       path === "/files/download" ||
       path === "/files/list" ||
