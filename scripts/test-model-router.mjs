@@ -97,6 +97,6 @@ assert.ok(workerSource.includes('emitOperationalMetric("stream_completed"'), "St
 assert.ok(workerSource.includes('firstTokenEndToEndMs=Date.now()-requestStartedAt'), "Streaming first-token timing must include provider setup.");
 assert.ok(workerSource.includes('selectedModel'), "Telemetry must identify the model that actually answered.");
 assert.ok(workerSource.includes('fallbackCount: Math.max(0, modelAttempts - 1)'), "Telemetry must expose model fallback count.");
-assert.ok(!/emitOperationalMetric\([^\n]*userText|emitOperationalMetric\([^\n]*finalReply|emitOperationalMetric\([^\n]*visitorId/.test(workerSource), "Telemetry must not receive user content or identifiers.");
+assert.ok(!/emitOperationalMetric\("[^"]+",\s*\{[^}]*\b(?:userText|finalReply|visitorId|conversationId|prompt|reply)\s*:/s.test(workerSource), "Telemetry must not receive user content or identifiers.");
 
 console.log("ECHO model-router regression tests passed.");
