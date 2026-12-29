@@ -44,6 +44,7 @@ import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/
 import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
 import { shouldSearchWeb } from "./src/research/search-intent.mjs";
 import { crawlWithBrowserRun } from "./src/research/browser-run.mjs";
+import { synthesizeWithElevenLabs } from "./src/voice/elevenlabs-tts.mjs";
 import {
   base64url,
   randomToken,
@@ -80,7 +81,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.5";
+const VERSION = "12.6";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -1779,6 +1780,18 @@ async function generateReply(env, messages, context, options = {}) {
       specialistTeam = await runBoundedSpecialistAgents({
         runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
         model: candidates[0],
+        modelsForRole: role => {
+          const preferredTag = role === "programmer" ? "code"
+            : role === "researcher" || role === "analyst" || role === "reviewer" ? "reasoning"
+            : role === "vision" ? "vision"
+            : role === "calculator" ? "fast"
+            : "general";
+          const preferred = MODEL_REGISTRY
+            .filter(item => item.tags.includes(preferredTag))
+            .sort((a, b) => b.priority - a.priority)
+            .map(item => item.id);
+          return preferred.filter(id => candidates.includes(id));
+        },
         conversation,
         roles: specialistRoles,
         buildRequestOptions: getModelRequestOptions,
@@ -2054,9 +2067,18 @@ function getVoiceProviderStatus(env) {
       name: "Cloudflare Workers AI Whisper",
       mode: "cloud speech-to-text",
       sttConfigured: Boolean(env.AI),
-      ttsConfigured: false,
-      configured: Boolean(env.AI),
+      ttsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+      configured: Boolean(env.AI) || Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
       freeTier: true
+    },
+    {
+      id: "elevenlabs_multilingual_tts",
+      name: "ElevenLabs Multilingual TTS",
+      mode: "optional cloud text-to-speech",
+      sttConfigured: false,
+      ttsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+      configured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+      freeTier: false
     },
     {
       id: "browser_speech",
@@ -2236,14 +2258,22 @@ async function synthesizeVoice(env, body) {
   const locale = typeof body.language === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.language)
     ? body.language : "ar-EG";
 
-  // No paid speech provider is called. Arabic playback falls back to the browser's
-  // installed speech voice; the user's words are still transcribed in Cloudflare.
-  throw new EchoError(
-    locale.toLowerCase().startsWith("ar")
-      ? "تحويل الرد العربي إلى صوت سحابي مجاني غير متاح حاليًا؛ استخدم الصوت العربي المتاح في المتصفح."
-      : "لا يوجد محرك تحويل نص إلى صوت سحابي مجاني مُهيأ. استخدم صوت المتصفح.",
-    503
-  );
+  if (!env.ELEVENLABS_API_KEY || !env.ELEVENLABS_VOICE_ID) {
+    throw new EchoError(
+      "خدمة الصوت السحابي غير مهيأة. أضف ELEVENLABS_API_KEY وELEVENLABS_VOICE_ID أو استخدم صوت المتصفح.",
+      503
+    );
+  }
+
+  try {
+    return await synthesizeWithElevenLabs({ env, text, language: locale });
+  } catch (error) {
+    console.error("ECHO cloud TTS failed:", String(error?.message || error).slice(0, 220));
+    throw new EchoError(
+      "تعذر إنشاء الصوت السحابي حاليًا. يمكنك متابعة المحادثة النصية أو استخدام صوت المتصفح.",
+      502
+    );
+  }
 }
 
 // =====================================
@@ -2446,7 +2476,8 @@ export default {
         shardBindingsRequired: 9,
         newAccountShardingReady: configuredShardCount(env) === 9,
         conversationSync: true,
-        voice: "cloudflare-whisper-with-browser-tts-fallback",
+        voice: "cloudflare-whisper-with-optional-elevenlabs-cloud-tts-and-browser-fallback",
+        cloudTtsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
         audioStorage: false,
         imageStorage: false,
         evolutionConnection: Boolean(
