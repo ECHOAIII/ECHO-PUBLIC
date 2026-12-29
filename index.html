@@ -92,7 +92,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .assistant-message{display:flex;gap:13px;align-items:flex-start}
 .assistant-avatar{width:29px;height:29px;min-width:29px;background:var(--green);border-radius:50%;display:grid;place-items:center;font-weight:bold}
 .assistant-body{min-width:0;flex:1;line-height:1.85;font-size:15px}
-.assistant-body.is-streaming{overflow-wrap:anywhere;contain:layout style}
+.assistant-body.is-streaming{overflow-wrap:anywhere;white-space:pre-wrap;contain:layout style}
 .assistant-body p{margin:0 0 13px;line-height:1.9}
 .assistant-body p:last-child{margin-bottom:0}
 .assistant-body h1{font-size:1.55em;font-weight:750}
@@ -3850,23 +3850,28 @@ async function requestReply(prepared){
    const target=current();if(!target)throw Error("المحادثة غير موجودة");$("typing")?.remove();
    const msg={role:"assistant",content:""};target.messages.push(msg);
    const reader=response.body.getReader(),decoder=new TextDecoder();
-   let buffer="",doneData=null,repaintTimer=null,lastPaint=0,streamError=null;
+   let buffer="",doneData=null,repaintFrame=0,streamError=null;
    renderMessages();
    const liveBody=$("chatContent")?.lastElementChild?.querySelector(".assistant-body");
    if(liveBody)liveBody.classList.add("is-streaming");
-   const paintNow=()=>{
-    if(repaintTimer){clearTimeout(repaintTimer);repaintTimer=null}
+   // During streaming, append plain text directly: Markdown parsing/sanitizing on every token
+   // delayed visible output. Parse and enhance Markdown only once the stream is complete.
+   const paintNow=(finalize=false)=>{
+    if(repaintFrame){cancelAnimationFrame(repaintFrame);repaintFrame=0}
     if(current()!==target||!liveBody)return;
     const scroller=$("chatScroll"),follow=!scroller||scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<150;
-    liveBody.innerHTML=renderMarkdown(msg.content);
-    lastPaint=Date.now();
+    if(finalize){
+     liveBody.innerHTML=renderMarkdown(msg.content);
+     enhanceCode(liveBody);
+     liveBody.classList.remove("is-streaming");
+    }else{
+     liveBody.textContent=msg.content;
+    }
     if(follow)scrollBottom();
    };
    const repaint=()=>{
-    if(repaintTimer)return;
-    const delay=msg.content.length>12000?180:110;
-    const elapsed=Date.now()-lastPaint;
-    repaintTimer=setTimeout(paintNow,Math.max(0,delay-elapsed));
+    if(repaintFrame)return;
+    repaintFrame=requestAnimationFrame(()=>{repaintFrame=0;paintNow(false)});
    };
    const consume=block=>{
     let ev="message",dataLines=[];
@@ -3895,8 +3900,7 @@ async function requestReply(prepared){
     if(!doneData)throw Error("انتهى الاتصال قبل اكتمال رد ECHO.");
     if(doneData.conversationId)target.conversationId=String(doneData.conversationId);
     if(!msg.content.trim())throw Error("لم يصل رد من ECHO");
-    paintNow();
-    if(liveBody)liveBody.classList.remove("is-streaming");
+    paintNow(true);
     save();renderAll();
     if(doneData.memorySaveQueued&&body.memoryConsent)void pollPendingMemorySuggestions();
     return msg.content;
@@ -3906,7 +3910,7 @@ async function requestReply(prepared){
     else msg.content+="\n\n[توقف الاتصال قبل اكتمال الرد]";
     save();renderAll();throw error;
    }finally{
-    if(repaintTimer)clearTimeout(repaintTimer);
+    if(repaintFrame)cancelAnimationFrame(repaintFrame);
     try{reader.releaseLock()}catch{}
    }
   }
