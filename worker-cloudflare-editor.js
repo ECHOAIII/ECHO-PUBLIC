@@ -144,6 +144,7 @@ async function inspectEvolutionHealth(env) {
 }
 
 // Keep B2 provider diagnostics bounded and credential-safe.
+// Expose only the sanitized provider status, code, and request ID to upload users.
 function sanitizeB2DiagnosticText(value) {
   return String(value || "")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
