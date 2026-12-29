@@ -1,48 +1,67 @@
 # ECHO Cloud architecture
 
-## Goals
+## Objective
 
-Build a project-owned cloud platform while preserving the existing public ECHO frontend and production Worker. The initial implementation is isolated and has no access to production data.
+Build an ECHO-owned cloud platform without breaking the current public ECHO assistant or creating a paid-service dependency.
 
-## Service map
+## Current deployment slice
 
-| Domain | Target responsibility | Current foundation status |
+The control plane is an isolated, stateless, read-only Worker. It exposes health, status, capabilities, and service-manifest endpoints. It has no production routes, data bindings, AI binding, secrets, or privileged operations.
+
+## Target service topology
+
+| Service | Responsibility | Current state |
 |---|---|---|
-| Edge control plane | Health, service manifest, policy and routing metadata | Implemented in this directory |
-| Assistant gateway | Authenticated chat and model routing | Existing Worker; not replaced |
+| Edge control plane | Service health, capability manifest, policy status | Implemented |
+| Assistant gateway | Session/auth boundary, chat stream | Existing Worker; not migrated |
+| Model router | Task classification and capability-based selection | Planned |
+| Quota guard | Shared daily budget, per-user caps, concurrency-safe reservations | Planned |
 | Memory | Consent-aware retrieval and persistence | Existing Worker/D1; untouched |
-| Conversations | Owner-scoped history and lifecycle | Existing Worker/D1; untouched |
-| Files | Validation, metadata and private object storage | Existing Worker/B2 integration; untouched |
-| Voice | ASR, streaming TTS and audio session protocol | Separate experimental PR #52; not deployed |
-| Model runtime | Provider adapters, capability routing and quota gates | Planned; inference disabled here |
-| Background jobs | Bounded, idempotent asynchronous tasks | Planned; no queue binding created |
-| Observability | Privacy-safe health and service metrics | Partial existing telemetry; not modified |
-| Admin control | Service status and policy management | Planned; no privileged endpoint in this slice |
+| Conversations | Owner-scoped history | Existing Worker/D1; untouched |
+| Files | Validation, parsing, private object storage | Existing integration; untouched |
+| Voice | ASR and chunked TTS | Experimental; no cloud GPU host |
+| Jobs | Bounded idempotent background work | Planned |
+| Observability | Privacy-safe service and quota metrics | Partial elsewhere |
+| Admin | Authenticated operator-only service control | Planned |
 
-## Request path (target)
+## Target request flow
 
-Browser -> existing ECHO public API -> authentication/session boundary -> task router -> free-tier provider adapter -> response stream.
+Browser -> ECHO gateway -> auth/session check -> task classifier -> quota reservation -> free provider adapter -> bounded stream -> browser.
 
-Voice target: browser microphone -> authenticated voice gateway -> ASR -> task router -> TTS chunks -> browser playback. Voice compute must be separately budgeted and may be unavailable when free GPU capacity is absent.
+Voice flow: microphone -> authenticated voice ingress -> ASR -> assistant/model router -> TTS chunk stream -> browser playback.
 
-## Isolation rules
+No provider call is allowed before the quota guard has atomically reserved budget. If a provider's free allowance is unknown, unavailable, or exhausted, the task fails closed. There is no paid fallback.
 
-- This control-plane Worker is stateless and has no D1, KV, R2, Queue, Durable Object, AI, or service bindings.
-- It does not receive production secrets or user payloads.
-- Existing Worker, frontend, D1 databases, B2 objects, and authentication are not changed.
-- No production route is attached.
-- Future services must use explicit interfaces, bounded timeouts, request size limits, and account ownership checks.
-- Any data migration or database schema change requires separate review and explicit approval.
+## Scaling strategy
+
+- Keep the edge gateway stateless.
+- Store shared quotas and ownership in a strongly consistent coordination layer before enabling multi-instance inference.
+- Apply per-user, per-IP, per-task, and global budgets.
+- Bound body size, output tokens, concurrency, retries, and queue age.
+- Use idempotency keys for jobs and reservations.
+- Apply circuit breakers and provider cooldowns.
+- Cache only public, non-sensitive metadata; never shared-cache private prompts or files.
+- Add regional processing only after data residency and privacy requirements are reviewed.
+- Run load tests and fault injection before any capacity claims.
+
+## Free-only invariants
+
+1. No paid provider or paid fallback.
+2. No automatic plan upgrade or billing change.
+3. No inference until an authoritative quota guard exists.
+4. Quota exhaustion produces temporary unavailability, never a billing surprise.
+5. No database schema, data, or secret mutation in this control plane.
+6. Deployment is manual-only and isolated.
 
 ## Phases
 
-1. Foundation: control-plane contract, origin policy, tests, free-only documentation.
-2. Service contracts: define chat, memory, files, voice and provider interfaces without moving production routes.
-3. Quota-safe adapters: provider capability discovery, daily budget controls, fail-closed behavior.
-4. Voice integration: only a genuinely free, available compute backend; no always-on GPU assumption.
-5. Admin and observability: privacy-safe service health and quota state.
-6. Gradual integration: separate reviewed PRs; no automatic production deployment.
+1. Foundation and contracts — complete in this branch.
+2. Provider-neutral model router and quota interfaces — next.
+3. Free provider adapters with verified limits and hard caps.
+4. Voice adapter only when genuinely free compute is available.
+5. Admin, observability, and service lifecycle.
+6. Gradual migration through separately reviewed changes.
 
-## Non-goals of this slice
+## Honest limitations
 
-This is not yet a replacement cloud, GPU hosting service, chat proxy, database layer, or production deployment. It is the first independently testable control-plane component.
+The current control plane is not an AI inference server, GPU host, or production replacement for existing ECHO. Free edge functions cannot substitute for permanent GPU compute.

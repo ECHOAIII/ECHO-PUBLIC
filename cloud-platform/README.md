@@ -1,52 +1,49 @@
-# ECHO Cloud Platform — Foundation
+# ECHO Cloud Platform
 
-This directory starts the independently deployable ECHO Cloud control-plane foundation.
+An isolated, free-only control-plane foundation for the ECHO project.
 
-## What exists in this first slice
+## Implemented
 
-- A stateless Cloudflare Worker control plane.
-- Health and platform-manifest endpoints.
-- Explicit free-only policy metadata.
-- Strict origin allowlisting and security headers.
-- Contract tests using Node's built-in test runner.
-- No database bindings, queues, object-storage bindings, GPU host, secrets, paid provider, or production route.
+- Stateless Cloudflare Worker control plane.
+- Read-only `/health`, `/v1/platform/status`, `/v1/platform/manifest`, and `/v1/platform/capabilities` endpoints.
+- Strict origin allowlist; wildcard and insecure non-local origins are rejected.
+- Security headers, no-store responses, and GET/HEAD/OPTIONS-only contract.
+- Runtime status reports unimplemented services honestly.
+- Free-only policy that never enables inference merely because a plan is declared free.
+- Node built-in contract tests.
 
-## Endpoints
+## Not implemented yet
 
-- `GET /health` — control-plane process health only.
-- `GET /v1/platform/status` — honest deployment and inference status.
-- `GET /v1/platform/manifest` — service inventory and implementation stages.
+This is not a complete AI cloud and does not run inference. It does not yet host chat, memory, files, model routing, background jobs, voice, or GPU workloads. Existing ECHO production services remain in place and are not modified.
 
-This service does **not** proxy chat, execute model inference, read or write user data, or replace the existing ECHO Worker. Inference is deliberately disabled until a free-tier-safe quota guard and provider integration are separately reviewed and tested.
+## Local validation
 
-## Local tests
-
-Requires Node.js 20 or newer.
+Requires Node.js 20+.
 
 ```powershell
 cd cloud-platform
 npm test
+node --check src/index.js
+node --check src/manifest.js
+node --check src/policy.js
 ```
 
-## Optional manual deployment (not performed)
+## Deployment
 
-Only after reviewing the account's Cloudflare plan and confirming it is the Free plan:
+A separate manual-only GitHub Actions workflow is provided. It requires:
+- A GitHub repository variable `ECHO_CLOUDFLARE_PLAN` set to `FREE` after manually verifying the account plan.
+- `CLOUDFLARE_ACCOUNT_ID` repository variable.
+- `CLOUDFLARE_API_TOKEN` repository secret scoped only to deploy Workers.
+- Exact manual confirmation in the workflow input.
 
-```powershell
-cd cloud-platform
-npx wrangler deploy
-```
+The workflow has no push trigger. It deploys only this isolated Worker to its `workers.dev` address. It does not attach a custom domain, production route, database, AI binding, or paid product.
 
-No deployment is triggered by this repository workflow. The Worker uses the default `workers.dev` hostname and has no production custom route.
+## Free-only policy
 
-## Zero-invoice policy
+- Never upgrade a plan or enable paid products.
+- Never configure a card, credits, paid GPU, or paid model API.
+- No automatic paid fallback.
+- When quota is exhausted, return temporary unavailability rather than retrying a billable provider.
+- Free quotas are finite and may change. This service is intentionally stateless and read-only.
 
-The project policy is fail-closed:
-
-- Never select a paid plan or paid add-on.
-- Never configure a card, prepaid credit, or paid inference provider as part of this project.
-- Do not enable inference until the account plan and quota behavior are confirmed.
-- Treat quota exhaustion as service unavailability; never silently upgrade or fall back to a billable provider.
-- Static Pages hosting and Free Worker usage are subject to provider limits and terms. Free quotas are not an unlimited compute guarantee.
-
-The control plane cannot inspect Cloudflare account billing state from inside a Worker. Account-level plan verification remains a manual prerequisite before deployment.
+A free plan is not unlimited compute. A permanent GPU voice host cannot be promised at zero cost without an actual donated/free GPU allocation.
