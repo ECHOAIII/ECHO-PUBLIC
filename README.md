@@ -6,7 +6,7 @@ ECHO - Public AI Assistant
 - Architecture baseline and modular roadmap: [ARCHITECTURE-ROADMAP-2026-12-27.md](./ARCHITECTURE-ROADMAP-2026-12-27.md)
 
 - Frontend: [index.html](./index.html)
-- Current Cloudflare Dashboard Worker source: [worker-cloudflare-editor.js](./worker-cloudflare-editor.js) — source version **12.8**
+- Current Cloudflare Dashboard Worker source: [worker-cloudflare-editor.js](./worker-cloudflare-editor.js) — source version **12.9**
 - Legacy Worker snapshot: [worker-v10.4.js](./worker-v10.4.js) — not the current dashboard source
 - Voice deployment notes: [VOICE-V10-DEPLOY.md](./VOICE-V10-DEPLOY.md)
 - Scalability architecture and load-test plan: [SCALING-ARCHITECTURE-V10.1.md](./SCALING-ARCHITECTURE-V10.1.md)
@@ -53,7 +53,7 @@ The Worker source imports maintained modules from `src/`. Run `node scripts/buil
 - Worker 12.0 adds a bounded arithmetic tool, connects task progress to existing web-search and extracted-file context, and persists owner-scoped task checkpoints in the existing `background_jobs` table. Checkpoints are readable through authenticated `GET /tasks`; no database migration is required.
 
 
-## Fast-path orchestration — Worker 12.8
+## Fast-path orchestration — Worker 12.9
 - Keeps the default response path on one primary model call; independent specialist calls and a second quality-review generation are opt-in internal flags, not automatic latency on every complex request.
 - Caps the model fallback chain at three candidates (primary plus at most two alternatives), including voice routing, to limit sequential retries and shared-quota consumption.
 - Preserves cognition planning, specialist-role instructions, evidence context, and existing tools. No database schema, records, or secrets are changed.
