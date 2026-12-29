@@ -5,6 +5,7 @@ import { runAutonomousExtensionEdit } from "./extension-editor.js";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
 import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
+import { createIncidentKey } from "../extensions/incident-correlation.js";
 
 const VERSION = "0.5.0";
 const MAX_BODY_BYTES = 12 * 1024;
@@ -336,6 +337,7 @@ export default {
 
       const report = validateReport(body);
       if (!report) return send({ error: "Invalid report." }, 400, origin);
+      const incidentKey = await createIncidentKey(report);
       console.log(JSON.stringify({ service: "ECHO Evolution", event: "sanitized_report_received", requestId, component: report.component, errorCode: report.errorCode, status: report.status }));
 
       if (url.pathname === "/repair" || url.pathname === "/extend") {
@@ -362,6 +364,7 @@ export default {
           version: VERSION,
           accepted: true,
           report,
+          incidentKey,
           analysis,
           repair,
           repairScope: "allowlisted_extension_modules_only",
@@ -376,6 +379,7 @@ export default {
         version: VERSION,
         accepted: true,
         report,
+        incidentKey,
         analysis,
         nextStep: "diagnosis_only"
       }, 200, origin);
