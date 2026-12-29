@@ -523,3 +523,15 @@ See [ENGINEERING-BASELINE-AUDIT-2026-12-27.md](./ENGINEERING-BASELINE-AUDIT-2026
 - Added BROWSER-RUN-SETUP.md documenting secret configuration, cost considerations, and limitations.
 - No D1 migration or production data changes. No deployment.
 - This is not unrestricted browser automation, login support, CAPTCHA bypass, or a durable asynchronous crawl manager. A crawl still running after the short chat request polling window is reported as pending and not treated as completed evidence.
+
+
+## 11. ECHO 12.6 — voice synthesis and model-diverse specialist routing
+
+- Added an optional ElevenLabs multilingual TTS adapter. It is inactive unless both ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID are configured as Worker secrets.
+- The adapter validates text length and voice ID, requests MP3 audio from the multilingual model, verifies the returned content type, and uses a bounded timeout. Browser speech remains the fallback; no paid provider is called without explicit credentials.
+- Added provider discovery and health fields that report whether cloud TTS is configured, not whether it is guaranteed to work or free.
+- Specialist agents can select task-tagged candidate models independently and retry a bounded list when a candidate fails. This remains within Workers AI and its shared account quota; it is not a fleet of independent providers.
+- Added deterministic TTS adapter tests and model-diversity/fallback tests to CI.
+- Existing SSE streaming remains limited to simple text-chat requests. Research, file/image, voice, and high-complexity tasks still use the regular response path; universal end-to-end streaming is not claimed.
+- Gemini Live remains a separate optional voice-session path and requires valid provider credentials and availability. This update does not claim verified always-on full-duplex deployment.
+- No D1 schema, production records, secrets, deployments, or main-branch references were changed.
