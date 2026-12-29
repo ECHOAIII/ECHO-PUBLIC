@@ -83,7 +83,8 @@
   ],
   "kv_namespaces": [
     {
-      "binding": "FILE_STORAGE_KV"
+      "binding": "FILE_STORAGE_KV",
+      "id": "2b6cd8e48d78406c8b38f9dff0d8a746"
     }
   ]
 }
