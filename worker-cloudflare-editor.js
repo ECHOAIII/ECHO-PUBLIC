@@ -1973,6 +1973,18 @@ async function generateReply(env, messages, context, options = {}) {
         console.warn("ECHO model unavailable; manager is switching to the next eligible model.");
         continue;
       }
+      emitOperationalMetric("generation_failed", {
+        requestId: options.requestId || null,
+        intent: cognitionPlan.intent,
+        complexity: cognitionPlan.complexity,
+        voiceMode,
+        primaryModel: route.primary,
+        failedModel: model,
+        modelAttempts,
+        fallbackCount: Math.max(0, modelAttempts - 1),
+        quotaLimited: isGlobalQuotaError(error),
+        durationMs: Date.now() - generationStartedAt
+      });
       console.error("Cloudflare AI request failed for configured model route.");
       throw new EchoError(
         "تعذر الاتصال بنموذج ECHO حالياً. حاول مرة أخرى لاحقاً.",
@@ -3800,8 +3812,8 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
      const streamStartedAt=Date.now(),reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="",firstTokenMs=null,firstTokenEndToEndMs=null;
      const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
      const line=raw=>{const s=raw.trim();if(!s.startsWith("data:"))return;const v=s.slice(5).trim();if(!v||v==="[DONE]")return;try{const x=JSON.parse(v),t=typeof x.response==="string"?x.response:typeof x.choices?.[0]?.delta?.content==="string"?x.choices[0].delta.content:typeof x.choices?.[0]?.message?.content==="string"?x.choices[0].message.content:"";if(t){if(firstTokenMs===null){firstTokenMs=Date.now()-streamStartedAt;firstTokenEndToEndMs=Date.now()-requestStartedAt;}full+=t;emit("delta",{text:t})}}catch{}};
-     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());const streamTotalMs=Date.now()-streamStartedAt;const requestTotalMs=Date.now()-requestStartedAt;console.info("ECHO stream latency:",JSON.stringify({firstTokenMs,totalMs:streamTotalMs,contextMs:streamStartedAt-requestStartedAt}));emitOperationalMetric("stream_completed",{requestId,intent:cognitionPlan.intent,complexity:cognitionPlan.complexity,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs:contextStartedAt-requestStartedAt,firstTokenMs,firstTokenEndToEndMs,totalMs:streamTotalMs,requestTotalMs,outputCharacters:full.length});emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
-     catch(e){console.error("ECHO stream failed:",String(e?.message||e).slice(0,160));emitOperationalMetric("stream_failed",{requestId,intent:cognitionPlan.intent,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs:contextStartedAt-requestStartedAt,firstTokenEndToEndMs,totalMs:Date.now()-requestStartedAt,errorType:e?.name||"Error"});emit("error",{error:"انقطع توليد الرد أو تعذر إكماله. يمكنك إعادة المحاولة."})}
+     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());const streamTotalMs=Date.now()-streamStartedAt;const requestTotalMs=Date.now()-requestStartedAt;console.info("ECHO stream latency:",JSON.stringify({firstTokenMs,totalMs:streamTotalMs,contextMs:streamStartedAt-requestStartedAt}));emitOperationalMetric("stream_completed",{requestId,intent:cognitionPlan.intent,complexity:cognitionPlan.complexity,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs,firstTokenMs,firstTokenEndToEndMs,totalMs:streamTotalMs,requestTotalMs,outputCharacters:full.length});emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
+     catch(e){console.error("ECHO stream failed:",String(e?.message||e).slice(0,160));emitOperationalMetric("stream_failed",{requestId,intent:cognitionPlan.intent,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs,firstTokenEndToEndMs,totalMs:Date.now()-requestStartedAt,errorType:e?.name||"Error"});emit("error",{error:"انقطع توليد الرد أو تعذر إكماله. يمكنك إعادة المحاولة."})}
      finally{try{reader.releaseLock()}catch{}controller.close()}
     }});
     if(memoryConsent&&userText.trim()&&ctx?.waitUntil)ctx.waitUntil(saveExtractedMemories(env,visitorId,userText).catch(e=>{console.error("Background memory save:",e?.message||e);return 0}));
