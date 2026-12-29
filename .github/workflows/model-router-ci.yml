@@ -43,6 +43,8 @@ jobs:
           node-version: 22
       - name: Install AWS SDK S3 client for Worker bundling and tests
         run: npm install --no-save --package-lock=false --ignore-scripts @aws-sdk/client-s3@3.800.0
+      - name: Build bundled Cloudflare Worker with AWS SDK
+        run: node scripts/build-worker.mjs
       - name: Check Worker module syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
       - name: Test B2 and Filebase presigned URL contracts
