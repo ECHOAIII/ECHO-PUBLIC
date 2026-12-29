@@ -108,7 +108,8 @@ export function buildEvidenceLedger(input = {}) {
   }
 
   let text = lines.join("\n");
-  if (text.length > MAX_LEDGER_CHARS) text = text.slice(0, MAX_LEDGER_CHARS) + "\n[LEDGER_TRUNCATED]";
+  const truncationMarker = "\n[LEDGER_TRUNCATED]";
+  if (text.length > MAX_LEDGER_CHARS) text = text.slice(0, MAX_LEDGER_CHARS - truncationMarker.length) + truncationMarker;
 
   return {
     version: "2.0.0",
