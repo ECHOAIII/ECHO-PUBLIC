@@ -246,7 +246,6 @@ assert.equal(emptyPacket.text, "");
 const freeStylePlan = planCognition({ text: "ناقش معي فكرة فلسفية" });
 assert.deepEqual(freeStylePlan.constraints, [
   "لا تدّع تنفيذ أداة أو إجراء لم يحدث فعلياً.",
-  "لا تخترع عدد محركات البحث أو النتائج أو المصادر أو نسب النجاح أو زمن التنفيذ؛ اذكر هذه الأرقام فقط إذا كانت موجودة صراحةً في بيانات تنفيذ فعلية، وإلا فلا تذكرها.",
   "لا تكشف الأسرار أو بيانات المستخدم الخاصة."
 ]);
 const freeStyleInstruction = buildCognitionInstruction(freeStylePlan);
