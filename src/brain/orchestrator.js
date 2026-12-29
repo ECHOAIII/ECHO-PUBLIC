@@ -51,6 +51,18 @@ export function planCognition(input = {}) {
     ? "high"
     : text.length < 180 && (tags.has("fast") || voiceMode) ? "low" : "medium";
   const reasoningEffort = voiceMode || complexity === "low" ? "low" : complexity === "high" ? "high" : "medium";
+  const explicitReview = /(?:راجع|مراجعة|تحقق|تأكد|تاكد|دقق|تدقيق|اختبر|اختبار|هل هذا صحيح|هل الحل صحيح|verify|review|audit|fact[ -]?check|double[ -]?check|test thoroughly)/i.test(text);
+  const reviewableIntent = ["software_development", "research", "deep_reasoning", "file_analysis", "image_understanding"].includes(intent);
+  const qualityReviewRequired = !voiceMode && !socialConversation && (
+    explicitReview ||
+    (complexity === "high" && reviewableIntent &&
+      (intent !== "research" || webSearchRequested) &&
+      (intent !== "image_understanding" || imageCount > 1))
+  );
+  const qualityReviewReasons = [
+    ...(explicitReview ? ["user_requested_verification"] : []),
+    ...(complexity === "high" && reviewableIntent ? ["high_complexity_" + intent] : [])
+  ];
 
   if (webSearchRequested) tools.push("web_search", "multi_engine_research");
   if (webSearchRequested && memoryConsent) tools.push("persistent_research_knowledge");
@@ -89,6 +101,8 @@ export function planCognition(input = {}) {
     constraints,
     socialConversation,
     conversationKind,
+    qualityReviewRequired,
+    qualityReviewReasons,
     evidenceLevel: "heuristic_plan_not_model_confidence"
   };
 }
@@ -102,6 +116,7 @@ export function buildCognitionInstruction(plan) {
     ...(plan.conversationKind === "greeting" ? ["هذه تحية أو سؤال اجتماعي: رد بتحية طبيعية ومباشرة وبلهجة المستخدم، ولا تحوّلها إلى بحث أو تقرير."] : []),
     ...(plan.conversationKind === "acknowledgement" ? ["هذه مجاملة أو إقرار قصير: رد باختصار وبشكل طبيعي، ولا تضف شرحاً أو بحثاً لم يطلبه المستخدم."] : []),
     ...(plan.conversationKind === "follow_up" ? ["هذه متابعة تعتمد على سياق الحوار: اربطها بآخر سؤال وإجابة في المحادثة، وأكمل من موضع التوقف دون إعادة الشرح من البداية. إذا كان مرجع الضمير أو المقصود غير واضح فعلاً، اسأل سؤال توضيح واحداً. لا تبحث على الإنترنت إلا إذا طلب المستخدم البحث صراحةً."] : []),
+    ...(plan.qualityReviewRequired ? ["هذه المهمة تستحق مراجعة جودة مستقلة بعد إعداد المسودة. راجع صحة الاستدلال والاكتمال والتناقضات والادعاءات غير المدعومة، ولا تضف معلومات غير موجودة."] : []),
     ...(plan.socialConversation && !plan.conversationKind ? ["هذه رسالة اجتماعية قصيرة: أجب طبيعياً وباختصار دون أدوات أو بحث."] : []),
     "الأدوات التي جُهز سياقها: " + ((Array.isArray(plan.plannedTools) && plan.plannedTools.length) ? plan.plannedTools.join(", ") : "لا توجد أدوات إضافية"),
     ...(plan.research?.enabled ? ["مسار البحث المتاح: تشغيل متوازٍ لمحركات " + (Array.isArray(plan.research.engines) ? plan.research.engines.join("، ") : "متعددة") + ". نجاح كل محرك وقراءة الصفحات يُحسم من نتائج التنفيذ الفعلية، وليس من هذه الخطة."] : []),
