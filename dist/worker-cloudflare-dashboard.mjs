@@ -649,6 +649,7 @@ function planCognition(input = {}) {
   const attachmentCount = Math.max(0, Math.min(20, Number(input.attachmentCount) || 0));
   const imageCount = Math.max(0, Math.min(10, Number(input.imageCount) || 0));
   const memoryConsent = input.memoryConsent === true;
+  const socialConversation = input.socialConversation === true;
   const webSearchRequested = input.webSearchRequested === true;
   const imageAnalysisRequested = imageCount > 0 && input.imageAnalysisRequested === true && input.imageAnalysisConsent === true;
   const tags = /* @__PURE__ */ new Set(["general"]);
@@ -701,6 +702,7 @@ function planCognition(input = {}) {
       persistentKnowledgeEnabled: memoryConsent
     } : { enabled: false, engines: [], persistentKnowledgeEnabled: false },
     constraints,
+    socialConversation,
     evidenceLevel: "heuristic_plan_not_model_confidence"
   };
 }
@@ -710,6 +712,7 @@ function buildCognitionInstruction(plan) {
     "\u062E\u0637\u0629 \u062A\u0648\u062C\u064A\u0647 \u062F\u0627\u062E\u0644\u064A\u0629 \u0645\u062E\u062A\u0635\u0631\u0629 \u0644\u0645\u0633\u0627\u0639\u062F\u062A\u0643 \u0641\u064A \u0627\u062E\u062A\u064A\u0627\u0631 \u0627\u0644\u0646\u0647\u062C\u061B \u0644\u0627 \u062A\u0641\u0631\u0636 \u0623\u0633\u0644\u0648\u0628\u0627\u064B \u0623\u0648 \u0637\u0648\u0644\u0627\u064B \u0645\u0639\u064A\u0646\u0627\u064B \u0639\u0644\u0649 \u0625\u062C\u0627\u0628\u062A\u0643:",
     "\u0646\u0648\u0639 \u0627\u0644\u0645\u0647\u0645\u0629: " + String(plan.intent || "general_question"),
     "\u0645\u0633\u062A\u0648\u0649 \u0627\u0644\u062A\u0639\u0642\u064A\u062F \u0627\u0644\u062A\u0642\u062F\u064A\u0631\u064A: " + String(plan.complexity || "medium"),
+    ...plan.socialConversation ? ["\u0647\u0630\u0647 \u0631\u0633\u0627\u0644\u0629 \u0627\u062C\u062A\u0645\u0627\u0639\u064A\u0629 \u0642\u0635\u064A\u0631\u0629 \u0623\u0648 \u062A\u062D\u064A\u0629: \u0623\u062C\u0628 \u0628\u062A\u062D\u064A\u0629 \u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0645\u0628\u0627\u0634\u0631\u0629 \u0648\u0628\u0646\u0641\u0633 \u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645. \u0644\u0627 \u062A\u0628\u062D\u062B \u0639\u0644\u0649 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A \u0648\u0644\u0627 \u062A\u0639\u0631\u0636 \u0645\u0635\u0627\u062F\u0631 \u0623\u0648 \u062A\u0642\u0627\u0631\u064A\u0631 \u0623\u0648 \u0642\u0648\u0627\u0626\u0645 \u0623\u062F\u0648\u0627\u062A\u061B \u0648\u0627\u0635\u0644 \u0627\u0644\u062D\u0648\u0627\u0631 \u0628\u0628\u0633\u0627\u0637\u0629."] : [],
     "\u0627\u0644\u0623\u062F\u0648\u0627\u062A \u0627\u0644\u062A\u064A \u062C\u064F\u0647\u0632 \u0633\u064A\u0627\u0642\u0647\u0627: " + (Array.isArray(plan.plannedTools) && plan.plannedTools.length ? plan.plannedTools.join(", ") : "\u0644\u0627 \u062A\u0648\u062C\u062F \u0623\u062F\u0648\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629"),
     ...plan.research?.enabled ? ["\u0645\u0633\u0627\u0631 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u062A\u0627\u062D: \u062A\u0634\u063A\u064A\u0644 \u0645\u062A\u0648\u0627\u0632\u064D \u0644\u0645\u062D\u0631\u0643\u0627\u062A " + (Array.isArray(plan.research.engines) ? plan.research.engines.join("\u060C ") : "\u0645\u062A\u0639\u062F\u062F\u0629") + ". \u0646\u062C\u0627\u062D \u0643\u0644 \u0645\u062D\u0631\u0643 \u0648\u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0635\u0641\u062D\u0627\u062A \u064A\u064F\u062D\u0633\u0645 \u0645\u0646 \u0646\u062A\u0627\u0626\u062C \u0627\u0644\u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0641\u0639\u0644\u064A\u0629\u060C \u0648\u0644\u064A\u0633 \u0645\u0646 \u0647\u0630\u0647 \u0627\u0644\u062E\u0637\u0629."] : [],
     ...plan.research?.enabled && plan.research.persistentKnowledgeEnabled ? ["\u064A\u0645\u0643\u0646 \u0627\u0633\u062A\u0631\u062C\u0627\u0639 \u0627\u0644\u0645\u0639\u0631\u0641\u0629 \u0627\u0644\u0628\u062D\u062B\u064A\u0629 \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0648\u062D\u0641\u0638 \u0645\u0635\u0627\u062F\u0631 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u062C\u062F\u064A\u062F\u0629 \u0648\u0641\u0642 \u0645\u0648\u0627\u0641\u0642\u0629 \u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629."] : [],
@@ -2944,14 +2947,23 @@ function extractReadablePage(html, fallbackTitle, query) {
 }
 
 // src/research/search-intent.mjs
-var EXPLICIT_SEARCH = /(?:ابحث|ابحث\s+لي|دور\s+على|دوّر\s+على|هات\s+مصادر|مصادر\s+موثوقة|اعثر\s+على|فتش\s+عن|افتح\s+الرابط|افتح\s+الموقع|تحقق\s+من|تأكد\s+من|قارن\s+(?:ال)?أسعار|قارن\s+(?:ال)?اسعار|أسعار\s+.*(?:حالي|اليوم|الآن)|اسعار\s+.*(?:حالي|اليوم|الان)|نتيجة|مباراة|ماتش|الدوري|مواعيد\s+المباريات|ترتيب\s+الدوري|الأخبار|اخبار|أخبار|آخر\s+الأخبار|احدث\s+الأخبار|أحدث\s+الأخبار|ماذا\s+يحدث|ما\s+الذي\s+يحدث|فيه\s+ايه\s+في|فيه\s+إيه\s+في|ايه\s+اللي\s+بيحصل|إيه\s+اللي\s+بيحصل|أحداث|احداث|آخر\s+تطورات|اخر\s+تطورات|الآن|حاليًا|حالياً|الحالي|الحالية|القادمة|القادم|المقبل|بكرة|غدًا|غدا|امبارح|أمس|هذا\s+الأسبوع|هذا\s+الشهر|آخر\s+تحديث|أحدث\s+إصدار|النسخة\s+الأحدث|مباشر|كم\s+سعر|سعر\s+الآن|سعر\s+حالي|حالة\s+الطقس|الطقس\s+اليوم|current|currently|latest|recent|today|tonight|tomorrow|yesterday|upcoming|this\s+week|this\s+month|right\s+now|live|what\s+happened|what(?:'|’)s\s+happening|who\s+won|breaking\s+news|recent\s+news|price(?:s)?|exchange\s+rate|weather|forecast|score|match\s+result|standings|fixtures|schedule|stock\s+price|newest\s+version|latest\s+release|as\s+of\s+20(?:2[5-9]|3[0-9])|\b20(?:2[5-9]|3[0-9])\b)/iu;
+var EXPLICIT_SEARCH = /(?:ابحث|ابحث\s+لي|دور\s+على|دوّر\s+على|هات\s+مصادر|مصادر\s+موثوقة|اعثر\s+على|فتش\s+عن|افتح\s+الرابط|افتح\s+الموقع|تحقق\s+من|تأكد\s+من|قارن\s+(?:ال)?أسعار|قارن\s+(?:ال)?اسعار|أسعار\s+.*(?:حالي|اليوم|الآن)|اسعار\s+.*(?:حالي|اليوم|الان)|نتيجة|مباراة|ماتش|الدوري|مواعيد\s+المباريات|ترتيب\s+الدوري|الأخبار|(?<![\p{L}\p{N}])(?:اخبار|أخبار)(?![\p{L}\p{N}])|آخر\s+الأخبار|احدث\s+الأخبار|أحدث\s+الأخبار|ماذا\s+يحدث|ما\s+الذي\s+يحدث|فيه\s+ايه\s+في|فيه\s+إيه\s+في|ايه\s+اللي\s+بيحصل|إيه\s+اللي\s+بيحصل|أحداث|احداث|آخر\s+تطورات|اخر\s+تطورات|الآن|حاليًا|حالياً|الحالي|الحالية|القادمة|القادم|المقبل|بكرة|غدًا|غدا|امبارح|أمس|هذا\s+الأسبوع|هذا\s+الشهر|آخر\s+تحديث|أحدث\s+إصدار|النسخة\s+الأحدث|مباشر|كم\s+سعر|سعر\s+الآن|سعر\s+حالي|حالة\s+الطقس|الطقس\s+اليوم|current|currently|latest|recent|today|tonight|tomorrow|yesterday|upcoming|this\s+week|this\s+month|right\s+now|live|what\s+happened|what(?:'|’)s\s+happening|who\s+won|breaking\s+news|recent\s+news|price(?:s)?|exchange\s+rate|weather|forecast|score|match\s+result|standings|fixtures|schedule|stock\s+price|newest\s+version|latest\s+release|as\s+of\s+20(?:2[5-9]|3[0-9])|\b20(?:2[5-9]|3[0-9])\b)/iu;
 var SEARCH_OPT_OUT = /(?:بدون\s+بحث|من\s+معرفتك\s+فقط|لا\s+تبحث|متبحثش|مش\s+عايز\s+بحث|دون\s+الإنترنت|دون\s+الانترنت|بدون\s+إنترنت|بدون\s+انترنت|no\s+web\s+search|do\s+not\s+search|without\s+(?:web|internet))/iu;
+function normalizeSocialText(value) {
+  return String(value || "").normalize("NFKC").toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "\u0627").replace(/ى/g, "\u064A").replace(/[؟?!.,،؛:()[\]{}"']/g, " ").replace(/\s+/g, " ").trim();
+}
+var SOCIAL_ONLY = /^(?:يا واحشنا وش اخبارك|يا وحشنا وش اخبارك|(?:اش|ايه|وش) اخبارك(?: (?:انتو|انتوا|وانتو|وانتم)(?: وهل)? ما (?:تسالون|يسالون|يسولون))?|السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|ازيك|ازيكم|اش اخبارك|ايه اخبارك|اخبارك ايه|ايه اخباركم|اخباركم ايه|ما اخبارك|وش اخبارك|شخبارك|ايش اخبارك|كيف حالك|كيفك|كيف امورك|شلونك|اشلونك|اخبارك|عامل ايه|عامله ايه|عاملين ايه|انت عامل ايه|انتي عامله ايه|انتوا عاملين ايه|انتو عاملين ايه|اهلا|اهلين|مرحبا|هاي|هلا|شكرا|متشكر|متشكرة|تسلم|تسلمي|تمام|ماشي|حلو|جميل|الحمد لله|بخير|كويس|كويسة|كويسين|انت طيب|انتي طيبه|ربنا يخليك|الله يخليك|good morning|good evening|hello|hi|hey|how are you|thanks|thank you|i am fine|im fine|all good)[.!؟?]*$/iu;
+function isConversationalMessage(value) {
+  const text = normalizeSocialText(value);
+  return Boolean(text) && text.length <= 100 && SOCIAL_ONLY.test(text);
+}
 function shouldSearchWeb(value, options = {}) {
   const text = typeof value === "string" ? value.trim() : "";
   if (!text) return false;
   if (SEARCH_OPT_OUT.test(text)) return false;
   if (options.force === true) return true;
   if (/https?:\/\/[^\s<>"']+/iu.test(text)) return true;
+  if (isConversationalMessage(text)) return false;
   return EXPLICIT_SEARCH.test(text);
 }
 
@@ -6072,7 +6084,8 @@ var worker_cloudflare_editor_default = {
           );
         }
         const memoryConsent = body.memoryConsent !== false;
-        const webSearchEnabled = body.webSearch === false ? false : body.webSearch === true || shouldSearchWeb(userText);
+        const socialConversation = body.webSearch === true ? false : isConversationalMessage(userText);
+        const webSearchEnabled = body.webSearch === false ? false : body.webSearch === true || !socialConversation && shouldSearchWeb(userText);
         const cognitionPlan = planCognition({
           text: userText,
           voiceMode: body.voiceMode === true,
@@ -6080,6 +6093,7 @@ var worker_cloudflare_editor_default = {
           imageCount: images.length,
           memoryConsent,
           webSearchRequested: webSearchEnabled,
+          socialConversation,
           imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
