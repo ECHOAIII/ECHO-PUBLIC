@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { classifyConversationMessage, isConversationalMessage, shouldSearchWeb } from "../src/research/search-intent.mjs";
+import { buildSearchQueryVariants, classifyConversationMessage, isConversationalMessage, shouldSearchWeb } from "../src/research/search-intent.mjs";
 
 const yes = [
   "ابحث عن نتيجة الزمالك ضد بيراميدز",
@@ -87,3 +87,8 @@ assert.equal(shouldSearchWeb("", { force: true }), false);
 assert.equal(shouldSearchWeb(null), false);
 
 console.log("ECHO automatic web-search intent and social conversation tests passed.");
+
+const variants = buildSearchQueryVariants("ابحث عن آخر أخبار الذكاء الاصطناعي اليوم");
+assert.equal(variants[0], "ابحث عن آخر أخبار الذكاء الاصطناعي اليوم");
+assert(variants.length <= 2 && variants.some(query => query.includes("الذكاء الاصطناعي")), "Search planner should create a compact, topic-preserving alternative.");
+assert.equal(buildSearchQueryVariants("").length, 0);
