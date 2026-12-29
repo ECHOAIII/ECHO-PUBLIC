@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { createHmac } from "node:crypto";
 import { classifyReport } from "../extensions/diagnostics.js";
+import { createIncidentKey, incidentMaterial } from "../extensions/incident-correlation.js";
 
 const secret = "test-evolution-secret-with-at-least-32-bytes";
 const env = { EVOLUTION_INGEST_SECRET: secret };
@@ -44,6 +45,30 @@ test("diagnostics distinguish rate limits, network and authorization failures", 
   assert.deepEqual(classifyReport({ status: 401, errorCode: "HTTP_401" }), {
     category: "configuration", severity: "normal"
   });
+});
+
+test("incident correlation groups equivalent sanitized routes", async () => {
+  const first = {
+    component: "api", errorCode: "HTTP_503", status: 503,
+    route: "/chat/12345"
+  };
+  const second = {
+    component: "api", errorCode: "HTTP_503", status: 503,
+    route: "/chat/67890"
+  };
+  assert.equal(incidentMaterial(first), incidentMaterial(second));
+  assert.equal(await createIncidentKey(first), await createIncidentKey(second));
+});
+
+test("incident correlation separates different components and excludes message content", async () => {
+  const base = {
+    component: "api", errorCode: "HTTP_503", status: 503,
+    route: "/chat", message: "private message A"
+  };
+  const changedMessage = { ...base, message: "private message B" };
+  const otherComponent = { ...base, component: "frontend" };
+  assert.equal(await createIncidentKey(base), await createIncidentKey(changedMessage));
+  assert.notEqual(await createIncidentKey(base), await createIncidentKey(otherComponent));
 });
 
 test("health confirms isolated diagnostic-only mode", async () => {
