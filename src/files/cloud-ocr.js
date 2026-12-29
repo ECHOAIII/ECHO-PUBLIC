@@ -7,6 +7,30 @@ const POLL_INTERVAL_MS = 1000;
 const MAX_POLL_ATTEMPTS = 90;
 const MAX_CHUNKS = 100;
 
+export function normalizeCloudOcrError(error) {
+  const details = [
+    error?.code,
+    error?.name,
+    error?.message,
+    typeof error === "string" ? error : ""
+  ].filter(Boolean).join(" ").toLowerCase();
+  const quotaReached =
+    /workers_ai_free_allocation_exceeded|monthly_query_quota_exceeded|quota[_ -]exceeded|free allocation exceeded|monthly allocation exceeded|payment required/.test(details) ||
+    Number(error?.status) === 402;
+  if (quotaReached) {
+    return {
+      code: "ECHO_OCR_LIMIT_REACHED",
+      status: 429,
+      message: "انتهى الحد الشهري المتاح لـ ECHO لمعالجة الملفات عبر OCR السحابي. ستعود الخدمة عند تجديد الحصة الشهرية."
+    };
+  }
+  return {
+    code: "ECHO_OCR_UNAVAILABLE",
+    status: 503,
+    message: "تعذر إكمال OCR السحابي حاليًا. لم نستخدم أي تحليل محلي أو مزود مدفوع بديل."
+  };
+}
+
 function getExtension(fileName) {
   const clean = String(fileName || "").split(/[\\/]/).pop() || "";
   const index = clean.lastIndexOf(".");
@@ -86,6 +110,15 @@ export async function extractCloudOcr(env, { fileName, contentType, bytes }) {
       info = await item.info();
       if (info?.status === "completed") break;
       if (["error", "skipped", "outdated"].includes(info?.status)) {
+        const logs = await item.logs({ limit: 30 }).catch(() => null);
+        const logText = JSON.stringify(logs || {});
+        const normalized = normalizeCloudOcrError(logText);
+        if (normalized.code === "ECHO_OCR_LIMIT_REACHED") {
+          const quotaError = new Error(normalized.message);
+          quotaError.code = normalized.code;
+          quotaError.status = normalized.status;
+          throw quotaError;
+        }
         throw new Error("فشلت معالجة الملف داخل محرك OCR السحابي: " + info.status);
       }
       if (attempt + 1 < MAX_POLL_ATTEMPTS) {
@@ -121,6 +154,15 @@ export async function extractCloudOcr(env, { fileName, contentType, bytes }) {
       characters: text.length,
       format: "cloudflare-ai-search-ocr"
     };
+  } catch (error) {
+    const normalized = normalizeCloudOcrError(error);
+    if (normalized.code === "ECHO_OCR_LIMIT_REACHED") {
+      const quotaError = new Error(normalized.message);
+      quotaError.code = normalized.code;
+      quotaError.status = normalized.status;
+      throw quotaError;
+    }
+    throw error;
   } finally {
     if (uploaded?.id) {
       try { await instance.items.delete(uploaded.id); }
