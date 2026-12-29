@@ -33,3 +33,17 @@ assert.equal(config.vars.EVOLUTION_DEPENDENCY_URL, "https://echo-evolution.khale
 assert.match(migration, /CREATE TABLE IF NOT EXISTS file_objects/);
 assert.doesNotMatch(migration, /DROP\s+(?:TABLE|DATABASE)/i);
 console.log("Storage activation contract tests passed.");
+
+const storage = fs.readFileSync(new URL("../b2-storage.js", import.meta.url), "utf8");
+assert.match(worker, /createObjectStoragePresignedUrl/);
+assert.match(worker, /createNewStorageObjectKey/);
+assert.match(worker, /isFilebaseConfigured/);
+assert.match(worker, /activeUploadProvider/);
+assert.match(storage, /https:\/\/s3\.filebase\.io/);
+assert.match(storage, /FILEBASE_ACCESS_KEY_ID/);
+assert.match(storage, /FILEBASE_SECRET_ACCESS_KEY/);
+assert.match(storage, /FILEBASE_BUCKET_NAME/);
+assert.match(storage, /FILEBASE_REGION\|\|"auto"/);
+assert.match(storage, /startsWith\("filebase\/"\)/);
+assert.match(storage, /createB2PresignedUrl/);
+assert.match(storage, /createFilebasePresignedUrl/);
