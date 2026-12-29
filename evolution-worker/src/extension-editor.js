@@ -203,6 +203,17 @@ export async function runAutonomousExtensionEdit(env, report, options = {}) {
   };
 }
 
+export function repairStatusNotice(status) {
+  const notices = {
+    invalid: "تعذر التحقق من الإصلاح لأن معرّف الالتزام غير صالح.",
+    pending: "تم تسجيل الإصلاح، لكن فحوص الكود أو النشر لم تكتمل بعد. لم نعتبر المشكلة محلولة.",
+    failed: "فشلت فحوص الإصلاح أو عملية النشر. لم يتم اعتماد الإصلاح.",
+    deployment_verified: "نجحت الفحوص والنشر والخدمة تعمل. لكن زوال العطل الأصلي لم يُثبت بعد.",
+    deployed_but_health_not_ready: "اكتمل النشر، لكن فحص صحة الخدمة لم يؤكد جاهزيتها. الإصلاح غير معتمد."
+  };
+  return notices[status] || "حالة الإصلاح غير معروفة. لم يتم اعتماد حل المشكلة.";
+}
+
 export async function verifyRepairDeployment(env, commitSha) {
   if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha)) {
     return { status: "invalid", verified: false, error: "A valid commit SHA is required." };
@@ -221,7 +232,8 @@ export async function verifyRepairDeployment(env, commitSha) {
       commitSha,
       checks: checks ? checks.conclusion || checks.status : "not_found",
       deployment: deployment ? deployment.conclusion || deployment.status : "not_found",
-      symptomResolution: "not_measured"
+      symptomResolution: "not_measured",
+      userNotice: repairStatusNotice("pending")
     };
   }
 
@@ -234,7 +246,8 @@ export async function verifyRepairDeployment(env, commitSha) {
       commitSha,
       checks: checks.conclusion || checks.status,
       deployment: deployment.conclusion || deployment.status,
-      symptomResolution: "not_measured"
+      symptomResolution: "not_measured",
+      userNotice: repairStatusNotice("failed")
     };
   }
 
@@ -246,7 +259,8 @@ export async function verifyRepairDeployment(env, commitSha) {
       commitSha,
       checks: checks.conclusion || checks.status,
       deployment: deployment.conclusion || deployment.status,
-      symptomResolution: "not_measured"
+      symptomResolution: "not_measured",
+      userNotice: repairStatusNotice("pending")
     };
   }
 
@@ -270,6 +284,7 @@ export async function verifyRepairDeployment(env, commitSha) {
     liveHealth: liveReady ? "ready" : "not_ready",
     liveVersion: clean(health.version, 40) || null,
     checkedAt: new Date().toISOString(),
-    symptomResolution: "not_measured"
+    symptomResolution: "not_measured",
+    userNotice: repairStatusNotice(liveReady ? "deployment_verified" : "deployed_but_health_not_ready")
   };
 }
