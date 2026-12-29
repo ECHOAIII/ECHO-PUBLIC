@@ -47,7 +47,7 @@ import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReview
 import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
 import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
-import { shouldSearchWeb, isConversationalMessage, classifyConversationMessage } from "./src/research/search-intent.mjs";
+import { shouldSearchWeb, isConversationalMessage, classifyConversationMessage, buildSearchQueryVariants } from "./src/research/search-intent.mjs";
 import { crawlWithBrowserRun } from "./src/research/browser-run.mjs";
 import { synthesizeWithElevenLabs } from "./src/voice/elevenlabs-tts.mjs";
 import { extractRepairTracking, fetchRepairStatusFromEvolution, formatRepairStatusForChat } from "./src/evolution/repair-status.js";
@@ -1546,10 +1546,9 @@ function extractPageLinks(html, baseUrl, limit = 4) {
 }
 
 async function planResearchQueries(env, userText) {
-  // Keep search startup local and immediate: a separate LLM planning round-trip
-  // adds latency without being required to search the user's actual question.
-  const query = String(userText || "").replace(/\s+/g, " ").trim().slice(0, 500);
-  return query ? [query] : [];
+  // Produce at most two deterministic, topic-preserving query forms locally.
+  // This broadens recall without another model call or additional latency.
+  return buildSearchQueryVariants(userText, 2);
 }
 
 async function searchPublicWeb(env, userText) {
@@ -1564,9 +1563,11 @@ async function searchPublicWeb(env, userText) {
       searchStartpage, searchEcosia, searchYandex,
       searchDuckDuckGo, searchMojeek
     ];
-    // One focused query across all engines gives broad coverage without multiplying
-    // requests by sending several near-duplicate query variants.
-    const engineRuns = await Promise.all(engineFunctions.map(search => search(queries[0])));
+    // Spread engines across the original and compact query variants. This improves
+    // recall while keeping the total number of engine requests unchanged.
+    const engineRuns = await Promise.all(engineFunctions.map((search, index) =>
+      search(queries[index % queries.length])
+    ));
     const candidates = directUrls.map(url => ({ title: "رابط طلبه المستخدم", url, engine: "Direct URL", direct: true }));
     for (const run of engineRuns) for (const item of (run.results || [])) {
       if (!candidates.some(existing => existing.url === item.url)) candidates.push(item);
