@@ -3601,8 +3601,18 @@ async function sendMessage(){
     uploadedFiles.push({file,saved,isImage});
    }
    const imageUploads=uploadedFiles.filter(item=>item.isImage);
-   for(let offset=0;offset<imageUploads.length;offset+=3){
-    const batch=imageUploads.slice(offset,offset+3);
+   const imageBatches=[];
+   let pendingImageBatch=[],pendingImageBytes=0;
+   for(const item of imageUploads){
+    const imageBytes=Number(item.file.size)||0;
+    if(pendingImageBatch.length&&(pendingImageBatch.length>=3||pendingImageBytes+imageBytes>8.5*1024*1024)){
+     imageBatches.push(pendingImageBatch);
+     pendingImageBatch=[];pendingImageBytes=0;
+    }
+    pendingImageBatch.push(item);pendingImageBytes+=imageBytes;
+   }
+   if(pendingImageBatch.length)imageBatches.push(pendingImageBatch);
+   for(const batch of imageBatches){
     const visual=await cloudPost("/files/analyze-images",{
      fileIds:batch.map(item=>item.saved.fileId),
      prompt:text||"حلل الصور المرفقة معًا، واشرح كل صورة وقارن بينها واقرأ النصوص الظاهرة بدقة."
