@@ -7,9 +7,9 @@ const RESPONSE_MODE_BY_INTENT = Object.freeze({
   calculation: "calculation",
   deep_reasoning: "reasoning",
   device_action: "action_guidance",
-  translation: "translation", summarization: "summarization", explanation: "teaching", tutoring: "teaching",
-  comparison: "comparison", recommendation: "decision_support", troubleshooting: "troubleshooting",
-  extraction: "structured_extraction", writing: "writing"
+  translation: "translation", summarization: "summarization", explanation: "teaching", tutoring: "teaching", teaching: "teaching",
+  comparison: "comparison", recommendation: "decision_support", decision_support: "decision_support", troubleshooting: "troubleshooting",
+  extraction: "structured_extraction", structured_extraction: "structured_extraction", writing: "writing"
 });
 
 function safeText(value, limit = 5000) {
