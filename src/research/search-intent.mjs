@@ -15,9 +15,20 @@ function normalizeSocialText(value) {
 
 const SOCIAL_ONLY = /^(?:يا واحشنا وش اخبارك|يا وحشنا وش اخبارك|(?:اش|ايه|وش) اخبارك(?: (?:انتو|انتوا|وانتو|وانتم)(?: وهل)? ما (?:تسالون|يسالون|يسولون))?|السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|ازيك|ازيكم|اش اخبارك|ايه اخبارك|اخبارك ايه|ايه اخباركم|اخباركم ايه|ما اخبارك|وش اخبارك|شخبارك|ايش اخبارك|كيف حالك|كيفك|كيف امورك|شلونك|اشلونك|اخبارك|عامل ايه|عامله ايه|عاملين ايه|انت عامل ايه|انتي عامله ايه|انتوا عاملين ايه|انتو عاملين ايه|اهلا|اهلين|مرحبا|هاي|هلا|شكرا|متشكر|متشكرة|تسلم|تسلمي|تمام|ماشي|حلو|جميل|الحمد لله|بخير|كويس|كويسة|كويسين|انت طيب|انتي طيبه|ربنا يخليك|الله يخليك|good morning|good evening|hello|hi|hey|how are you|thanks|thank you|i am fine|im fine|all good)[.!؟?]*$/iu;
 
-export function isConversationalMessage(value) {
+const FOLLOW_UP_ONLY = /^(?:كمل|كمّل|كمل من حيث وقفنا|كمل من حيث توقفنا|تابع|استمر|كمّل كلامك|وضح|وضح اكتر|وضح اكثر|اشرح اكتر|اشرح اكثر|ممكن توضح|ممكن تشرح|مش فاهم|مش فاهمه|مش واضح|مش واضحه|ازاي يعني|يعني كده|طب وبعدين|طيب وبعدين|وبعدين|وبعد كده|بعد كده|ليه كده|طب ليه|طيب ليه|و انت|وانت|و انتي|وانتي|و انتوا|وانتوا|طب|طيب|تمام كمل|تمام تابع|حلو كمل|قول تاني|عيد تاني|كرر تاني|اختصر|لخص|بالتفصيل|بشكل ابسط|ببساطه|من فضلك كمل|go on|continue|keep going|explain more|why|how so|and you|what next|tell me more|repeat that|simplify|summarize)[.!؟?]*$/iu;
+
+export function classifyConversationMessage(value) {
   const text = normalizeSocialText(value);
-  return Boolean(text) && text.length <= 100 && SOCIAL_ONLY.test(text);
+  if (!text || text.length > 120) return null;
+  if (SOCIAL_ONLY.test(text)) return /^(?:شكرا|متشكر|متشكرة|تسلم|تسلمي|تمام|ماشي|حلو|جميل|الحمد لله|بخير|كويس|كويسة|كويسين|thanks|thank you|i am fine|im fine|all good)/iu.test(text)
+    ? "acknowledgement"
+    : "greeting";
+  if (FOLLOW_UP_ONLY.test(text)) return "follow_up";
+  return null;
+}
+
+export function isConversationalMessage(value) {
+  return classifyConversationMessage(value) !== null;
 }
 
 export function shouldSearchWeb(value, options = {}) {
