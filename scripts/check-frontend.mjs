@@ -12,10 +12,6 @@ for (let i = 0; i < blocks.length; i++) {
   if (source) new vm.Script(source, { filename: `index.html:inline-script-${i + 1}` });
 }
 const requiredIds = [
-  "deviceVoiceModal",
-  "startDeviceVoice",
-  "stopDeviceVoice",
-  "deviceActionExecutionStatus",
   "voiceModal",
   "startVoiceBtn",
   "stopVoiceBtn",
@@ -26,6 +22,11 @@ const requiredIds = [
 for (const id of requiredIds) {
   const count = (html.match(new RegExp(`\\bid=["']${id}["']`, "g")) || []).length;
   if (count !== 1) throw new Error(`Expected exactly one element with id=${id}; found ${count}.`);
+}
+for (const removedId of ["deviceVoiceModal", "startDeviceVoice", "stopDeviceVoice", "deviceActionExecutionStatus"]) {
+  if (new RegExp(`\\\\bid=["']${removedId}["']`).test(html)) {
+    throw new Error(`Removed device-control UI unexpectedly returned: ${removedId}.`);
+  }
 }
 if (/\bid=["']confirmDeviceVoice["']/.test(html)) {
   throw new Error("Stale confirmDeviceVoice control remains in index.html.");
