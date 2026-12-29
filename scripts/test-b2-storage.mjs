@@ -153,3 +153,27 @@ await assert.rejects(
 );
 
 console.log("AWS SDK Filebase upload adapter contracts passed.");
+
+import { isPrivateFileKvConfigured, putPrivateFileKv, getPrivateFileKv, headPrivateFileKv, deletePrivateFileKv } from "../src/files/private-file-kv.js";
+const kvData = new Map();
+const kvCalls = [];
+const fakeKv = {
+  async put(key, value, options) { kvCalls.push(["put", key]); kvData.set(key, { value, metadata: options.metadata }); },
+  async getWithMetadata(key) { kvCalls.push(["get", key]); return kvData.has(key) ? kvData.get(key) : { value: null, metadata: null }; },
+  async delete(key) { kvCalls.push(["delete", key]); kvData.delete(key); }
+};
+const kvEnv = { FILE_STORAGE_KV: fakeKv };
+assert.equal(isPrivateFileKvConfigured(kvEnv), true);
+assert.equal(isPrivateFileKvConfigured({}), false);
+const privateBytes = new TextEncoder().encode("private ECHO KV object");
+await putPrivateFileKv(kvEnv, "kv/visitor/file-1", privateBytes, "text/plain");
+const privateObject = await getPrivateFileKv(kvEnv, "kv/visitor/file-1");
+assert.deepEqual(privateObject.bytes, privateBytes);
+assert.equal(privateObject.contentType, "text/plain");
+assert.deepEqual(await headPrivateFileKv(kvEnv, "kv/visitor/file-1"), { size: privateBytes.byteLength, contentType: "text/plain" });
+await deletePrivateFileKv(kvEnv, "kv/visitor/file-1");
+assert.equal(await getPrivateFileKv(kvEnv, "kv/visitor/file-1"), null);
+assert.deepEqual(kvCalls.map(call => call[0]), ["put", "get", "get", "delete", "get"]);
+await assert.rejects(() => putPrivateFileKv(kvEnv, "filebase/legacy", privateBytes), /Invalid private file KV key/);
+await assert.rejects(() => putPrivateFileKv(kvEnv, "kv/visitor/empty", new Uint8Array()), /1 byte through 5 MiB/);
+console.log("Workers KV private file storage adapter contracts passed.");
