@@ -49,6 +49,12 @@ if (!html.includes("if(chosen.length){") || !html.includes("await uploadFileToCl
 if (html.includes("حتى 5MB لكل ملف")) {
   throw new Error("The obsolete per-file size note must not appear in the composer.");
 }
+for (const localProcessor of ["createEchoOcrWorker", "ocrImageSourceDetailed", "extractFile(file)", "tesseract_local_ar_en", "browser_parser"]) {
+  if (html.includes(localProcessor)) throw new Error("Local file analysis code must not be used: " + localProcessor);
+}
+if (!html.includes('cloudPost("/files/analyze-image"') || !html.includes('cloudPost("/files/extract-text"')) {
+  throw new Error("Images and documents must be analyzed by ECHO cloud endpoints only.");
+}
 if (!html.includes("function echoConfirm(") || !html.includes("function echoPrompt(")) {
   throw new Error("ECHO in-app confirmation and prompt dialogs are missing.");
 }
