@@ -1,7 +1,7 @@
 import { runDependencyProposal } from "./dependency-manager.js";
 import { readBoundedJsonBody } from "./request-guard.js";
 import { inspectDatabase, queryDatabase, executeDatabase, applyDatabaseMigration, runDatabaseAgent, configuredDatabaseTargets } from "./database-admin.js";
-import { runAutonomousExtensionEdit } from "./extension-editor.js";
+import { runAutonomousExtensionEdit, verifyRepairDeployment } from "./extension-editor.js";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
 import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
@@ -308,7 +308,7 @@ export default {
       }
     }
 
-    if (!["/report", "/repair", "/extend", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
+    if (!["/report", "/repair", "/extend", "/repair/status", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
       return send({ error: "Not found" }, 404, origin);
     }
 
@@ -351,6 +351,25 @@ export default {
     catch { return send({ error: "Invalid JSON." }, 400, origin); }
 
     try {
+      if (url.pathname === "/repair/status") {
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).length !== 1 || typeof body.commitSha !== "string" ||
+            !/^[a-f0-9]{40}$/.test(body.commitSha)) {
+          return send({ error: "A valid commitSha is required." }, 400, origin);
+        }
+        const verification = await verifyRepairDeployment(env, body.commitSha);
+        return send({
+          service: "ECHO Evolution",
+          version: VERSION,
+          ...verification,
+          nextStep: verification.status === "deployment_verified"
+            ? "deployment_verified_symptom_still_requires_observation"
+            : verification.status === "pending"
+              ? "wait_for_ci_and_deployment_then_check_again"
+              : "inspect_failed_checks_or_live_health"
+        }, verification.status === "invalid" ? 400 : 200, origin);
+      }
+
       if (url.pathname === "/dependencies") {
         const dependencyRequest = validateDependencyRequest(body);
         if (!dependencyRequest) return send({ error: "Invalid dependency request." }, 400, origin);
