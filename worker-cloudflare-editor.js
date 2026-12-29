@@ -2999,7 +2999,8 @@ export default {
         const fileId = crypto.randomUUID();
         const objectKey = createNewStorageObjectKey(env, visitorId, fileId);
         await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes: bytes.byteLength });
-        const storageProvider = objectKey.startsWith("filebase/") ? "filebase" : "backblaze-b2";\n        const filebaseConfigStatus = getFilebaseConfigurationStatus(env);
+        const storageProvider = objectKey.startsWith("filebase/") ? "filebase" : "backblaze-b2";
+        const filebaseConfigStatus = getFilebaseConfigurationStatus(env);
         let b2Stage = "presign_put";
         try {
           const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
