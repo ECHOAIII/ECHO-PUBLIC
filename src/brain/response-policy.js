@@ -28,8 +28,8 @@ export function classifyResponseMode(plan = {}, userText = "") {
   if (/(?:حل المشكلة|حل الخطأ|مش شغال|لا يعمل|error|bug|troubleshoot|debug)/iu.test(text)) return "troubleshooting";
   if (/(?:استخرج|استخراج|حوّل.*جدول|حول.*جدول|extract|parse into|structured data)/iu.test(text)) return "structured_extraction";
   if (/(?:اكتب|أنشئ|صمم|طور|عدّل|اصلح|نفذ|implement|write|build|fix|refactor).*?(?:كود|برنامج|دالة|صفحة|api|code|app|function|script)/iu.test(text)) return "coding";
-  if (/(?:اكتب|صغ|حرر|حرّر|اعد صياغة|أعد صياغة|رسالة|ايميل|إيميل|بريد|draft|rewrite|polish)/iu.test(text)) return "writing";
   if (/(?:اكتب\\s+(?:لي\\s+)?(?:قصة|قصيدة|سيناريو)|ابتكر|تخيل|قصة|قصيدة|سيناريو|منشور إبداعي|creative)/iu.test(text)) return "creative";
+  if (/(?:اكتب|صغ|حرر|حرّر|اعد صياغة|أعد صياغة|رسالة|ايميل|إيميل|بريد|draft|rewrite|polish)/iu.test(text)) return "writing";
   return "conversation";
 }
 
