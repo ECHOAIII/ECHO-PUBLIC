@@ -153,3 +153,27 @@ await assert.rejects(
 );
 
 console.log("AWS SDK Filebase upload adapter contracts passed.");
+
+import { isR2Configured, putR2Object, getR2Object, headR2Object, deleteR2Object } from "../src/files/r2-storage.js";
+const objects = new Map();
+const r2Calls = [];
+const fakeR2 = {
+  async put(key, value, options) { r2Calls.push(["put", key, options]); objects.set(key, { bytes: new Uint8Array(value), httpMetadata: options.httpMetadata }); return { key }; },
+  async get(key) { r2Calls.push(["get", key]); const item = objects.get(key); return item ? { body: new Blob([item.bytes]).stream(), size: item.bytes.byteLength, httpMetadata: item.httpMetadata } : null; },
+  async head(key) { r2Calls.push(["head", key]); const item = objects.get(key); return item ? { size: item.bytes.byteLength } : null; },
+  async delete(key) { r2Calls.push(["delete", key]); objects.delete(key); }
+};
+const r2Env = { R2: fakeR2 };
+assert.equal(isR2Configured(r2Env), true);
+assert.equal(isR2Configured({}), false);
+const r2Bytes = new TextEncoder().encode("private ECHO R2 object");
+await putR2Object(r2Env, "r2/visitor/file-1", r2Bytes, "text/plain");
+assert.equal((await headR2Object(r2Env, "r2/visitor/file-1")).size, r2Bytes.byteLength);
+const r2Object = await getR2Object(r2Env, "r2/visitor/file-1");
+assert.equal(r2Object.size, r2Bytes.byteLength);
+assert.equal(r2Object.httpMetadata.contentType, "text/plain");
+await deleteR2Object(r2Env, "r2/visitor/file-1");
+assert.equal(await getR2Object(r2Env, "r2/visitor/file-1"), null);
+assert.deepEqual(r2Calls.map(call => call[0]), ["put", "head", "get", "delete", "get"]);
+await assert.rejects(() => putR2Object(r2Env, "filebase/legacy", r2Bytes), /Invalid R2 object key/);
+console.log("Cloudflare R2 private storage adapter contracts passed.");
