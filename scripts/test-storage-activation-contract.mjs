@@ -6,6 +6,16 @@ const migration = fs.readFileSync(new URL("../migrations/002_b2_file_objects.sql
 assert.match(worker, /const VERSION = "12\.9"/);
 assert.match(worker, /async function inspectFileStorageHealth\(env\)/);
 assert.match(worker, /fileStorage,/);
+assert.match(worker, /function sanitizeB2DiagnosticText\\(value\\)/);
+assert.match(worker, /async function getB2ResponseDiagnostic\\(response, stage\\)/);
+assert.match(worker, /b2Stage = "presign_put"/);
+assert.match(worker, /b2Stage = "presign_head"/);
+assert.match(worker, /b2Stage = "head"/);
+assert.match(worker, /b2Stage = "mark_ready"/);
+assert.match(worker, /B2 upload diagnostic:/);
+assert.match(worker, /LOCAL_OR_SIGNING_ERROR/);
+assert.doesNotMatch(worker, /console\\.error\\("B2 upload:", error\\?\\.message/);
+
 assert.ok(worker.includes("async function inspectEvolutionHealth(env)"));
 assert.ok(worker.includes("function fetchEvolution(env, targetUrl, init = {})"));
 assert.ok(worker.includes('fetchEvolution(env, expectedOrigin + "/health"'));
