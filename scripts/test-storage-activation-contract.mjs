@@ -49,5 +49,6 @@ assert.match(storage, /FILEBASE_REGION\|\|"auto"/);
 assert.match(storage, /FILEBASE_ACCESS_KEY_ID\|\|""\)\.trim\(\)/);
 assert.match(storage, /FILEBASE_SECRET_ACCESS_KEY\|\|""\)\.trim\(\)/);
 assert.match(storage, /startsWith\("filebase\/"\)/);
+assert.match(storage, /createNewStorageObjectKey\(env,visitorId,fileId\)\{return "filebase\/"\+visitorId\+"\/"\+fileId\}/);
 assert.match(storage, /createB2PresignedUrl/);
 assert.match(storage, /createFilebasePresignedUrl/);
