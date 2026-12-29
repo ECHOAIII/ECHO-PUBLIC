@@ -92,7 +92,35 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .assistant-message{display:flex;gap:13px;align-items:flex-start}
 .assistant-avatar{width:29px;height:29px;min-width:29px;background:var(--green);border-radius:50%;display:grid;place-items:center;font-weight:bold}
 .assistant-body{min-width:0;flex:1;line-height:1.85;font-size:15px}
-.assistant-body p{margin:0 0 12px}
+.assistant-body.is-streaming{overflow-wrap:anywhere;white-space:pre-wrap;contain:layout style}
+.assistant-body p{margin:0 0 13px;line-height:1.9}
+.assistant-body p:last-child{margin-bottom:0}
+.assistant-body h1{font-size:1.55em;font-weight:750}
+.assistant-body h2{font-size:1.32em;font-weight:720}
+.assistant-body h3{font-size:1.13em;font-weight:700}
+.assistant-body h1,.assistant-body h2,.assistant-body h3{scroll-margin-top:18px;letter-spacing:-.02em}
+.assistant-body ul,.assistant-body ol{padding-right:25px;margin:9px 0 15px;line-height:1.9}
+.assistant-body li{padding-right:2px;margin:4px 0}
+.assistant-body li::marker{color:var(--green)}
+.assistant-body hr{border:0;border-top:1px solid var(--border);margin:20px 0}
+.assistant-body strong{font-weight:750;color:#fff}
+.assistant-body em{color:#d4d4d4}
+.assistant-body a{ text-decoration:underline;text-underline-offset:3px}
+.assistant-body img{max-width:100%;height:auto;border-radius:12px}
+.assistant-body table{width:100%;border-collapse:separate;border-spacing:0;margin:16px 0;display:block;overflow-x:auto;border:1px solid var(--border);border-radius:10px}
+.assistant-body th,.assistant-body td{border:0;border-bottom:1px solid #454545;border-left:1px solid #454545;padding:10px 12px;text-align:right;vertical-align:top;min-width:90px}
+.assistant-body tr:last-child td{border-bottom:0}
+.assistant-body th:last-child,.assistant-body td:last-child{border-left:0}
+.assistant-body th{background:#343434;font-weight:700;white-space:nowrap}
+.assistant-body code{unicode-bidi:isolate;overflow-wrap:anywhere}
+.assistant-body pre{direction:ltr;text-align:left;white-space:pre;tab-size:2}
+.assistant-body pre code{white-space:pre;overflow-wrap:normal}
+.assistant-body blockquote{line-height:1.9;border-radius:0 8px 8px 0;background:#ffffff08}
+.assistant-body .code-wrap{direction:ltr;max-width:100%;contain:content}
+.assistant-body .code-wrap pre{max-height:560px;overscroll-behavior:contain}
+.assistant-body .code-head button{transition:background .15s ease}
+.assistant-body .code-head button:hover{background:#3a3a3a}
+@media(prefers-reduced-motion:reduce){.typing i,.voice-orb,.voice-orb:before,.voice-orb:after{animation:none!important;transition:none!important}}
 .assistant-body h1,.assistant-body h2,.assistant-body h3{line-height:1.4;margin:20px 0 10px}
 .assistant-body ul,.assistant-body ol{padding-right:24px}
 .assistant-body blockquote{border-right:3px solid var(--green);margin:12px 0;padding:5px 14px;color:#bbb}
@@ -2920,8 +2948,6 @@ function storageRemove(key){try{window.localStorage.removeItem(key);return true}
 
 let chats=[],activeId=null,files=[];
 let sessionToken=storageGet("echo_session_token")||"";
-let pendingRepairTracking=loadPendingRepairTracking();
-let repairPollTimer=null,repairPollCount=0;
 let turnstileToken="",widgetId=null,turnstileRendering=false;
 let sending=false,controller=null;
 let voiceMode=false,recognition=null,listening=false;
@@ -2936,75 +2962,6 @@ let echoAccount={
  recoveryCode:"",
  user:null
 };
-
-function loadPendingRepairTracking(){
- try{
-  const value=JSON.parse(localStorage.getItem("echo_pending_repair_tracking")||"null");
-  if(value&&/^[a-f0-9]{40}$/.test(value.commitSha||"")&&/^inc_[a-f0-9]{20}$/.test(value.incidentKey||""))return value;
- }catch(error){console.warn("Repair tracking read:",error)}
- return null;
-}
-function savePendingRepairTracking(value){
- if(!value||!/^[a-f0-9]{40}$/.test(value.commitSha||"")||!/^inc_[a-f0-9]{20}$/.test(value.incidentKey||""))return false;
- const previous=pendingRepairTracking||{};
- pendingRepairTracking={commitSha:value.commitSha,incidentKey:value.incidentKey,lastStatus:previous.lastStatus||""};
- try{localStorage.setItem("echo_pending_repair_tracking",JSON.stringify(pendingRepairTracking));return true}
- catch(error){console.warn("Repair tracking save:",error);return false}
-}
-function clearPendingRepairTracking(){
- pendingRepairTracking=null;
- try{localStorage.removeItem("echo_pending_repair_tracking")}catch(error){console.warn("Repair tracking clear:",error)}
-}
-function stopRepairStatusPolling(){
- if(repairPollTimer)clearTimeout(repairPollTimer);
- repairPollTimer=null;repairPollCount=0;
-}
-async function startRepairStatusPolling(){
- if(!pendingRepairTracking?.commitSha||!sessionToken)return;
- stopRepairStatusPolling();
- const commitSha=pendingRepairTracking.commitSha;
- const poll=async()=>{
-  if(!pendingRepairTracking||pendingRepairTracking.commitSha!==commitSha)return;
-  if(repairPollCount>=20)return;
-  repairPollCount++;
-  try{
-   const response=await fetch(API_URL+"/evolution/repair-status?commitSha="+encodeURIComponent(commitSha),{
-    method:"GET",headers:{Authorization:"Bearer "+sessionToken},cache:"no-store"
-   });
-   const data=await response.json().catch(()=>({}));
-   if(response.ok&&data.repairStatus){
-    const notice=consumeEvolutionRepair({repairStatus:data.repairStatus});
-    if(notice)addAssistant("**متابعة الإصلاح التلقائي:** "+notice);
-    if(["failed","deployment_verified","deployed_but_health_not_ready","invalid"].includes(data.repairStatus.status)){
-     stopRepairStatusPolling();return;
-    }
-   }
-  }catch(error){console.warn("Evolution repair status poll:",error)}
-  if(pendingRepairTracking)repairPollTimer=setTimeout(poll,15000);
- };
- repairPollTimer=setTimeout(poll,5000);
-}
-
-function consumeEvolutionRepair(data){
- const tracking=data?.evolutionRepair?.repairTracking||data?.repairTracking;
- if(tracking)savePendingRepairTracking(tracking);
- const status=data?.evolutionRepairStatus||data?.repairStatus;
- if(status&&typeof status.userNotice==="string"){
-  const current=pendingRepairTracking||tracking||null;
-  const changed=Boolean(current&&current.lastStatus!==status.status);
-  if(current){
-   current.lastStatus=status.status||current.lastStatus;
-   pendingRepairTracking=current;
-   try{localStorage.setItem("echo_pending_repair_tracking",JSON.stringify(current))}catch(error){console.warn("Repair status save:",error)}
-  }
-  if(["invalid","failed","deployment_verified","deployed_but_health_not_ready"].includes(status.status)||status.symptomResolution==="resolved")clearPendingRepairTracking();
-  return changed||!current?status.userNotice:"";
- }
- const notice=data?.evolutionRepair?.userNotice;
- if(typeof notice==="string")return notice;
- if(tracking)return "بدأ ECHO متابعة الإصلاح. سيتم التحقق من الفحوص والنشر قبل إعلان النتيجة.";
- return "";
-}
 
 function makeId(){
  return crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2);
@@ -3160,14 +3117,16 @@ $("collapseBtn").onclick=()=>$("sidebar").classList.add("collapsed");
 $("overlay").onclick=closeSide;
 
 /* MARKDOWN */
-if(window.marked)marked.setOptions({breaks:true,gfm:true});
+if(window.marked)marked.setOptions({breaks:true,gfm:true,pedantic:false,async:false});
 function escapeHTML(s){
  return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function renderMarkdown(text){
- if(!window.marked)return escapeHTML(text).replace(/\n/g,"<br>");
- const html=marked.parse(String(text||""));
- return window.DOMPurify?DOMPurify.sanitize(html):escapeHTML(text);
+ const source=String(text||"");
+ if(!window.marked)return escapeHTML(source).replace(/\n/g,"<br>");
+ const html=marked.parse(source);
+ if(!window.DOMPurify)return escapeHTML(source).replace(/\n/g,"<br>");
+ return DOMPurify.sanitize(html,{USE_PROFILES:{html:true}});
 }
 function enhanceCode(root){
  root.querySelectorAll("pre").forEach(pre=>{
@@ -3185,13 +3144,7 @@ function enhanceCode(root){
 function welcomeHTML(){
  return `<div class="welcome">
  <div class="welcome-mark" aria-label="شعار ECHO">E</div><h1>أهلًا بك في ECHO<br><span>كيف أقدر أساعدك اليوم؟</span></h1>
- <div class="suggestions">
- <button class="suggestion" data-prompt="اشرح لي موضوعًا جديدًا بطريقة بسيطة"><strong>💡 تعلّم</strong>اشرح لي موضوعًا جديدًا</button>
- <button class="suggestion" data-prompt="ساعدني في كتابة كود برمجي"><strong>⌨ البرمجة</strong>اكتب معي كودًا برمجيًا</button>
- <button class="suggestion" data-prompt="لخص الملفات المرفقة في نقاط واضحة، واستخرج أهم الأفكار والنتائج والتوصيات"><strong>📄 تلخيص الملفات</strong>لخص PDF وWord وExcel وغيرها</button>
- <button class="suggestion" data-prompt="أنشئ صورة واقعية لمدينة مستقبلية عند الغروب"><strong>🖼 إنشاء الصور</strong>حوّل وصفك إلى صورة</button>
- <button class="suggestion" data-prompt="ساعدني في التخطيط لأهدافي"><strong>✦ التخطيط</strong>نظّم أفكاري وأهدافك</button>
- </div></div>`;
+</div>`;
 }
 function renderAll(){renderList($("searchInput").value||"");renderMessages()}
 const MESSAGE_PAGE_SIZE=60;
@@ -3264,6 +3217,16 @@ function createMessage(m,index){
   const body=document.createElement("div");body.className="assistant-body";
   body.innerHTML=renderMarkdown(m.content||"");enhanceCode(body);
   if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}
+  if(m.research?.diagnostics?.length){
+   const engines=m.research.diagnostics;
+   const succeeded=engines.filter(item=>item&&item.ok).length;
+   const results=engines.reduce((sum,item)=>sum+(Number(item?.resultCount)||0),0);
+   const pages=Number(m.research.pagesRead)||0;
+   const elapsed=Number(m.research.elapsedMs)||0;
+   const meta=document.createElement("div");meta.className="task-history-meta";
+   meta.textContent="بحث الويب متعدد المحركات: "+succeeded+"/"+engines.length+" محركات استجابت · "+results+" نتيجة مرشحة · "+pages+" صفحات قُرئت فعليًا"+(elapsed?" · "+(elapsed/1000).toFixed(1)+" ثانية":"")+(Number(m.research.knowledgeRetrieved)>0?" · "+Number(m.research.knowledgeRetrieved)+" مصادر من الذاكرة البحثية":"")+(m.research.evidenceMode==="search_snippets_only"?" · تنبيه: مقتطفات بحث فقط، لم تُفتح المقالات كاملة":m.research.evidenceMode==="none"?" · لم يُستخرج محتوى قابل للاستخدام":"");
+   body.append(meta);
+  }
   if(m.calculation?.verified){const calc=document.createElement("div");calc.className="task-history-meta";calc.textContent="✓ حساب آلي تم التحقق منه: "+(m.calculation.expression||"")+" = "+(m.calculation.value||"");body.append(calc)}
   if(m.generatedImageData){const image=document.createElement("img");image.src=m.generatedImageData;image.className="message-image";image.alt="صورة أنشأها ECHO";image.loading="lazy";body.append(image)}
   else if(m.generatedImage){const note=document.createElement("div");note.className="file-label";note.textContent="🖼 تم إنشاء الصورة في الجلسة السابقة؛ أعد إنشاءها لعرضها مرة أخرى.";body.append(note)}
@@ -3611,7 +3574,6 @@ async function checkEchoSession(){
   echoAccount.user=data.user||data.profile||null;
   echoAccount.authenticated=true;echoAccount.ready=true;
   setAccountStatus("الحساب نشط");
-  if(pendingRepairTracking)void startRepairStatusPolling();
   return true;
  }catch(e){
   console.error("Session check:",e);
@@ -3870,9 +3832,9 @@ async function requestReply(prepared){
    imageAnalysisConsent:$("visionConsent")?.checked===true, // Explicit per-message consent; Cloudflare Workers AI only, no Gemini fallback.
    turnstileToken:token,
    sessionToken,
-   memoryConsent:$("memoryConsent").checked
+   memoryConsent:$("memoryConsent").checked,
+   stream:!voiceMode&&(prepared.attachments||[]).length===0&&!(prepared.images||[]).length
   };
-  if(pendingRepairTracking?.commitSha)body.repairCommitSha=pendingRepairTracking.commitSha;
   if(voiceMode){body.voiceMode=true;if(voiceLastLanguage!=="und"){body.voiceLanguage=voiceLastLanguage;body.voiceDialect=voiceLastDialect;}}
   if(chat.conversationId)body.conversationId=chat.conversationId;
 
@@ -3883,15 +3845,79 @@ async function requestReply(prepared){
    body:JSON.stringify(body)
   });
 
+  if(response.headers.get("content-type")?.includes("text/event-stream")){
+   if(!response.ok)throw Error("تعذر بدء الرد المتدفق من ECHO.");
+   const target=current();if(!target)throw Error("المحادثة غير موجودة");$("typing")?.remove();
+   const msg={role:"assistant",content:""};target.messages.push(msg);
+   const reader=response.body.getReader(),decoder=new TextDecoder();
+   let buffer="",doneData=null,repaintFrame=0,streamError=null;
+   renderMessages();
+   const liveBody=$("chatContent")?.lastElementChild?.querySelector(".assistant-body");
+   if(liveBody)liveBody.classList.add("is-streaming");
+   // During streaming, append plain text directly: Markdown parsing/sanitizing on every token
+   // delayed visible output. Parse and enhance Markdown only once the stream is complete.
+   const paintNow=(finalize=false)=>{
+    if(repaintFrame){cancelAnimationFrame(repaintFrame);repaintFrame=0}
+    if(current()!==target||!liveBody)return;
+    const scroller=$("chatScroll"),follow=!scroller||scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<150;
+    if(finalize){
+     liveBody.innerHTML=renderMarkdown(msg.content);
+     enhanceCode(liveBody);
+     liveBody.classList.remove("is-streaming");
+    }else{
+     liveBody.textContent=msg.content;
+    }
+    if(follow)scrollBottom();
+   };
+   const repaint=()=>{
+    if(repaintFrame)return;
+    repaintFrame=requestAnimationFrame(()=>{repaintFrame=0;paintNow(false)});
+   };
+   const consume=block=>{
+    let ev="message",dataLines=[];
+    for(const line of block.split(/\r?\n/)){
+     if(!line||line.startsWith(":"))continue;
+     const colon=line.indexOf(":"),field=colon<0?line:line.slice(0,colon);
+     let value=colon<0?"":line.slice(colon+1);if(value.startsWith(" "))value=value.slice(1);
+     if(field==="event")ev=value;
+     else if(field==="data")dataLines.push(value);
+    }
+    if(!dataLines.length)return;
+    let data;try{data=JSON.parse(dataLines.join("\n"))}catch{return}
+    if(ev==="delta"&&typeof data.text==="string"){
+     msg.content+=data.text;repaint();
+    }else if(ev==="done")doneData=data;
+    else if(ev==="error")throw Error(data.error||"انقطع الرد المتدفق.");
+   };
+   try{
+    while(true){
+     const part=await reader.read();if(part.done)break;
+     buffer+=decoder.decode(part.value,{stream:true});
+     const blocks=buffer.split(/\r?\n\r?\n/);buffer=blocks.pop()||"";
+     for(const block of blocks)consume(block);
+    }
+    buffer+=decoder.decode();if(buffer.trim())consume(buffer);
+    if(!doneData)throw Error("انتهى الاتصال قبل اكتمال رد ECHO.");
+    if(doneData.conversationId)target.conversationId=String(doneData.conversationId);
+    if(!msg.content.trim())throw Error("لم يصل رد من ECHO");
+    paintNow(true);
+    save();renderAll();
+    if(doneData.memorySaveQueued&&body.memoryConsent)void pollPendingMemorySuggestions();
+    return msg.content;
+   }catch(error){
+    streamError=error;
+    if(!msg.content.trim())target.messages.pop();
+    else msg.content+="\n\n[توقف الاتصال قبل اكتمال الرد]";
+    save();renderAll();throw error;
+   }finally{
+    if(repaintFrame)cancelAnimationFrame(repaintFrame);
+    try{reader.releaseLock()}catch{}
+   }
+  }
+
   const data=await response.json().catch(()=>({}));
 
   if(!response.ok){
-   const repairNotice=consumeEvolutionRepair(data);
-   if(repairNotice){
-    $("typing")?.remove();
-    addAssistant("**متابعة الإصلاح التلقائي:** "+repairNotice);
-   }
-   if(pendingRepairTracking)void startRepairStatusPolling();
    if(response.status===401){
     clearSession();
     showRecoveryForm("انتهت صلاحية جلستك. استرد الحساب للمتابعة.");
@@ -3907,12 +3933,9 @@ async function requestReply(prepared){
 
   const reply=data.reply||data.response||data.message;
   if(!reply)throw Error("لم يصل رد من ECHO");
-  const repairNotice=consumeEvolutionRepair(data);
-  if(pendingRepairTracking)void startRepairStatusPolling();
-  const visibleReply=repairNotice?reply+"\n\n**متابعة الإصلاح التلقائي:** "+repairNotice:reply;
 
   $("typing")?.remove();
-  addAssistant(visibleReply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null});
+  addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null,research:{diagnostics:Array.isArray(data.searchDiagnostics)?data.searchDiagnostics:[],pagesRead:Array.isArray(data.searchSources)?data.searchSources.length:0,elapsedMs:Number(data.searchElapsedMs)||0,knowledgeRetrieved:Number(data.researchKnowledgeRetrieved)||0,evidenceMode:String(data.searchEvidenceMode||"none")}});
   if(data.memorySaveQueued===true && body.memoryConsent===true){
    void pollPendingMemorySuggestions();
   }
@@ -3934,7 +3957,7 @@ async function requestReply(prepared){
 
 function addAssistant(text,metadata={}){
  const chat=current();if(!chat)return;
- chat.messages.push({role:"assistant",content:String(text||""),taskPlan:metadata.taskPlan||null,calculation:metadata.calculation||null});
+ chat.messages.push({role:"assistant",content:String(text||""),taskPlan:metadata.taskPlan||null,calculation:metadata.calculation||null,research:metadata.research||null});
  save();renderAll();
 }
 $("sendBtn").onclick=sendMessage;
@@ -4010,11 +4033,46 @@ async function processVoiceFallbackBlob(blob){
   if(voiceMode&&SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=getVoiceRecognitionLanguage();setTimeout(()=>{if(voiceMode)startListening()},500)}
  }
 }
-function speakTextWithProvider(text,onEnd){
+async function speakTextWithProvider(text,onEnd){
  const cleanText=String(text||"").replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_>]/g," ").slice(0,5000);
- // The current free configuration advertises browser TTS only. Do not call
- // /voice/synthesize: the Worker intentionally returns 503 for that route.
- speakText(cleanText,onEnd);
+ const token=++speechOutputToken;
+ if(window.speechSynthesis)window.speechSynthesis.cancel();
+ if(activeVoiceAudio){activeVoiceAudio.pause();activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio=null}
+ if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
+ try{
+  const response=await fetch(API_URL+"/voice/synthesize",{
+   method:"POST",
+   headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},
+   body:JSON.stringify({text:cleanText,language:getVoiceRecognitionLanguage()})
+  });
+  if(!response.ok)throw Error("cloud_tts_unavailable");
+  const type=response.headers.get("content-type")||"";
+  if(!type.includes("audio/"))throw Error("invalid_audio_response");
+  const blob=await response.blob();
+  if(!blob.size)throw Error("empty_audio_response");
+  if(token!==speechOutputToken||!voiceMode)return;
+  activeVoiceObjectUrl=URL.createObjectURL(blob);
+  const audio=new Audio(activeVoiceObjectUrl);
+  activeVoiceAudio=audio;
+  const finish=()=>{
+   if(token!==speechOutputToken)return;
+   if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
+   activeVoiceAudio=null;
+   if(onEnd)onEnd();
+  };
+  audio.onended=finish;
+  audio.onerror=()=>{
+   if(token!==speechOutputToken)return;
+   if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
+   activeVoiceAudio=null;
+   speakText(cleanText,onEnd);
+  };
+  await audio.play();
+  if(voiceMode)setVoiceState("ECHO يتحدث الآن","الصوت السحابي يعمل.","speaking");
+ }catch(error){
+  if(token!==speechOutputToken||!voiceMode)return;
+  speakText(cleanText,onEnd);
+ }
 }
 async function stopVoiceFallback(){
  if(voiceFallbackMode==="browser"){stopListening();return}
