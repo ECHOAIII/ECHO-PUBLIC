@@ -1017,32 +1017,43 @@ function selectIndependentSpecialists({ voiceMode = false, cognitionPlan = {}, a
 async function runBoundedSpecialistAgents({
   runModel,
   model,
+  modelsForRole,
   conversation,
   roles,
   buildRequestOptions,
   extractReply
 } = {}) {
   const selected = Array.isArray(roles) ? roles.filter((role) => Object.hasOwn(SPECIALIST_GUIDANCE, role)).slice(0, 2) : [];
-  if (!selected.length || typeof runModel !== "function" || typeof buildRequestOptions !== "function" || typeof extractReply !== "function" || !model) {
+  if (!selected.length || typeof runModel !== "function" || typeof buildRequestOptions !== "function" || typeof extractReply !== "function" || !model && typeof modelsForRole !== "function") {
     return { used: false, roles: [], findings: [] };
   }
   const source = (Array.isArray(conversation) ? conversation : []).filter((m) => m && (m.role === "user" || m.role === "assistant")).slice(-6);
   const bounded = source.map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 5e3) }));
   const tasks = selected.map(async (role) => {
+    const preferred = typeof modelsForRole === "function" ? modelsForRole(role) : [];
+    const candidates = [...new Set([...Array.isArray(preferred) ? preferred : [preferred], model].filter((item) => typeof item === "string" && item))].slice(0, 3);
     const messages = [
-      { role: "system", content: "\u0623\u0646\u062A \u0645\u062A\u062E\u0635\u0635 \u0645\u0633\u062A\u0642\u0644 \u0636\u0645\u0646 \u0641\u0631\u064A\u0642 ECHO. \u0642\u062F\u0645 \u062A\u062D\u0644\u064A\u0644\u0627\u064B \u0645\u0631\u0643\u0632\u0627\u064B \u0648\u0645\u0641\u064A\u062F\u0627\u064B \u0644\u0644\u0645\u0646\u0633\u0642\u060C \u0644\u0627 \u062A\u062C\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0628\u0627\u0634\u0631\u0629. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0623\u0648 \u0646\u062A\u0627\u0626\u062C.\n" + SPECIALIST_GUIDANCE[role] },
+      { role: "system", content: "\u0623\u0646\u062A \u0645\u062A\u062E\u0635\u0635 \u0645\u0633\u062A\u0642\u0644 \u0636\u0645\u0646 \u0641\u0631\u064A\u0642 ECHO. \u0642\u062F\u0645 \u062A\u062D\u0644\u064A\u0644\u0627\u064B \u0645\u0631\u0643\u0632\u0627\u064B \u0648\u0645\u0641\u064A\u062F\u0627\u064B \u0644\u0644\u0645\u0646\u0633\u0642\u060C \u0644\u0627 \u062A\u062C\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0628\u0627\u0634\u0631\u0629. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0623\u0648 \u0646\u062A\u0627\u0626\u062C.\\n" + SPECIALIST_GUIDANCE[role] },
       ...bounded,
       { role: "user", content: "\u0623\u062E\u0631\u062C \u0646\u0642\u0627\u0637\u0643 \u0627\u0644\u0623\u0633\u0627\u0633\u064A\u0629 \u0641\u064A 5 \u0646\u0642\u0627\u0637 \u0643\u062D\u062F \u0623\u0642\u0635\u0649\u060C \u0648\u0627\u0630\u0643\u0631 \u0623\u064A \u0634\u0643 \u0623\u0648 \u0646\u0642\u0635 \u0641\u064A \u0627\u0644\u0645\u0639\u0637\u064A\u0627\u062A." }
     ];
-    const options = buildRequestOptions(model, messages, "low", false);
-    if (Object.prototype.hasOwnProperty.call(options, "max_completion_tokens")) {
-      options.max_completion_tokens = Math.min(700, Number(options.max_completion_tokens) || 700);
-    } else {
-      options.max_tokens = Math.min(700, Number(options.max_tokens) || 700);
+    for (const selectedModel of candidates) {
+      try {
+        const options = buildRequestOptions(selectedModel, messages, "low", false);
+        if (Object.prototype.hasOwnProperty.call(options, "max_completion_tokens")) {
+          options.max_completion_tokens = Math.min(700, Number(options.max_completion_tokens) || 700);
+        } else {
+          options.max_tokens = Math.min(700, Number(options.max_tokens) || 700);
+        }
+        const result = await runModel(selectedModel, options);
+        const reply = extractReply(result);
+        if (typeof reply === "string" && reply.trim()) {
+          return { role, model: selectedModel, content: reply.trim().slice(0, 3500) };
+        }
+      } catch {
+      }
     }
-    const result = await runModel(model, options);
-    const reply = extractReply(result);
-    return typeof reply === "string" && reply.trim() ? { role, content: reply.trim().slice(0, 3500) } : null;
+    return null;
   });
   const settled = await Promise.allSettled(tasks);
   const findings = settled.filter((item) => item.status === "fulfilled" && item.value).map((item) => item.value);
@@ -2785,6 +2796,48 @@ async function crawlWithBrowserRun(options = {}) {
   };
 }
 
+// src/voice/elevenlabs-tts.mjs
+var ELEVENLABS_API = "https://api.elevenlabs.io/v1/text-to-speech/";
+function validateVoiceId(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{3,100}$/.test(value);
+}
+async function synthesizeWithElevenLabs({
+  env,
+  text,
+  language = "ar-EG",
+  fetchImpl = fetch
+} = {}) {
+  const cleanText2 = typeof text === "string" ? text.trim() : "";
+  if (!cleanText2 || cleanText2.length > 5e3) throw new Error("Invalid TTS text.");
+  if (!env?.ELEVENLABS_API_KEY || !validateVoiceId(env?.ELEVENLABS_VOICE_ID)) {
+    throw new Error("ElevenLabs TTS is not configured.");
+  }
+  const locale = typeof language === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(language) ? language : "ar-EG";
+  const url = ELEVENLABS_API + encodeURIComponent(env.ELEVENLABS_VOICE_ID) + "?output_format=mp3_44100_128";
+  const response = await fetchImpl(url, {
+    method: "POST",
+    headers: {
+      "xi-api-key": env.ELEVENLABS_API_KEY,
+      "Content-Type": "application/json",
+      "Accept": "audio/mpeg"
+    },
+    body: JSON.stringify({
+      text: cleanText2,
+      model_id: "eleven_multilingual_v2",
+      language_code: locale.slice(0, 2),
+      voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.2, use_speaker_boost: true }
+    }),
+    signal: AbortSignal.timeout(25e3)
+  });
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => "")).slice(0, 300);
+    throw new Error("ElevenLabs TTS HTTP " + response.status + (detail ? ": " + detail : ""));
+  }
+  const contentType = response.headers.get("Content-Type") || "";
+  if (!contentType.toLowerCase().includes("audio/")) throw new Error("ElevenLabs returned a non-audio response.");
+  return { response, provider: "elevenlabs_multilingual_v2", language: locale, contentType };
+}
+
 // src/auth/session-core.js
 function base64url(bytes) {
   let binary = "";
@@ -2921,7 +2974,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.5";
+var VERSION = "12.6";
 var ALLOWED_ORIGINS = /* @__PURE__ */ new Set([
   "http://127.0.0.1:8080",
   "http://localhost:8080",
@@ -4249,6 +4302,11 @@ async function generateReply(env, messages, context, options = {}) {
       specialistTeam = await runBoundedSpecialistAgents({
         runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
         model: candidates[0],
+        modelsForRole: (role) => {
+          const preferredTag = role === "programmer" ? "code" : role === "researcher" || role === "analyst" || role === "reviewer" ? "reasoning" : role === "vision" ? "vision" : role === "calculator" ? "fast" : "general";
+          const preferred = MODEL_REGISTRY.filter((item) => item.tags.includes(preferredTag)).sort((a, b) => b.priority - a.priority).map((item) => item.id);
+          return preferred.filter((id) => candidates.includes(id));
+        },
         conversation,
         roles: specialistRoles,
         buildRequestOptions: getModelRequestOptions,
@@ -4468,9 +4526,18 @@ function getVoiceProviderStatus(env) {
       name: "Cloudflare Workers AI Whisper",
       mode: "cloud speech-to-text",
       sttConfigured: Boolean(env.AI),
-      ttsConfigured: false,
-      configured: Boolean(env.AI),
+      ttsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+      configured: Boolean(env.AI) || Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
       freeTier: true
+    },
+    {
+      id: "elevenlabs_multilingual_tts",
+      name: "ElevenLabs Multilingual TTS",
+      mode: "optional cloud text-to-speech",
+      sttConfigured: false,
+      ttsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+      configured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+      freeTier: false
     },
     {
       id: "browser_speech",
@@ -4576,10 +4643,21 @@ async function synthesizeVoice(env, body) {
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text || text.length > 5e3) throw new EchoError("\u0627\u0644\u0646\u0635 \u0627\u0644\u0635\u0648\u062A\u064A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u0637\u0648\u064A\u0644 \u062C\u062F\u064B\u0627.");
   const locale = typeof body.language === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.language) ? body.language : "ar-EG";
-  throw new EchoError(
-    locale.toLowerCase().startsWith("ar") ? "\u062A\u062D\u0648\u064A\u0644 \u0627\u0644\u0631\u062F \u0627\u0644\u0639\u0631\u0628\u064A \u0625\u0644\u0649 \u0635\u0648\u062A \u0633\u062D\u0627\u0628\u064A \u0645\u062C\u0627\u0646\u064A \u063A\u064A\u0631 \u0645\u062A\u0627\u062D \u062D\u0627\u0644\u064A\u064B\u0627\u061B \u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0635\u0648\u062A \u0627\u0644\u0639\u0631\u0628\u064A \u0627\u0644\u0645\u062A\u0627\u062D \u0641\u064A \u0627\u0644\u0645\u062A\u0635\u0641\u062D." : "\u0644\u0627 \u064A\u0648\u062C\u062F \u0645\u062D\u0631\u0643 \u062A\u062D\u0648\u064A\u0644 \u0646\u0635 \u0625\u0644\u0649 \u0635\u0648\u062A \u0633\u062D\u0627\u0628\u064A \u0645\u062C\u0627\u0646\u064A \u0645\u064F\u0647\u064A\u0623. \u0627\u0633\u062A\u062E\u062F\u0645 \u0635\u0648\u062A \u0627\u0644\u0645\u062A\u0635\u0641\u062D.",
-    503
-  );
+  if (!env.ELEVENLABS_API_KEY || !env.ELEVENLABS_VOICE_ID) {
+    throw new EchoError(
+      "\u062E\u062F\u0645\u0629 \u0627\u0644\u0635\u0648\u062A \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u063A\u064A\u0631 \u0645\u0647\u064A\u0623\u0629. \u0623\u0636\u0641 ELEVENLABS_API_KEY \u0648ELEVENLABS_VOICE_ID \u0623\u0648 \u0627\u0633\u062A\u062E\u062F\u0645 \u0635\u0648\u062A \u0627\u0644\u0645\u062A\u0635\u0641\u062D.",
+      503
+    );
+  }
+  try {
+    return await synthesizeWithElevenLabs({ env, text, language: locale });
+  } catch (error) {
+    console.error("ECHO cloud TTS failed:", String(error?.message || error).slice(0, 220));
+    throw new EchoError(
+      "\u062A\u0639\u0630\u0631 \u0625\u0646\u0634\u0627\u0621 \u0627\u0644\u0635\u0648\u062A \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u062D\u0627\u0644\u064A\u064B\u0627. \u064A\u0645\u0643\u0646\u0643 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629 \u0627\u0644\u0646\u0635\u064A\u0629 \u0623\u0648 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0635\u0648\u062A \u0627\u0644\u0645\u062A\u0635\u0641\u062D.",
+      502
+    );
+  }
 }
 var worker_cloudflare_editor_default = {
   async fetch(request, env, ctx) {
@@ -4722,7 +4800,8 @@ var worker_cloudflare_editor_default = {
         shardBindingsRequired: 9,
         newAccountShardingReady: configuredShardCount(env) === 9,
         conversationSync: true,
-        voice: "cloudflare-whisper-with-browser-tts-fallback",
+        voice: "cloudflare-whisper-with-optional-elevenlabs-cloud-tts-and-browser-fallback",
+        cloudTtsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
         audioStorage: false,
         imageStorage: false,
         evolutionConnection: Boolean(
