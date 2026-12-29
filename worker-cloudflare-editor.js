@@ -143,6 +143,43 @@ async function inspectEvolutionHealth(env) {
   }
 }
 
+function sanitizeB2DiagnosticText(value) {
+  return String(value || "")
+    .replace(/[\\u0000-\\u001f\\u007f]/g, " ")
+    .replace(/https?:\\/\\/[^\\s"'<>]+/gi, "[url]")
+    .replace(/X-Amz-[A-Za-z0-9-]+=[^&\\s]+/gi, "[signed]")
+    .replace(/(?:AWS4-HMAC-SHA256|Signature)=?[^&\\s]*/gi, "[signature]")
+    .replace(/(?:AKIA|ASIA)[A-Z0-9]{12,}/g, "[key]")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
+async function getB2ResponseDiagnostic(response, stage) {
+  let body = "";
+  if (response && response.status !== 403 && response.status !== 404) {
+    try { body = (await response.text()).slice(0, 4096); } catch {}
+  } else if (response) {
+    try { body = (await response.text()).slice(0, 4096); } catch {}
+  }
+  const tag = name => {
+    const match = body.match(new RegExp("<" + name + ">([\\s\\S]*?)</" + name + ">", "i"));
+    return match ? sanitizeB2DiagnosticText(match[1].replace(/<[^>]*>/g, "")) : "";
+  };
+  const requestId = sanitizeB2DiagnosticText(
+    response?.headers?.get("x-amz-request-id") ||
+    response?.headers?.get("x-bz-request-id") ||
+    ""
+  );
+  return {
+    stage,
+    status: Number(response?.status) || null,
+    code: tag("Code") || null,
+    message: tag("Message") || null,
+    requestId: requestId || null
+  };
+}
+
 async function inspectFileStorageHealth(env) {
   const targets = [
     { name: "primary", db: env.DB },
@@ -2955,24 +2992,49 @@ export default {
         const fileId = crypto.randomUUID();
         const objectKey = visitorId + "/" + fileId;
         await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes: bytes.byteLength });
+        let b2Stage = "presign_put";
         try {
           const uploadUrl = await createB2PresignedUrl(env, "PUT", objectKey, 300);
+          b2Stage = "put";
           const uploaded = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
-          if (!uploaded.ok) throw new Error("B2 PUT failed (" + uploaded.status + ")");
+          if (!uploaded.ok) {
+            const diagnostic = await getB2ResponseDiagnostic(uploaded, b2Stage);
+            throw Object.assign(new Error("B2 provider rejected upload"), { b2Diagnostic: diagnostic });
+          }
+          b2Stage = "presign_head";
           const headUrl = await createB2PresignedUrl(env, "HEAD", objectKey, 120);
+          b2Stage = "head";
           const head = await fetch(headUrl, { method: "HEAD" });
-          const actualSize = Number(head.headers.get("Content-Length"));
-          if (!head.ok || !Number.isSafeInteger(actualSize) || actualSize !== bytes.byteLength) {
+          if (!head.ok) {
+            const diagnostic = await getB2ResponseDiagnostic(head, b2Stage);
+            throw Object.assign(new Error("B2 object HEAD request failed"), { b2Diagnostic: diagnostic });
+          }
+          const rawSize = head.headers.get("Content-Length");
+          const actualSize = rawSize === null ? NaN : Number(rawSize);
+          if (!Number.isSafeInteger(actualSize) || actualSize !== bytes.byteLength) {
+            const diagnostic = {
+              stage: "head_verify",
+              status: head.status,
+              expectedSize: bytes.byteLength,
+              actualSize: Number.isSafeInteger(actualSize) ? actualSize : null
+            };
             const cleanupUrl = await createB2PresignedUrl(env, "DELETE", objectKey, 120);
             await fetch(cleanupUrl, { method: "DELETE" }).catch(() => null);
-            throw new Error("B2 object verification failed");
+            throw Object.assign(new Error("B2 object size verification failed"), { b2Diagnostic: diagnostic });
           }
+          b2Stage = "mark_ready";
           await markFileReady(env, visitorId, fileId);
           return json({ service: "ECHO", fileId, fileName, contentType, sizeBytes: actualSize, ready: true }, 200, origin);
         } catch (error) {
           await removePendingFileRecord(env, visitorId, fileId).catch(() => null);
-          console.error("B2 upload:", error?.message || error);
-          throw new EchoError("تعذر رفع الملف إلى التخزين السحابي. تحقق من إعداد B2 ثم حاول مجددًا.", 502);
+          const diagnostic = error?.b2Diagnostic || {
+            stage: b2Stage,
+            status: null,
+            code: "LOCAL_OR_SIGNING_ERROR",
+            errorType: error?.name || "Error"
+          };
+          console.error("B2 upload diagnostic:", JSON.stringify(diagnostic));
+          throw new EchoError("تعذر رفع الملف إلى التخزين السحابي. رمز التشخيص: " + b2Stage + ". أعد المحاولة، وإذا تكرر الخطأ أرسل الرمز للدعم.", 502);
         }
       }
 
