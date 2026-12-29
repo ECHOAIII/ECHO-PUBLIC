@@ -52,8 +52,8 @@ if (html.includes("حتى 5MB لكل ملف")) {
 for (const localProcessor of ["createEchoOcrWorker", "ocrImageSourceDetailed", "extractFile(file)", "tesseract_local_ar_en", "browser_parser"]) {
   if (html.includes(localProcessor)) throw new Error("Local file analysis code must not be used: " + localProcessor);
 }
-if (!html.includes('cloudPost("/files/analyze-image"') || !html.includes('cloudPost("/files/extract-text"')) {
-  throw new Error("Images and documents must be analyzed by ECHO cloud endpoints only.");
+if (!html.includes('cloudPost("/files/analyze-images"') || !html.includes('cloudPost("/files/extract-text"')) {
+  throw new Error("Image batches and documents must be analyzed by ECHO cloud endpoints only.");
 }
 if (!html.includes("visual.ocrText") || !html.includes("النص المستخرج بواسطة OCR السحابي")) {
   throw new Error("Image attachments must include cloud OCR output when text is detected.");
