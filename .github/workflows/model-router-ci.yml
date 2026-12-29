@@ -8,7 +8,9 @@ on:
       - "wrangler.jsonc"
       - "scripts/test-model-router.mjs"
       - "src/research/search-intent.mjs"
-      - "src/brain/orchestrator.js"\n      - "src/brain/evidence-trust.js"\n      - "scripts/test-evidence-trust.mjs"
+      - "src/brain/orchestrator.js"
+      - "src/brain/evidence-trust.js"
+      - "scripts/test-evidence-trust.mjs"
       - "scripts/test-search-intent.mjs"
       - "scripts/test-streaming-voice-contract.mjs"
       - "src/vision/**"
@@ -44,7 +46,9 @@ jobs:
         run: node --check src/vision/moondream.js
       - name: Test Moondream point and object detection
         run: node scripts/test-moondream-vision.mjs
-      - name: Test unified evidence and provenance ledger\n        run: node scripts/test-evidence-trust.mjs\n      - name: Test memory candidate matching
+      - name: Test unified evidence and provenance ledger
+        run: node scripts/test-evidence-trust.mjs
+      - name: Test memory candidate matching
         run: node scripts/test-memory-candidate-matcher.mjs
       - name: Test Arabic social intent and web search routing
         run: node scripts/test-search-intent.mjs
