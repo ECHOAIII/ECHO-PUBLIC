@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { isConversationalMessage, shouldSearchWeb } from "../src/research/search-intent.mjs";
+import { classifyConversationMessage, isConversationalMessage, shouldSearchWeb } from "../src/research/search-intent.mjs";
 
 const yes = [
   "ابحث عن نتيجة الزمالك ضد بيراميدز",
@@ -51,10 +51,31 @@ const no = [
   "انت عامل ايه؟",
   "How are you?",
   "Hello!",
-  "Thanks!"
+  "Thanks!",
+  "كمل",
+  "كمّل من حيث توقفنا",
+  "تابع",
+  "وضح أكتر",
+  "اشرح أكثر",
+  "مش فاهم",
+  "ازاي يعني؟",
+  "طب وبعدين؟",
+  "وإنت؟",
+  "وانت؟",
+  "تمام كمل",
+  "قول تاني",
+  "اختصر",
+  "بالتفصيل",
+  "continue",
+  "tell me more"
 ];
 for (const value of no) assert.equal(shouldSearchWeb(value), false, "Expected no search: " + value);
-for (const value of no.slice(7)) assert.equal(isConversationalMessage(value), true, "Expected social: " + value);
+for (const value of no.slice(7)) assert.equal(isConversationalMessage(value), true, "Expected conversational: " + value);
+for (const value of ["كمل", "تابع", "وضح أكتر", "وإنت؟", "طب وبعدين؟"]) assert.equal(classifyConversationMessage(value), "follow_up");
+assert.equal(classifyConversationMessage("إزيك؟"), "greeting");
+assert.equal(classifyConversationMessage("شكرا"), "acknowledgement");
+assert.equal(classifyConversationMessage("ما هو الذكاء الاصطناعي؟"), null);
+assert.equal(classifyConversationMessage("ليه أسعار الذهب ارتفعت اليوم؟"), null);
 
 assert.equal(isConversationalMessage("إيه أخبارك؟ ابحث عن أخبار التكنولوجيا"), false);
 assert.equal(shouldSearchWeb("إيه أخبارك؟ ابحث عن أخبار التكنولوجيا"), true);

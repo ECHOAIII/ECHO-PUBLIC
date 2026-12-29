@@ -22,6 +22,7 @@ export function planCognition(input = {}) {
   const imageCount = Math.max(0, Math.min(10, Number(input.imageCount) || 0));
   const memoryConsent = input.memoryConsent === true;
   const socialConversation = input.socialConversation === true;
+  const conversationKind = ["greeting", "acknowledgement", "follow_up"].includes(input.conversationKind) ? input.conversationKind : null;
   const webSearchRequested = input.webSearchRequested === true;
   const imageAnalysisRequested = imageCount > 0 && input.imageAnalysisRequested === true && input.imageAnalysisConsent === true;
   const tags = new Set(["general"]);
@@ -62,6 +63,7 @@ export function planCognition(input = {}) {
   // stack of generic warnings on every request.
   const constraints = [
     "لا تدّع تنفيذ أداة أو إجراء لم يحدث فعلياً.",
+    "لا تخترع عدد محركات البحث أو النتائج أو المصادر أو نسب النجاح أو زمن التنفيذ؛ اذكر هذه الأرقام فقط إذا كانت موجودة صراحةً في بيانات تنفيذ فعلية، وإلا فلا تذكرها.",
     "لا تكشف الأسرار أو بيانات المستخدم الخاصة."
   ];
   if (intent === "device_action") constraints.push("لا تنفذ أي إجراء على الجهاز من خلال خطة التفكير وحدها؛ يلزم مسار تنفيذ مصرح به ومحدود الصلاحيات.");
@@ -86,6 +88,7 @@ export function planCognition(input = {}) {
     } : { enabled: false, engines: [], persistentKnowledgeEnabled: false },
     constraints,
     socialConversation,
+    conversationKind,
     evidenceLevel: "heuristic_plan_not_model_confidence"
   };
 }
@@ -96,12 +99,15 @@ export function buildCognitionInstruction(plan) {
     "خطة توجيه داخلية مختصرة لمساعدتك في اختيار النهج؛ لا تفرض أسلوباً أو طولاً معيناً على إجابتك:",
     "نوع المهمة: " + String(plan.intent || "general_question"),
     "مستوى التعقيد التقديري: " + String(plan.complexity || "medium"),
-    ...(plan.socialConversation ? ["هذه رسالة اجتماعية قصيرة أو تحية: أجب بتحية طبيعية ومباشرة وبنفس لهجة المستخدم. لا تبحث على الإنترنت ولا تعرض مصادر أو تقارير أو قوائم أدوات؛ واصل الحوار ببساطة."] : []),
+    ...(plan.conversationKind === "greeting" ? ["هذه تحية أو سؤال اجتماعي: رد بتحية طبيعية ومباشرة وبلهجة المستخدم، ولا تحوّلها إلى بحث أو تقرير."] : []),
+    ...(plan.conversationKind === "acknowledgement" ? ["هذه مجاملة أو إقرار قصير: رد باختصار وبشكل طبيعي، ولا تضف شرحاً أو بحثاً لم يطلبه المستخدم."] : []),
+    ...(plan.conversationKind === "follow_up" ? ["هذه متابعة تعتمد على سياق الحوار: اربطها بآخر سؤال وإجابة في المحادثة، وأكمل من موضع التوقف دون إعادة الشرح من البداية. إذا كان مرجع الضمير أو المقصود غير واضح فعلاً، اسأل سؤال توضيح واحداً. لا تبحث على الإنترنت إلا إذا طلب المستخدم البحث صراحةً."] : []),
+    ...(plan.socialConversation && !plan.conversationKind ? ["هذه رسالة اجتماعية قصيرة: أجب طبيعياً وباختصار دون أدوات أو بحث."] : []),
     "الأدوات التي جُهز سياقها: " + ((Array.isArray(plan.plannedTools) && plan.plannedTools.length) ? plan.plannedTools.join(", ") : "لا توجد أدوات إضافية"),
     ...(plan.research?.enabled ? ["مسار البحث المتاح: تشغيل متوازٍ لمحركات " + (Array.isArray(plan.research.engines) ? plan.research.engines.join("، ") : "متعددة") + ". نجاح كل محرك وقراءة الصفحات يُحسم من نتائج التنفيذ الفعلية، وليس من هذه الخطة."] : []),
     ...(plan.research?.enabled && plan.research.persistentKnowledgeEnabled ? ["يمكن استرجاع المعرفة البحثية السابقة وحفظ مصادر البحث الجديدة وفق موافقة الذاكرة الحالية."] : []),
     ...(Array.isArray(plan.constraints) ? plan.constraints.map(item => "- " + String(item).slice(0, 300)) : []),
-    "هذه الخطة تقدير آلي وليست درجة ثقة أو دليلاً. استجب بحرية وبالأسلوب المناسب، مع عدم ادعاء تنفيذ شيء لم يحدث."
+    "هذه الخطة تقدير آلي وليست درجة ثقة أو دليلاً. استجب بحرية وبالأسلوب المناسب، مع عدم ادعاء تنفيذ شيء لم يحدث. لا تعرض تفاصيل داخلية عن المحركات أو الأدوات إلا إذا طلبها المستخدم."
   ];
   return lines.join("\n");
 }

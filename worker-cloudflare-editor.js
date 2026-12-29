@@ -46,7 +46,7 @@ import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReview
 import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
 import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
-import { shouldSearchWeb, isConversationalMessage } from "./src/research/search-intent.mjs";
+import { shouldSearchWeb, isConversationalMessage, classifyConversationMessage } from "./src/research/search-intent.mjs";
 import { crawlWithBrowserRun } from "./src/research/browser-run.mjs";
 import { synthesizeWithElevenLabs } from "./src/voice/elevenlabs-tts.mjs";
 import { extractRepairTracking, fetchRepairStatusFromEvolution, formatRepairStatusForChat } from "./src/evolution/repair-status.js";
@@ -3623,6 +3623,7 @@ if (path === "/tasks") {
 
         // Short social exchanges must stay conversational and must not trigger web research.
         // An explicit per-request search override still takes precedence.
+        const conversationKind = body.webSearch === true ? null : classifyConversationMessage(userText);
         const socialConversation = body.webSearch === true ? false : isConversationalMessage(userText);
         const webSearchEnabled = body.webSearch === false ? false : body.webSearch === true || (!socialConversation && shouldSearchWeb(userText));
 
@@ -3634,6 +3635,7 @@ if (path === "/tasks") {
           memoryConsent,
           webSearchRequested: webSearchEnabled,
           socialConversation,
+          conversationKind,
           imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
@@ -3882,7 +3884,15 @@ if (taskPlan?.intent === "research") {
   }
 }
 taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
-evidenceLedger = buildEvidenceLedger({ memories, attachments, imageAnalysis, webSearch, imageCount: images.length, calculationResult });
+evidenceLedger = buildEvidenceLedger({
+  memories, attachments, imageAnalysis, webSearch, priorResearch, memoryGraph,
+  imageCount: images.length, calculationResult,
+  interaction: {
+    voiceMode: body.voiceMode === true,
+    language: typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage) ? body.voiceLanguage.toLowerCase() : "auto",
+    dialect: typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "auto"
+  }
+});
 // SSE fast path: only uncomplicated text chats, with the regular JSON route as fallback.
 if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");

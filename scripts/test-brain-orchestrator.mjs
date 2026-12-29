@@ -43,7 +43,14 @@ assert.ok(device.constraints.some(x => x.includes("مسار تنفيذ مصرح"
 const noConsentMemory = planCognition({ text: "تذكر هذا", memoryConsent: false });
 assert.ok(!noConsentMemory.plannedTools.includes("memory_context"));
 
+const followUp = planCognition({ text: "كمل", socialConversation: true, conversationKind: "follow_up" });
+assert.equal(followUp.conversationKind, "follow_up");
+const followUpPrompt = buildCognitionInstruction(followUp);
+assert.ok(followUpPrompt.includes("آخر سؤال وإجابة"));
+assert.ok(followUpPrompt.includes("لا تبحث على الإنترنت إلا إذا طلب المستخدم البحث صراحةً"));
+
 const prompt = buildCognitionInstruction(allowedImage);
+assert.ok(prompt.includes("لا تخترع عدد محركات البحث أو النتائج أو المصادر"));
 assert.ok(prompt.includes("خطة توجيه داخلية"));
 assert.ok(prompt.includes("ليست درجة ثقة"));
 

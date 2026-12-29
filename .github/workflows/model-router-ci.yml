@@ -9,6 +9,9 @@ on:
       - "scripts/test-model-router.mjs"
       - "src/research/search-intent.mjs"
       - "src/brain/orchestrator.js"
+      - "src/brain/evidence-trust.js"
+      - "scripts/test-evidence-trust.mjs"
+      - "scripts/test-brain-orchestrator.mjs"
       - "scripts/test-search-intent.mjs"
       - "scripts/test-streaming-voice-contract.mjs"
       - "src/vision/**"
@@ -16,7 +19,7 @@ on:
       - "scripts/test-moondream-vision.mjs"
       - ".github/workflows/model-router-ci.yml"
   push:
-    branches: [main, echo-brain-fast-path]
+    branches: [main, echo-brain-fast-path, unified-evidence-context-v1]
     paths:
       - "worker-cloudflare-editor.js"
       - ".github/workflows/model-router-ci.yml"
@@ -44,6 +47,10 @@ jobs:
         run: node --check src/vision/moondream.js
       - name: Test Moondream point and object detection
         run: node scripts/test-moondream-vision.mjs
+      - name: Test unified evidence and provenance ledger
+        run: node scripts/test-evidence-trust.mjs
+      - name: Test central cognition and conversational follow-ups
+        run: node scripts/test-brain-orchestrator.mjs
       - name: Test memory candidate matching
         run: node scripts/test-memory-candidate-matcher.mjs
       - name: Test Arabic social intent and web search routing
