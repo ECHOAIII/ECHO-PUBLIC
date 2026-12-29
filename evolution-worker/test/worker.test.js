@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { createIncidentKey, incidentMaterial } from "../extensions/incident-correlation.js";
 import { createIncidentEvent, logIncidentEvent } from "../extensions/incident-history.js";
-import { claimRepairAttempt, finishRepairAttempt, repairGuardSnapshot } from "../extensions/repair-guard.js";
+import { claimRepairAttempt, finishRepairAttempt, previousRepairFingerprints, repairGuardSnapshot } from "../extensions/repair-guard.js";
 
 const secret = "test-evolution-secret-with-at-least-32-bytes";
 const env = { EVOLUTION_INGEST_SECRET: secret };
@@ -130,6 +130,17 @@ test("repair guard permits a new attempt after cooldown and rejects malformed ke
   assert.equal(finishRepairAttempt(key, "accepted", now + 1), true);
   assert.equal(claimRepairAttempt(key, now + 15 * 60 * 1000 + 2).allowed, true);
   assert.equal(repairGuardSnapshot().scope, "per-isolate-best-effort");
+});
+
+test("repair guard remembers prior proposal fingerprints for duplicate rejection", () => {
+  const key = "inc_cccccccccccccccccccc";
+  const fingerprint = "a".repeat(64);
+  const now = Date.now() + 500000;
+  assert.equal(claimRepairAttempt(key, now).allowed, true);
+  assert.equal(finishRepairAttempt(key, "failed", now + 1, fingerprint), true);
+  assert.deepEqual(previousRepairFingerprints(key), [fingerprint]);
+  assert.equal(claimRepairAttempt(key, now + 15 * 60 * 1000 + 2).allowed, true);
+  assert.equal(previousRepairFingerprints(key).includes(fingerprint), true);
 });
 
 test("health confirms isolated diagnostic-only mode", async () => {
