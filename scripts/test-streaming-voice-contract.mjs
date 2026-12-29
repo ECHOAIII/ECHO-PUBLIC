@@ -15,6 +15,7 @@ assert.ok(frontend.includes("queueVoiceStreamSpeech(data.text,false)"));
 assert.ok(frontend.includes('queueVoiceStreamSpeech("",true)'));
 assert.ok(frontend.includes("if(voiceMode&&reply&&!voiceStreamHandled)"));
 assert.ok(frontend.includes("function playVoiceStreamSpeechQueue()"));
+assert.ok(frontend.includes('if(/^[a-z]{2,3}(?:-[A-Z]{2})?$/i.test(candidate)&&candidate.toLowerCase()!=="und")return candidate;'));
 assert.ok(frontend.includes('Authorization:"Bearer "+sessionToken'));
 assert.ok(frontend.includes("audio.play()"));
 assert.ok(frontend.includes("speakText(cleanText,onEnd)"));
