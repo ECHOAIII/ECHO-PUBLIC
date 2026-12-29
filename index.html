@@ -2997,7 +2997,7 @@ function consumeEvolutionRepair(data){
    pendingRepairTracking=current;
    try{localStorage.setItem("echo_pending_repair_tracking",JSON.stringify(current))}catch(error){console.warn("Repair status save:",error)}
   }
-  if(["failed","deployment_verified","deployed_but_health_not_ready"].includes(status.status)||status.symptomResolution==="resolved")clearPendingRepairTracking();
+  if(["invalid","failed","deployment_verified","deployed_but_health_not_ready"].includes(status.status)||status.symptomResolution==="resolved")clearPendingRepairTracking();
   return changed||!current?status.userNotice:"";
  }
  const notice=data?.evolutionRepair?.userNotice;
@@ -3909,7 +3909,7 @@ async function requestReply(prepared){
   if(!reply)throw Error("لم يصل رد من ECHO");
   const repairNotice=consumeEvolutionRepair(data);
   if(pendingRepairTracking)void startRepairStatusPolling();
-  const visibleReply=repairNotice?reply+"\\n\\n**متابعة الإصلاح التلقائي:** "+repairNotice:reply;
+  const visibleReply=repairNotice?reply+"\n\n**متابعة الإصلاح التلقائي:** "+repairNotice:reply;
 
   $("typing")?.remove();
   addAssistant(visibleReply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null});
