@@ -1566,14 +1566,14 @@ async function signingKey(secret, date, region) {
   return hmac(c, "aws4_request");
 }
 function isFilebaseConfigured(env) {
-  return Boolean(env.FILEBASE_ACCESS_KEY_ID && env.FILEBASE_SECRET_ACCESS_KEY && env.FILEBASE_BUCKET_NAME);
+  return Boolean(String(env.FILEBASE_ACCESS_KEY_ID || "").trim() && String(env.FILEBASE_SECRET_ACCESS_KEY || "").trim() && String(env.FILEBASE_BUCKET_NAME || "").trim());
 }
 function isB2Configured(env) {
-  return Boolean(env.B2_KEY_ID && env.B2_APPLICATION_KEY && env.B2_BUCKET_NAME);
+  return Boolean(String(env.B2_KEY_ID || "").trim() && String(env.B2_APPLICATION_KEY || "").trim() && String(env.B2_BUCKET_NAME || "").trim());
 }
 function getConfig(env, provider) {
-  const f = provider === "filebase", keyId = f ? env.FILEBASE_ACCESS_KEY_ID : env.B2_KEY_ID, secret = f ? env.FILEBASE_SECRET_ACCESS_KEY : env.B2_APPLICATION_KEY, bucket = f ? env.FILEBASE_BUCKET_NAME : env.B2_BUCKET_NAME;
-  const endpoint = (f ? env.FILEBASE_ENDPOINT || "https://s3.filebase.io" : env.B2_ENDPOINT || "https://s3.us-east-005.backblazeb2.com").replace(/\/$/, ""), region = f ? env.FILEBASE_REGION || "auto" : env.B2_REGION || "us-east-005";
+  const f = provider === "filebase", keyId = String(f ? env.FILEBASE_ACCESS_KEY_ID || "" : env.B2_KEY_ID || "").trim(), secret = String(f ? env.FILEBASE_SECRET_ACCESS_KEY || "" : env.B2_APPLICATION_KEY || "").trim(), bucket = String(f ? env.FILEBASE_BUCKET_NAME || "" : env.B2_BUCKET_NAME || "").trim();
+  const endpoint = String(f ? env.FILEBASE_ENDPOINT || "https://s3.filebase.io" : env.B2_ENDPOINT || "https://s3.us-east-005.backblazeb2.com").trim().replace(/\/$/, ""), region = String(f ? env.FILEBASE_REGION || "auto" : env.B2_REGION || "us-east-005").trim();
   if (!keyId || !secret || !bucket) throw new Error(provider.toUpperCase() + " storage secrets are not configured.");
   const parsed = new URL(endpoint);
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("Object storage endpoint must be a clean HTTPS origin.");
@@ -5636,6 +5636,7 @@ var worker_cloudflare_editor_default = {
         const fileId = crypto.randomUUID();
         const objectKey = createNewStorageObjectKey(env, visitorId, fileId);
         await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes: bytes.byteLength });
+        const storageProvider = objectKey.startsWith("filebase/") ? "filebase" : "backblaze-b2";
         let b2Stage = "presign_put";
         try {
           const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
@@ -5677,7 +5678,7 @@ var worker_cloudflare_editor_default = {
             code: "LOCAL_OR_SIGNING_ERROR",
             errorType: error?.name || "Error"
           };
-          console.error("B2 upload diagnostic:", JSON.stringify(diagnostic));
+          console.error("Object storage upload diagnostic:", JSON.stringify({ provider: storageProvider, ...diagnostic }));
           const providerStatus = Number.isInteger(diagnostic.status) ? diagnostic.status : null;
           const providerCode = sanitizeB2DiagnosticText(diagnostic.code || (providerStatus ? "HTTP_" + providerStatus : diagnostic.code || "UNKNOWN"));
           const requestId = sanitizeB2DiagnosticText(diagnostic.requestId || "");
@@ -5687,7 +5688,7 @@ var worker_cloudflare_editor_default = {
             requestId ? "Request ID " + requestId : null
           ].filter(Boolean).join(" | ");
           throw new EchoError(
-            "\u062A\u0639\u0630\u0631 \u0631\u0641\u0639 \u0627\u0644\u0645\u0644\u0641 \u0625\u0644\u0649 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A. \u0627\u0644\u0645\u0631\u062D\u0644\u0629: " + b2Stage + ". \u062A\u0641\u0627\u0635\u064A\u0644 B2: " + visibleDetails + ". \u0623\u0631\u0633\u0644 \u0647\u0630\u0647 \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0644\u0644\u062F\u0639\u0645.",
+            "\u062A\u0639\u0630\u0631 \u0631\u0641\u0639 \u0627\u0644\u0645\u0644\u0641 \u0625\u0644\u0649 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A. \u0627\u0644\u0645\u0631\u062D\u0644\u0629: " + b2Stage + ". \u0645\u0632\u0648\u062F \u0627\u0644\u062A\u062E\u0632\u064A\u0646: " + storageProvider + ". \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644: " + visibleDetails + ". \u0623\u0631\u0633\u0644 \u0647\u0630\u0647 \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0644\u0644\u062F\u0639\u0645.",
             502
           );
         }
