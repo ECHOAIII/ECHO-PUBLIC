@@ -46,7 +46,7 @@ import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReview
 import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
 import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
-import { shouldSearchWeb, isConversationalMessage } from "./src/research/search-intent.mjs";
+import { shouldSearchWeb, isConversationalMessage, classifyConversationMessage } from "./src/research/search-intent.mjs";
 import { crawlWithBrowserRun } from "./src/research/browser-run.mjs";
 import { synthesizeWithElevenLabs } from "./src/voice/elevenlabs-tts.mjs";
 import { extractRepairTracking, fetchRepairStatusFromEvolution, formatRepairStatusForChat } from "./src/evolution/repair-status.js";
@@ -3623,6 +3623,7 @@ if (path === "/tasks") {
 
         // Short social exchanges must stay conversational and must not trigger web research.
         // An explicit per-request search override still takes precedence.
+        const conversationKind = body.webSearch === true ? null : classifyConversationMessage(userText);
         const socialConversation = body.webSearch === true ? false : isConversationalMessage(userText);
         const webSearchEnabled = body.webSearch === false ? false : body.webSearch === true || (!socialConversation && shouldSearchWeb(userText));
 
@@ -3634,6 +3635,7 @@ if (path === "/tasks") {
           memoryConsent,
           webSearchRequested: webSearchEnabled,
           socialConversation,
+          conversationKind,
           imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
