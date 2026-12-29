@@ -4270,6 +4270,8 @@ function cleanVoiceSpeechText(value){
 function resetVoiceStreamSpeech(cancelCurrent=false){
  voiceStreamGeneration++;voiceStreamQueue=[];voiceStreamBuffer="";voiceStreamSpeaking=false;voiceStreamFinished=false;voiceStreamResumeScheduled=false;
  if(cancelCurrent&&window.speechSynthesis)window.speechSynthesis.cancel();
+ if(cancelCurrent&&activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio.pause();activeVoiceAudio.removeAttribute("src");activeVoiceAudio=null}
+ if(cancelCurrent&&activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
 }
 function scheduleVoiceStreamResume(token){
  if(voiceStreamResumeScheduled)return;
@@ -4284,19 +4286,51 @@ function scheduleVoiceStreamResume(token){
  };
  setTimeout(resume,180);
 }
-function playVoiceStreamSpeechQueue(){
+async function playVoiceStreamSpeechQueue(){
  if(voiceStreamSpeaking||!voiceMode)return;
  const token=voiceStreamGeneration;
  const next=voiceStreamQueue.shift();
- if(!next){if(voiceStreamFinished&&!voiceStreamBuffer.trim())scheduleVoiceStreamResume(token);return;}
- if(!window.speechSynthesis){voiceStreamQueue=[];if(voiceStreamFinished)scheduleVoiceStreamResume(token);return;}
+ if(!next){if(voiceStreamFinished&&!voiceStreamBuffer.trim())scheduleVoiceStreamResume(token);return}
  voiceStreamSpeaking=true;
- const utterance=new SpeechSynthesisUtterance(next);
- utterance.lang=getVoiceRecognitionLanguage();utterance.rate=1;utterance.pitch=1;
- utterance.onstart=()=>{if(token===voiceStreamGeneration&&voiceMode)setVoiceState("ECHO يتحدث الآن","يتم تشغيل الرد أثناء وصول النص.","speaking")};
- const advance=()=>{if(token!==voiceStreamGeneration)return;voiceStreamSpeaking=false;playVoiceStreamSpeechQueue()};
- utterance.onend=advance;utterance.onerror=advance;
- try{window.speechSynthesis.speak(utterance)}catch(error){console.warn("ECHO streaming speech:",error);advance();}
+ const advance=()=>{
+  if(token!==voiceStreamGeneration)return;
+  if(activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio=null}
+  if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
+  voiceStreamSpeaking=false;void playVoiceStreamSpeechQueue();
+ };
+ const browserFallback=()=>{
+  if(token!==voiceStreamGeneration)return;
+  if(!window.speechSynthesis){advance();return}
+  const utterance=new SpeechSynthesisUtterance(next);
+  utterance.lang=getVoiceRecognitionLanguage();utterance.rate=1;utterance.pitch=1;
+  utterance.onstart=()=>{if(token===voiceStreamGeneration&&voiceMode)setVoiceState("ECHO يتحدث الآن","الصوت الاحتياطي يعمل.","speaking")};
+  utterance.onend=advance;utterance.onerror=advance;
+  try{window.speechSynthesis.speak(utterance)}catch(error){console.warn("ECHO browser TTS fallback:",error);advance()}
+ };
+ try{
+  setVoiceState("أجهز الرد الصوتي","يتم توليد صوت ECHO سحابيًا أثناء استمرار كتابة الرد.","speaking");
+  const response=await fetch(API_URL+"/voice/synthesize",{
+   method:"POST",
+   headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},
+   body:JSON.stringify({text:next,language:getVoiceRecognitionLanguage(),voice:"Zephyr"})
+  });
+  if(!response.ok)throw Error("cloud_tts_http_"+response.status);
+  const type=response.headers.get("content-type")||"";
+  if(!type.includes("audio/"))throw Error("invalid_cloud_tts_response");
+  const blob=await response.blob();
+  if(!blob.size)throw Error("empty_cloud_tts_audio");
+  if(token!==voiceStreamGeneration||!voiceMode)return;
+  activeVoiceObjectUrl=URL.createObjectURL(blob);
+  const audio=new Audio(activeVoiceObjectUrl);activeVoiceAudio=audio;
+  audio.onended=advance;
+  audio.onerror=()=>{if(token!==voiceStreamGeneration)return;browserFallback()};
+  await audio.play();
+  if(token===voiceStreamGeneration&&voiceMode)setVoiceState("ECHO يتحدث الآن","الصوت السحابي يعمل بينما يستمر تجهيز بقية الرد.","speaking");
+ }catch(error){
+  if(token!==voiceStreamGeneration||!voiceMode)return;
+  console.warn("ECHO cloud streaming TTS fallback:",String(error?.message||error).slice(0,180));
+  browserFallback();
+ }
 }
 function queueVoiceStreamSpeech(delta="",final=false){
  if(!voiceMode)return;
