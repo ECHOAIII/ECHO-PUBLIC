@@ -2642,6 +2642,18 @@ function extractReadablePage(html, fallbackTitle, query) {
   return { title: title || fallbackTitle || "\u0635\u0641\u062D\u0629 \u0648\u064A\u0628", text, relevance };
 }
 
+// src/research/search-intent.mjs
+var EXPLICIT_SEARCH = /(?:ابحث|ابحث\s+لي|دور\s+على|دوّر\s+على|هات\s+مصادر|مصادر\s+موثوقة|اعثر\s+على|فتش\s+عن|افتح\s+الرابط|افتح\s+الموقع|تحقق\s+من|تأكد\s+من|قارن\s+(?:ال)?أسعار|قارن\s+(?:ال)?اسعار|أسعار\s+.*(?:حالي|اليوم|الآن)|اسعار\s+.*(?:حالي|اليوم|الان)|نتيجة|مباراة|ماتش|الدوري|مواعيد\s+المباريات|ترتيب\s+الدوري|الأخبار|اخبار|أخبار|آخر\s+الأخبار|احدث\s+الأخبار|أحدث\s+الأخبار|ماذا\s+يحدث|ما\s+الذي\s+يحدث|فيه\s+ايه\s+في|فيه\s+إيه\s+في|ايه\s+اللي\s+بيحصل|إيه\s+اللي\s+بيحصل|أحداث|احداث|آخر\s+تطورات|اخر\s+تطورات|الآن|حاليًا|حالياً|الحالي|الحالية|القادمة|القادم|المقبل|بكرة|غدًا|غدا|امبارح|أمس|هذا\s+الأسبوع|هذا\s+الشهر|آخر\s+تحديث|أحدث\s+إصدار|النسخة\s+الأحدث|مباشر|كم\s+سعر|سعر\s+الآن|سعر\s+حالي|حالة\s+الطقس|الطقس\s+اليوم|current|currently|latest|recent|today|tonight|tomorrow|yesterday|upcoming|this\s+week|this\s+month|right\s+now|live|what\s+happened|what(?:'|’)s\s+happening|who\s+won|breaking\s+news|recent\s+news|price(?:s)?|exchange\s+rate|weather|forecast|score|match\s+result|standings|fixtures|schedule|stock\s+price|newest\s+version|latest\s+release|as\s+of\s+20(?:2[5-9]|3[0-9])|\b20(?:2[5-9]|3[0-9])\b)/iu;
+var SEARCH_OPT_OUT = /(?:بدون\s+بحث|من\s+معرفتك\s+فقط|لا\s+تبحث|متبحثش|مش\s+عايز\s+بحث|دون\s+الإنترنت|دون\s+الانترنت|بدون\s+إنترنت|بدون\s+انترنت|no\s+web\s+search|do\s+not\s+search|without\s+(?:web|internet))/iu;
+function shouldSearchWeb(value, options = {}) {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) return false;
+  if (SEARCH_OPT_OUT.test(text)) return false;
+  if (options.force === true) return true;
+  if (/https?:\/\/[^\s<>"']+/iu.test(text)) return true;
+  return EXPLICIT_SEARCH.test(text);
+}
+
 // src/auth/session-core.js
 function base64url(bytes) {
   let binary = "";
@@ -2778,7 +2790,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.3";
+var VERSION = "12.4";
 var ALLOWED_ORIGINS = /* @__PURE__ */ new Set([
   "http://127.0.0.1:8080",
   "http://localhost:8080",
@@ -3836,7 +3848,7 @@ async function planResearchQueries(env, userText) {
   const query = String(userText || "").replace(/\s+/g, " ").trim().slice(0, 500);
   return query ? [query] : [];
 }
-async function searchWebWithGemini(env, userText) {
+async function searchPublicWeb(env, userText) {
   const startedAt = Date.now();
   try {
     const queries = await planResearchQueries(env, userText);
@@ -4515,7 +4527,9 @@ var worker_cloudflare_editor_default = {
         imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function"),
         imageAnalysisModel: "@cf/moondream/moondream3.1-9B-A2B",
         imageGeneration: Boolean(env.GEMINI_API_KEY),
-        webSearch: Boolean(env.GEMINI_API_KEY),
+        webSearch: true,
+        webSearchMode: "automatic-intent-gated-multi-engine-public-web",
+        webSearchRequiresGemini: false,
         deepReasoning: true,
         reasoningModel: REASONING_MODEL,
         modelRouter: {
@@ -4525,7 +4539,9 @@ var worker_cloudflare_editor_default = {
           complexTaskModel: REASONING_MODEL,
           automaticFallback: true,
           manager: true,
-          freeTierOnly: true,
+          freeTierOnly: false,
+          freeAllowanceSharedAcrossWorkersAIModels: true,
+          availability: "catalog-candidates-not-live-probed",
           modelCount: MODEL_REGISTRY.length,
           models: MODEL_REGISTRY.map(({ id, role, tags }) => ({ id, role, tags }))
         },
@@ -5174,7 +5190,7 @@ var worker_cloudflare_editor_default = {
           );
         }
         const memoryConsent = body.memoryConsent === true;
-        const webSearchEnabled = true;
+        const webSearchEnabled = body.webSearch === false ? false : body.webSearch === true || shouldSearchWeb(userText);
         const cognitionPlan = planCognition({
           text: userText,
           voiceMode: body.voiceMode === true,
@@ -5246,7 +5262,7 @@ var worker_cloudflare_editor_default = {
             description: "",
             warning: images.length ? "\u0644\u0645 \u064A\u062A\u0645 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631 \u0644\u0623\u0646\u0643 \u0644\u0645 \u062A\u0645\u0646\u062D \u0645\u0648\u0627\u0641\u0642\u0629 \u0645\u0633\u062A\u0642\u0644\u0629 \u0639\u0644\u0649 \u0625\u0631\u0633\u0627\u0644\u0647\u0627 \u0625\u0644\u0649 Cloudflare AI." : ""
           }),
-          webSearchEnabled ? searchWebWithGemini(env, userText) : Promise.resolve({ text: "", sources: [], warning: "" })
+          webSearchEnabled ? searchPublicWeb(env, userText) : Promise.resolve({ text: "", sources: [], warning: "" })
         ]);
         const priorResearch = memoryConsent ? await retrieveResearchKnowledge(env, visitorId, userText, 5).catch((error) => {
           console.warn("Research knowledge retrieval:", error?.message || error);
