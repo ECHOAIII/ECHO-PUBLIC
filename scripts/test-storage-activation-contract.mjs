@@ -13,6 +13,11 @@ assert.match(worker, /b2Stage = "presign_head"/);
 assert.match(worker, /b2Stage = "head"/);
 assert.match(worker, /b2Stage = "mark_ready"/);
 assert.match(worker, /B2 upload diagnostic:/);
+assert.match(worker, /Details B2|تفاصيل B2/);
+assert.match(worker, /providerStatus/);
+assert.match(worker, /providerCode/);
+assert.match(worker, /Request ID/);
+
 assert.match(worker, /LOCAL_OR_SIGNING_ERROR/);
 assert.doesNotMatch(worker, /console\.error\("B2 upload:", error\?\.message/);
 
