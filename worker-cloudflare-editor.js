@@ -43,6 +43,7 @@ import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
 import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
 import { shouldSearchWeb } from "./src/research/search-intent.mjs";
+import { crawlWithBrowserRun } from "./src/research/browser-run.mjs";
 import {
   base64url,
   randomToken,
@@ -1486,9 +1487,45 @@ async function searchPublicWeb(env, userText) {
     }))
       .filter(item => item.direct || item.relevance.relevant)
       .sort((a, b) => Number(b.direct) - Number(a.direct) || b.relevance.score - a.relevance.score);
-    const firstPages = (await Promise.all(rankedCandidates.slice(0, 12).map(item => fetchPublicPage(item.url, queries[0])))).filter(Boolean)
+    let firstPages = (await Promise.all(rankedCandidates.slice(0, 12).map(item => fetchPublicPage(item.url, queries[0])))).filter(Boolean)
       .sort((a, b) => b.relevanceScore - a.relevanceScore)
       .slice(0, 5);
+
+    // Optional rendered-browser fallback for JavaScript-heavy publishers.
+    // Browser Run honors robots.txt and Content Signals; it is never treated as available unless credentials exist.
+    let browserRunStatus = "not_configured";
+    if (firstPages.length < 2 && env.BROWSER_RUN_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID && rankedCandidates.length) {
+      const browserTarget = rankedCandidates.find(item => !firstPages.some(page => page.url === item.url));
+      if (browserTarget) {
+        const rendered = await crawlWithBrowserRun({
+          accountId: env.CLOUDFLARE_ACCOUNT_ID,
+          apiToken: env.BROWSER_RUN_API_TOKEN,
+          url: browserTarget.url,
+          limit: 4,
+          depth: 1,
+          attempts: 4,
+          delayMs: 800
+        });
+        browserRunStatus = rendered.status;
+        const renderedPages = (rendered.records || []).map(record => {
+          const relevance = scoreResearchRelevance(queries[0], record.title + " " + record.text);
+          return relevance.relevant ? {
+            title: record.title,
+            url: record.url,
+            text: record.text,
+            relevanceScore: relevance.score,
+            matchedTerms: relevance.matched,
+            links: [],
+            evidenceType: "browser_rendered_page"
+          } : null;
+        }).filter(Boolean);
+        firstPages = [...firstPages, ...renderedPages]
+          .filter((page, index, all) => all.findIndex(other => other.url === page.url) === index)
+          .sort((a, b) => b.relevanceScore - a.relevanceScore)
+          .slice(0, 5);
+      }
+      searchDiagnostics.push({ engine: "Cloudflare Browser Run", ok: browserRunStatus === "completed", status: browserRunStatus, resultCount: firstPages.filter(page => page.evidenceType === "browser_rendered_page").length, error: "" });
+    }
     const snippetEvidence = firstPages.length ? [] : rankedCandidates
       .filter(item => item.snippet && item.snippet.length >= 35)
       .filter(item => scoreResearchRelevance(queries[0], item.title + " " + item.snippet).relevant)
@@ -1504,7 +1541,7 @@ async function searchPublicWeb(env, userText) {
       followUpPages = (await Promise.all(discovered.slice(0, 4).map(item => fetchPublicPage(item.url, queries[0])))).filter(Boolean);
     }
     const successful = [...firstPages, ...followUpPages].slice(0, 7);
-    const sources = successful.map(page => ({ title: page.title, url: page.url }));
+    const sources = successful.map(page => ({ title: page.title, url: page.url, ...(page.evidenceType ? { evidenceType: page.evidenceType } : {}) }));
     const documents = successful.map(page => ({
       title: page.title,
       url: page.url,
@@ -2378,6 +2415,12 @@ export default {
         webSearch: true,
         webSearchMode: "automatic-intent-gated-multi-engine-public-web",
         webSearchRequiresGemini: false,
+        browserRun: {
+          configured: Boolean(env.BROWSER_RUN_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID),
+          mode: "optional-rendered-crawl-fallback",
+          respectsRobotsAndContentSignals: true,
+          requiresBrowserRunApiToken: true
+        },
         deepReasoning: true,
         reasoningModel: REASONING_MODEL,
         modelRouter: {
