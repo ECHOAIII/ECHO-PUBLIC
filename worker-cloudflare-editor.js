@@ -11,7 +11,7 @@ import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } 
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
-import { createObjectStoragePresignedUrl, createNewStorageObjectKey, getFilebaseConfigurationStatus, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
+import { createObjectStoragePresignedUrl, createFilebaseSignedPutRequest, createNewStorageObjectKey, getFilebaseConfigurationStatus, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
 import {
   createPendingFile,
   getOwnedFile,
@@ -3002,9 +3002,15 @@ export default {
         const filebaseConfigStatus = getFilebaseConfigurationStatus(env);
         let b2Stage = "presign_put";
         try {
-          const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
           b2Stage = "put";
-          const uploaded = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
+          let uploaded;
+          if (storageProvider === "filebase") {
+            const signedPut = await createFilebaseSignedPutRequest(env, objectKey, bytes, contentType);
+            uploaded = await fetch(signedPut.url, { method: "PUT", headers: signedPut.headers, body: bytes });
+          } else {
+            const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
+            uploaded = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
+          }
           if (!uploaded.ok) {
             const diagnostic = await getB2ResponseDiagnostic(uploaded, b2Stage);
             throw Object.assign(new Error("B2 provider rejected upload"), { b2Diagnostic: diagnostic });
