@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const worker = readFileSync(new URL("../worker-cloudflare-editor.js", import.meta.url), "utf8");
 const frontend = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-assert.ok(worker.includes('if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){'));
+assert.ok(worker.includes('if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan&&!cognitionPlan.qualityReviewRequired){'));
 assert.ok(worker.includes("const streamVoiceMode=body.voiceMode===true;"));
 assert.ok(worker.includes('resolveCentralModelRoute(env,lastUser?.content||"",streamVoiceMode,cognitionPlan)'));
 assert.ok(worker.includes("getModelRequestOptions(model,streamMessages,route.reasoningEffort,streamVoiceMode)"));

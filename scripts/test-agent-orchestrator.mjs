@@ -66,6 +66,7 @@ assert.ok(reviewInput[3].content.includes("لا تضف حقائق"));
 import { runBoundedAgentReview } from "../src/brain/agent-orchestrator.js";
 
 let reviewCalls = 0;
+let reviewEffort = null;
 const successfulReview = await runBoundedAgentReview({
   model: "test-model",
   conversation: [{ role: "user", content: "question" }],
@@ -76,10 +77,14 @@ const successfulReview = await runBoundedAgentReview({
     assert.equal(options.max_tokens, 1200);
     return { response: "revised answer" };
   },
-  buildRequestOptions: (model, messages) => ({ messages, max_tokens: 4096 }),
+  buildRequestOptions: (model, messages, effort) => {
+    reviewEffort = effort;
+    return { messages, max_tokens: 4096 };
+  },
   extractReply: result => result.response
 });
 assert.equal(reviewCalls, 1);
+assert.equal(reviewEffort, "high", "Independent review must use the high-reasoning request profile.");
 assert.equal(successfulReview.reply, "revised answer");
 assert.equal(successfulReview.reviewed, true);
 

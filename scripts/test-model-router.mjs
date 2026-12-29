@@ -77,6 +77,41 @@ const fallbackOptions = getModelRequestOptions(
 );
 assert.equal(fallbackOptions.max_tokens, 1024);
 
+const gemmaDeepOptions = getModelRequestOptions(
+  "@cf/google/gemma-4-26b-a4b-it",
+  conversation,
+  "high",
+  false
+);
+assert.equal(gemmaDeepOptions.chat_template_kwargs.enable_thinking, true);
+assert.equal(gemmaDeepOptions.chat_template_kwargs.clear_thinking, true);
+assert.equal(gemmaDeepOptions.max_completion_tokens, 8192);
+
+const gemmaFastOptions = getModelRequestOptions(
+  "@cf/google/gemma-4-26b-a4b-it",
+  conversation,
+  "medium",
+  false
+);
+assert.equal(gemmaFastOptions.chat_template_kwargs.enable_thinking, false);
+
+const qwenDeepOptions = getModelRequestOptions(
+  "@cf/qwen/qwen3.8-27b",
+  conversation,
+  "high",
+  false
+);
+assert.equal(qwenDeepOptions.reasoning_effort, "xhigh");
+assert.equal(qwenDeepOptions.max_completion_tokens, 8192);
+
+const qwenFastOptions = getModelRequestOptions(
+  "@cf/qwen/qwen3.8-27b",
+  conversation,
+  "low",
+  false
+);
+assert.equal(qwenFastOptions.reasoning_effort, "low");
+
 assert.equal(isGlobalQuotaError(new Error("Daily neuron quota exceeded")), true);
 assert.equal(isGlobalQuotaError(new Error("Temporary network timeout")), false);
 assert.equal(extractModelReply({ choices: [{ message: { content: "hello" } }] }), "hello");
@@ -121,9 +156,7 @@ const centralPlanRoute = await resolveCentralModelRoute({
 }, "حلل هذه المسألة بعمق", false, { tags: ["reasoning"], reasoningEffort: "high" });
 assert.equal(centralPlanRoute.routeSource, "central-control-plane");
 assert.equal(centralPlanRoute.primary, "@cf/google/gemma-4-26b-a4b-it");
-assert.ok(centralPlanRoute.models.every(model => [
-  "@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it", "@cf/nvidia/nemotron-3-120b-a12b"
-].includes(model)));
+assert.deepEqual(centralPlanRoute.models, ["@cf/google/gemma-4-26b-a4b-it"], "Deprecated model IDs must be filtered without discarding valid central routes.");
 
 const unsafeCentralPlan = await resolveCentralModelRoute({
   CLOUD_CONTROL_PLANE: {
@@ -136,8 +169,13 @@ const unsafeCentralPlan = await resolveCentralModelRoute({
 }, "اكتب كود", false, { tags: ["code"] });
 assert.equal(unsafeCentralPlan.routeSource, "local-free-only-fallback");
 assert.ok(unsafeCentralPlan.models.every(model => [
-  "@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it", "@cf/nvidia/nemotron-3-120b-a12b"
+  "@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b",
+  "@cf/qwen/qwen2.5-coder-32b-instruct", "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/openai/gpt-oss-20b", "@cf/ibm-granite/granite-4.0-h-micro"
 ].includes(model)));
+assert.ok(!workerSource.includes("@cf/nvidia/nemotron-3-120b-a12b"), "Deprecated Nemotron must not remain in the runtime model registry.");
 
 assert.ok(workerSource.includes("const route=await resolveCentralModelRoute(env,lastUser?.content||\"\",streamVoiceMode,cognitionPlan)"), "Streaming chat must use the central free-only route.");
 assert.ok(!workerSource.includes("const route=selectModelRoute(lastUser?.content"), "Streaming chat must not bypass the free-only central route.");

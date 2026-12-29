@@ -82,7 +82,6 @@ const MODEL_REGISTRY = [
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
   { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
   { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 },
-  { id: "@cf/nvidia/nemotron-3-120b-a12b", role: "free-tier agentic reasoning", tags: ["reasoning", "research", "agent"], priority: 74 }
 ];
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
@@ -1712,9 +1711,18 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
 
 
 const CENTRAL_FREE_MODEL_IDS = new Set([
+  // Keep this allowlist aligned with Cloudflare's current free-plan model catalog.
+  // Paid-only frontier models and deprecated IDs are deliberately excluded.
   "@cf/zai-org/glm-4.7-flash",
   "@cf/google/gemma-4-26b-a4b-it",
-  "@cf/nvidia/nemotron-3-120b-a12b"
+  "@cf/openai/gpt-oss-120b",
+  "@cf/qwen/qwen3.8-27b",
+  "@cf/qwen/qwen2.5-coder-32b-instruct",
+  "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/openai/gpt-oss-20b",
+  "@cf/ibm-granite/granite-4.0-h-micro"
 ]);
 const CENTRAL_ROUTE_CACHE = new Map();
 const CENTRAL_ROUTE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -1772,10 +1780,12 @@ export async function resolveCentralModelRoute(env, userContent, voiceMode = fal
       plan?.execution?.inferenceEnabled !== false ||
       !Array.isArray(plannedModels) ||
       plannedModels.length < 1 ||
-      plannedModels.length > 3 ||
-      plannedModels.some(id => !CENTRAL_FREE_MODEL_IDS.has(id))
+      plannedModels.length > 3
     ) throw new Error("central_route_contract_invalid");
-    const models = [...new Set(plannedModels)];
+    // Drop stale/deprecated or non-free entries individually instead of
+    // discarding an otherwise useful central route in its entirety.
+    const models = [...new Set(plannedModels.filter(id => CENTRAL_FREE_MODEL_IDS.has(id)))];
+    if (!models.length) throw new Error("central_route_contains_no_eligible_free_models");
     const centralRoute = {
       primary: models[0], fallback: models[1] || null, models,
       task: plan.task, tier: localRoute.tier, reasoningEffort: localRoute.reasoningEffort
@@ -1809,10 +1819,27 @@ function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode 
       }
     };
   }
-  if (model === REASONING_MODEL || model === "@cf/openai/gpt-oss-120b") {
+  if (model === REASONING_MODEL) {
     return {
       messages: conversation,
-      max_completion_tokens: deepReasoning ? 3072 : outputBudget
+      max_completion_tokens: outputBudget,
+      chat_template_kwargs: {
+        enable_thinking: deepReasoning,
+        clear_thinking: true
+      }
+    };
+  }
+  if (model === "@cf/qwen/qwen3.8-27b") {
+    return {
+      messages: conversation,
+      max_completion_tokens: outputBudget,
+      reasoning_effort: deepReasoning ? "xhigh" : reasoningEffort === "low" ? "low" : "medium"
+    };
+  }
+  if (model === "@cf/openai/gpt-oss-120b") {
+    return {
+      messages: conversation,
+      max_completion_tokens: outputBudget
     };
   }
   return {
@@ -1941,19 +1968,39 @@ async function generateReply(env, messages, context, options = {}) {
       if (typeof reply === "string" && reply.trim()) {
         selectedModel = model;
         // A second model pass is also opt-in; the default path returns the first valid draft.
-        if (options.enableQualityReview === true && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
+        if ((options.enableQualityReview === true || cognitionPlan.qualityReviewRequired === true) &&
+            !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
+          const reviewModel = candidates.find(candidate => candidate !== model) || model;
           try {
             const reviewResult = await runBoundedAgentReview({
               runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
-              model,
+              model: reviewModel,
               conversation,
               draft: reply,
               buildRequestOptions: getModelRequestOptions,
               extractReply: extractModelReply
             });
-            if (typeof reviewResult.reply === "string" && reviewResult.reply.trim()) reply = reviewResult.reply.trim();
+            if (typeof reviewResult.reply === "string" && reviewResult.reply.trim()) {
+              reply = reviewResult.reply.trim();
+              emitOperationalMetric("quality_review_completed", {
+                requestId: options.requestId || null,
+                intent: cognitionPlan.intent,
+                primaryModel: model,
+                reviewModel,
+                reviewed: reviewResult.reviewed === true,
+                reviewReason: reviewResult.reason || null
+              });
+            }
           } catch (reviewError) {
             console.warn("ECHO reviewer pass unavailable; retaining the first valid draft.");
+            emitOperationalMetric("quality_review_completed", {
+              requestId: options.requestId || null,
+              intent: cognitionPlan.intent,
+              primaryModel: model,
+              reviewModel,
+              reviewed: false,
+              reviewReason: "review_exception"
+            });
           }
         }
         break;
@@ -3894,7 +3941,7 @@ evidenceLedger = buildEvidenceLedger({
   }
 });
 // SSE fast path: only uncomplicated text chats, with the regular JSON route as fallback.
-if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
+if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan&&!cognitionPlan.qualityReviewRequired){
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
  const streamVoiceMode=body.voiceMode===true;
   const route=await resolveCentralModelRoute(env,lastUser?.content||"",streamVoiceMode,cognitionPlan),model=route.models[0];
@@ -3954,7 +4001,7 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId }
+          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId, enableQualityReview: cognitionPlan.qualityReviewRequired === true }
         );
         console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
 
