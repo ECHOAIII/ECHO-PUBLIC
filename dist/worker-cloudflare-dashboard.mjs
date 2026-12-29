@@ -1178,6 +1178,129 @@ function extractCloudText(bytes, fileName, contentType = "") {
   return { supported: true, text, truncated, characters: text.length };
 }
 
+// src/files/cloud-ocr.js
+var MAX_CLOUD_OCR_BYTES = 5 * 1024 * 1024;
+var MAX_CLOUD_OCR_CHARS = 3e4;
+var OCR_INSTANCE_ID = "echo-ocr";
+var POLL_INTERVAL_MS = 1e3;
+var MAX_POLL_ATTEMPTS = 90;
+var MAX_CHUNKS = 100;
+function getExtension(fileName) {
+  const clean3 = String(fileName || "").split(/[\\/]/).pop() || "";
+  const index = clean3.lastIndexOf(".");
+  return index > 0 ? clean3.slice(index + 1).toLowerCase() : "";
+}
+function validateOcrInput(fileName, contentType, bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > MAX_CLOUD_OCR_BYTES) {
+    throw new Error("\u062D\u062C\u0645 \u0627\u0644\u0645\u0644\u0641 \u062E\u0627\u0631\u062C \u062D\u062F OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0627\u0644\u0622\u0645\u0646 \u0627\u0644\u0628\u0627\u0644\u063A 5 \u0645\u064A\u062C\u0627\u0628\u0627\u064A\u062A.");
+  }
+  const mime = String(contentType || "").toLowerCase().split(";")[0].trim();
+  const extension = getExtension(fileName);
+  const isPdf = extension === "pdf" && mime === "application/pdf";
+  const imageMimes = /* @__PURE__ */ new Set(["image/png", "image/jpeg", "image/webp"]);
+  if (!isPdf && !imageMimes.has(mime)) {
+    throw new Error("\u064A\u062F\u0639\u0645 OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0645\u0644\u0641\u0627\u062A PDF \u0648\u0635\u0648\u0631 PNG \u0648JPEG \u0648WebP \u0641\u0642\u0637.");
+  }
+  return { mime, extension: isPdf ? "pdf" : mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg" };
+}
+async function getOcrInstance(env) {
+  const namespace = env?.AI_SEARCH;
+  if (!namespace || typeof namespace.get !== "function" || typeof namespace.create !== "function") {
+    throw new Error("\u062E\u062F\u0645\u0629 OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A\u0629 \u063A\u064A\u0631 \u0645\u0647\u064A\u0623\u0629 \u0639\u0644\u0649 Worker.");
+  }
+  const current = namespace.get(OCR_INSTANCE_ID);
+  try {
+    const info = await current.info();
+    if (info?.indexing_options?.use_ocr !== true || info?.index_method?.vector !== false || info?.index_method?.keyword !== true) {
+      await current.update({
+        index_method: { vector: false, keyword: true },
+        indexing_options: { use_ocr: true, file_summary: false }
+      });
+    }
+    return current;
+  } catch (lookupError) {
+    try {
+      return await namespace.create({
+        id: OCR_INSTANCE_ID,
+        index_method: { vector: false, keyword: true },
+        indexing_options: { use_ocr: true, file_summary: false },
+        chunk_size: 512,
+        chunk_overlap: 0,
+        max_num_results: 100
+      });
+    } catch (createError) {
+      try {
+        const created = namespace.get(OCR_INSTANCE_ID);
+        await created.info();
+        return created;
+      } catch {
+        throw createError;
+      }
+    }
+  }
+}
+async function extractCloudOcr(env, { fileName, contentType, bytes }) {
+  const validated = validateOcrInput(fileName, contentType, bytes);
+  const instance = await getOcrInstance(env);
+  const key = "echo-ocr-" + crypto.randomUUID() + "." + validated.extension;
+  let uploaded = null;
+  try {
+    uploaded = await instance.items.upload(
+      key,
+      new Blob([bytes], { type: validated.mime })
+    );
+    if (!uploaded?.id) throw new Error("\u0644\u0645 \u062A\u064F\u0631\u062C\u0639 \u062E\u062F\u0645\u0629 OCR \u0645\u0639\u0631\u0651\u0641\u064B\u0627 \u0644\u0644\u0645\u0644\u0641 \u0627\u0644\u0645\u0624\u0642\u062A.");
+    const item = instance.items.get(uploaded.id);
+    let info = null;
+    for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt++) {
+      info = await item.info();
+      if (info?.status === "completed") break;
+      if (["error", "skipped", "outdated"].includes(info?.status)) {
+        throw new Error("\u0641\u0634\u0644\u062A \u0645\u0639\u0627\u0644\u062C\u0629 \u0627\u0644\u0645\u0644\u0641 \u062F\u0627\u062E\u0644 \u0645\u062D\u0631\u0643 OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A: " + info.status);
+      }
+      if (attempt + 1 < MAX_POLL_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+      }
+    }
+    if (info?.status !== "completed") {
+      throw new Error("\u0627\u0646\u062A\u0647\u062A \u0645\u0647\u0644\u0629 \u0627\u0646\u062A\u0638\u0627\u0631 OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0642\u0628\u0644 \u0627\u0643\u062A\u0645\u0627\u0644 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0627\u0644\u0646\u0635.");
+    }
+    const output = [];
+    let totalChars = 0;
+    const chunkCount = Math.min(Number(info.chunks_count) || 0, MAX_CHUNKS);
+    for (let offset = 0; offset < chunkCount; offset += 100) {
+      const page = await item.chunks({ limit: 100, offset });
+      for (const chunk of page?.result || []) {
+        const value = String(chunk?.text || "");
+        if (!value) continue;
+        const remaining = MAX_CLOUD_OCR_CHARS - totalChars;
+        if (remaining <= 0) break;
+        const piece = value.slice(0, remaining);
+        output.push(piece);
+        totalChars += piece.length;
+      }
+      if (totalChars >= MAX_CLOUD_OCR_CHARS) break;
+    }
+    const text = output.join("\n\n").trim();
+    return {
+      supported: Boolean(text),
+      reason: text ? null : "no_text_detected",
+      text,
+      truncated: totalChars >= MAX_CLOUD_OCR_CHARS || chunkCount > MAX_CHUNKS,
+      characters: text.length,
+      format: "cloudflare-ai-search-ocr"
+    };
+  } finally {
+    if (uploaded?.id) {
+      try {
+        await instance.items.delete(uploaded.id);
+      } catch (error) {
+        console.warn("ECHO temporary OCR item cleanup failed:", String(error?.message || error).slice(0, 180));
+      }
+    }
+  }
+}
+
 // b2-storage.js
 var encoder = new TextEncoder();
 function hex(bytes) {
@@ -5229,6 +5352,50 @@ var worker_cloudflare_editor_default = {
         await markFileReady(env, visitorId, fileId);
         return json({ service: "ECHO", fileId, ready: true, sizeBytes: actualSize }, 200, origin);
       }
+      if (path === "/files/analyze-image") {
+        const fileId = typeof body.fileId === "string" ? body.fileId : "";
+        if (!fileId || fileId.length > 128) throw new EchoError("\u0645\u0639\u0631\u0651\u0641 \u0627\u0644\u0635\u0648\u0631\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D.", 400);
+        const row = await getOwnedFile(env, visitorId, fileId, "ready");
+        if (!row) throw new EchoError("\u0627\u0644\u0635\u0648\u0631\u0629 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F\u0629 \u0623\u0648 \u0644\u0627 \u062A\u0645\u0644\u0643 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u064A\u0647\u0627.", 404);
+        const mime = String(row.content_type || "").toLowerCase();
+        if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new EchoError("\u064A\u062F\u0639\u0645 \u0627\u0644\u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0635\u0648\u0631 PNG \u0648JPEG \u0648WebP \u0641\u0642\u0637.", 415);
+        const sizeBytes = Number(row.size_bytes);
+        if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024) throw new EchoError("\u062D\u062C\u0645 \u0627\u0644\u0635\u0648\u0631\u0629 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u0627\u0644\u0622\u0645\u0646 \u0627\u0644\u0628\u0627\u0644\u063A 5 \u0645\u064A\u062C\u0627\u0628\u0627\u064A\u062A.", 413);
+        const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+        const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15e3) });
+        if (!stored.ok) throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0635\u0648\u0631\u0629 \u0645\u0646 \u0627\u0644\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0633\u062D\u0627\u0628\u064A.", 502);
+        const buffer = await stored.arrayBuffer();
+        if (buffer.byteLength !== sizeBytes || buffer.byteLength > 5 * 1024 * 1024) throw new EchoError("\u062D\u062C\u0645 \u0627\u0644\u0635\u0648\u0631\u0629 \u0627\u0644\u0645\u0633\u062A\u0631\u062C\u0639\u0629 \u063A\u064A\u0631 \u0645\u0637\u0627\u0628\u0642 \u0644\u0644\u0633\u062C\u0644.", 409);
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 32768, bytes.length)));
+        const dataUri = "data:" + mime + ";base64," + btoa(binary);
+        let ocr = { supported: false, text: "", reason: "not_run" };
+        let ocrWarning = "";
+        try {
+          ocr = await extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes });
+        } catch (error) {
+          ocrWarning = String(error?.message || error).slice(0, 240);
+        }
+        const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "\u0635\u0641 \u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0635\u0648\u0631\u0629 \u0628\u0627\u0644\u062A\u0641\u0635\u064A\u0644 \u0627\u0644\u0645\u0641\u064A\u062F.";
+        let result = { description: "", warning: "" };
+        try {
+          result = await analyzeImagesWithMoondream([dataUri], prompt, env);
+        } catch (error) {
+          result.warning = String(error?.message || error).slice(0, 240);
+        }
+        return json({
+          service: "ECHO",
+          fileId,
+          imagesAnalyzed: result.description ? 1 : 0,
+          description: result.description || "",
+          warning: result.warning || "",
+          ocrText: ocr.text || "",
+          ocrWarning,
+          ocrProvider: ocr.supported ? "cloudflare-ai-search" : null,
+          analysisProvider: "cloudflare-workers-ai"
+        }, 200, origin);
+      }
       if (path === "/files/extract-text") {
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
         if (!fileId || fileId.length > 128) throw new EchoError("\u0645\u0639\u0631\u0651\u0641 \u0627\u0644\u0645\u0644\u0641 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D.", 400);
@@ -5272,10 +5439,23 @@ var worker_cloudflare_editor_default = {
         let result;
         try {
           result = isCloudTextFile(row.file_name, row.content_type) ? extractCloudText(bytes, row.file_name, row.content_type) : await extractCloudDocument(bytes, row.file_name, row.content_type);
+          if (/\\.pdf$/i.test(String(row.file_name || "")) && !String(result.text || "").trim()) {
+            result = await extractCloudOcr(env, { fileName: row.file_name, contentType: row.content_type, bytes });
+          }
         } catch (error) {
-          throw new EchoError(error.message || "\u062A\u0639\u0630\u0631 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0627\u0644\u0646\u0635.", 422);
+          throw new EchoError(error.message || "\u062A\u0639\u0630\u0631 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0627\u0644\u0646\u0635 \u0623\u0648 \u062A\u0634\u063A\u064A\u0644 OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A.", 503);
         }
-        return json({ service: "ECHO", fileId, fileName: row.file_name, supported: Boolean(result.supported), reason: result.reason || null, text: result.text || "", truncated: Boolean(result.truncated), characters: Number(result.characters) || 0, extraction: result.format || "cloud-text-v1" }, 200, origin);
+        return json({
+          service: "ECHO",
+          fileId,
+          fileName: row.file_name,
+          supported: Boolean(result.supported),
+          reason: result.reason || null,
+          text: result.text || "",
+          truncated: Boolean(result.truncated),
+          characters: Number(result.characters) || 0,
+          extraction: result.format || "cloud-text-v1"
+        }, 200, origin);
       }
       if (path === "/files/analyze-visuals") {
         if (body.imageAnalysisConsent === false) throw new EchoError("\u062A\u0645 \u0625\u064A\u0642\u0627\u0641 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631 \u0644\u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628.", 403);
