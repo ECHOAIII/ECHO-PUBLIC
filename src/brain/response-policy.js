@@ -25,7 +25,7 @@ export function classifyResponseMode(plan = {}, userText = "") {
   if (/(?:اشرح|شرح|فهمني|علمني|علّميني|درس|teach|explain|tutorial)/iu.test(text)) return "teaching";
   if (/(?:قارن|مقارنة|الفرق بين|ايهما افضل|أيهما أفضل|compare|comparison|versus|\\bvs\\b)/iu.test(text)) return "comparison";
   if (/(?:تنصحني|بماذا تنصح|ايه رأيك|ما رأيك|اختار|أختار|قرار|recommend|advice|should i)/iu.test(text)) return "decision_support";
-  if (/(?:حل المشكلة|حل الخطأ|مش شغال|لا يعمل|error|bug|troubleshoot|debug)/iu.test(text)) return "troubleshooting";
+  if (/(?:حل المشكلة|حل مشكلة|حل الخطأ|مش شغال|لا يعمل|error|bug|troubleshoot|debug)/iu.test(text)) return "troubleshooting";
   if (/(?:استخرج|استخراج|حوّل.*جدول|حول.*جدول|extract|parse into|structured data)/iu.test(text)) return "structured_extraction";
   if (/(?:اكتب|أنشئ|صمم|طور|عدّل|اصلح|نفذ|implement|write|build|fix|refactor).*?(?:كود|برنامج|دالة|صفحة|api|code|app|function|script)/iu.test(text)) return "coding";
   if (/(?:اكتب\\s+(?:لي\\s+)?(?:قصة|قصيدة|سيناريو)|ابتكر|تخيل|قصة|قصيدة|سيناريو|منشور إبداعي|creative)/iu.test(text)) return "creative";
