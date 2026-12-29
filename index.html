@@ -3593,34 +3593,46 @@ async function sendMessage(){
  try{
   const prepared=await prepareFiles(chosen);
   if(chosen.length){
+   const uploadedFiles=[];
    for(const file of chosen){
     const saved=await uploadFileToCloud(file);
     prepared.cloudFiles.push({fileId:saved.fileId,fileName:saved.fileName,sizeBytes:saved.sizeBytes});
     const isImage=/\.(png|jpe?g|webp)$/i.test(file.name)||/^image\/(png|jpeg|webp)$/i.test(file.type||"");
-    let attachment={name:file.name,status:"cloud_uploaded",method:"cloud-only",text:""};
-    if(isImage){
-     const visual=await cloudPost("/files/analyze-image",{fileId:saved.fileId,prompt:text||"حلل الصورة المرفقة واشرح محتواها بدقة."});
-     attachment.text=[
+    uploadedFiles.push({file,saved,isImage});
+   }
+   const imageUploads=uploadedFiles.filter(item=>item.isImage);
+   for(let offset=0;offset<imageUploads.length;offset+=3){
+    const batch=imageUploads.slice(offset,offset+3);
+    const visual=await cloudPost("/files/analyze-images",{
+     fileIds:batch.map(item=>item.saved.fileId),
+     prompt:text||"حلل الصور المرفقة معًا، واشرح كل صورة وقارن بينها واقرأ النصوص الظاهرة بدقة."
+    });
+    const attachment={
+     name:batch.map(item=>item.file.name).join("، "),
+     status:visual.warning?"cloud_vision_warning":"cloud_vision_analyzed",
+     method:"cloudflare-gemma-4-multimodal-vision",
+     text:[
       visual.description||"",
-      visual.ocrText?"[النص المستخرج بواسطة OCR السحابي]\n"+visual.ocrText:"",
+      visual.ocrText?"[النص المستخرج والتحقق البصري السحابي]\n"+visual.ocrText:"",
       visual.warning?"تنبيه التحليل المرئي: "+visual.warning:"",
       visual.ocrWarning?"تنبيه OCR السحابي: "+visual.ocrWarning:""
-     ].filter(Boolean).join("\n\n")||"لم ينتج التحليل السحابي نصًا أو وصفًا للصورة.";
-     if(visual.ocrWarning)echoNotify(visual.ocrWarning);
-     attachment.status=visual.warning?"cloud_vision_warning":"cloud_vision_analyzed";
-     attachment.method="cloudflare-workers-ai-vision";
-    }else{
-     const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
-     if(!cloudText.supported)throw Error("لا يدعم محرك ECHO السحابي قراءة هذا التنسيق حاليًا: "+file.name);
-     attachment.text=cloudText.text||"لم يتم العثور على نص قابل للاستخراج.";
-     attachment.status="cloud_extracted";
-     attachment.method="cloud-document-extractor";
-     attachment.truncated=Boolean(cloudText.truncated);
-     if(/\.pptx$/i.test(file.name)){
-      const visual=await cloudPost("/files/analyze-visuals",{fileId:saved.fileId,prompt:text||"حلل الصور المضمنة في عرض PowerPoint واربطها بمحتوى الشرائح."});
-      attachment.text=[attachment.text,visual.description||"",visual.warning?"تنبيه تحليل الصور: "+visual.warning:""].filter(Boolean).join("\n\n");
-      attachment.method+="+cloudflare-workers-ai-vision";
-     }
+     ].filter(Boolean).join("\n\n")||"لم ينتج التحليل السحابي نصًا أو وصفًا للصور."
+    };
+    if(visual.ocrWarning)echoNotify(visual.ocrWarning);
+    prepared.attachments.push(attachment);
+   }
+   for(const {file,saved} of uploadedFiles.filter(item=>!item.isImage)){
+    let attachment={name:file.name,status:"cloud_uploaded",method:"cloud-only",text:""};
+    const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
+    if(!cloudText.supported)throw Error("لا يدعم محرك ECHO السحابي قراءة هذا التنسيق حاليًا: "+file.name);
+    attachment.text=cloudText.text||"لم يتم العثور على نص قابل للاستخراج.";
+    attachment.status="cloud_extracted";
+    attachment.method="cloud-document-extractor";
+    attachment.truncated=Boolean(cloudText.truncated);
+    if(/\.pptx$/i.test(file.name)){
+     const visual=await cloudPost("/files/analyze-visuals",{fileId:saved.fileId,prompt:text||"حلل الصور المضمنة في عرض PowerPoint واربطها بمحتوى الشرائح."});
+     attachment.text=[attachment.text,visual.description||"",visual.ocrText?"[النص المقروء من صور الشرائح]\n"+visual.ocrText:"",visual.warning?"تنبيه تحليل الصور: "+visual.warning:""].filter(Boolean).join("\n\n");
+     attachment.method+="+cloudflare-gemma-4-vision";
     }
     prepared.attachments.push(attachment);
    }
