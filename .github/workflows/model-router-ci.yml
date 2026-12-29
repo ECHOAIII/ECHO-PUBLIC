@@ -7,6 +7,7 @@ on:
       - "worker-cloudflare-editor.js"
       - "wrangler.jsonc"
       - "scripts/test-model-router.mjs"
+      - "scripts/test-b2-storage.mjs"
       - "src/research/search-intent.mjs"
       - "src/brain/orchestrator.js"
       - "src/brain/agent-orchestrator.js"
@@ -41,6 +42,8 @@ jobs:
           node-version: 22
       - name: Check Worker module syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
+      - name: Test B2 and Filebase presigned URL contracts
+        run: node scripts/test-b2-storage.mjs
       - name: Check multimodal vision module syntax
         run: node --check src/vision/multimodal.js
       - name: Test Gemma 4 multimodal vision routing and OCR
