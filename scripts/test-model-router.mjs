@@ -8,7 +8,8 @@ import {
   selectModelRoute,
   getModelRequestOptions,
   isGlobalQuotaError,
-  extractModelReply
+  extractModelReply,
+  resolveCentralModelRoute
 } from "../worker-cloudflare-editor.js";
 
 assert.equal(getReasoningEffort("ما عاصمة مصر؟"), "medium");
@@ -100,3 +101,43 @@ assert.ok(workerSource.includes('fallbackCount: Math.max(0, modelAttempts - 1)')
 assert.ok(!/emitOperationalMetric\("[^"]+",\s*\{[^}]*\b(?:userText|finalReply|visitorId|conversationId|prompt|reply)\s*:/s.test(workerSource), "Telemetry must not receive user content or identifiers.");
 
 console.log("ECHO model-router regression tests passed.");
+
+ 
+const centralPlanRoute = await resolveCentralModelRoute({
+  CLOUD_CONTROL_PLANE: {
+    fetch: async request => {
+      const url = new URL(request.url);
+      assert.equal(url.hostname, "echo-cloud-control-plane");
+      assert.equal(url.pathname, "/v1/platform/brain/route");
+      assert.equal(url.searchParams.get("task"), "reasoning");
+      assert.equal(request.method, "GET");
+      return Response.json({
+        ok: true, policy: "free-only", task: "reasoning",
+        route: { models: ["@cf/google/gemma-4-26b-a4b-it", "@cf/nvidia/nemotron-3-120b-a12b"] },
+        execution: { planOnly: true, inferenceEnabled: false }
+      });
+    }
+  }
+}, "حلل هذه المسألة بعمق", false, { tags: ["reasoning"], reasoningEffort: "high" });
+assert.equal(centralPlanRoute.routeSource, "central-control-plane");
+assert.equal(centralPlanRoute.primary, "@cf/google/gemma-4-26b-a4b-it");
+assert.ok(centralPlanRoute.models.every(model => [
+  "@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it", "@cf/nvidia/nemotron-3-120b-a12b"
+].includes(model)));
+
+const unsafeCentralPlan = await resolveCentralModelRoute({
+  CLOUD_CONTROL_PLANE: {
+    fetch: async () => Response.json({
+      ok: true, policy: "free-only",
+      route: { models: ["@cf/moonshotai/kimi-k2.6"] },
+      execution: { planOnly: true, inferenceEnabled: false }
+    })
+  }
+}, "اكتب كود", false, { tags: ["code"] });
+assert.equal(unsafeCentralPlan.routeSource, "local-free-only-fallback");
+assert.ok(unsafeCentralPlan.models.every(model => [
+  "@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it", "@cf/nvidia/nemotron-3-120b-a12b"
+].includes(model)));
+
+assert.ok(workerSource.includes("const route=await resolveCentralModelRoute(env,lastUser?.content||\"\",streamVoiceMode,cognitionPlan)"), "Streaming chat must use the central free-only route.");
+assert.ok(!workerSource.includes("const route=selectModelRoute(lastUser?.content"), "Streaming chat must not bypass the free-only central route.");
