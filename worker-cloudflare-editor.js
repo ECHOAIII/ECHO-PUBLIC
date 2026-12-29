@@ -4303,3 +4303,4 @@ export {
 /* [deploy-echo-api] Publish ECHO adaptive reasoning and quality review v3. */
 
 /* [deploy-echo-api] Force production publish of adaptive reasoning v3 after bundle generation. */
+// [deploy-echo-api] Deploy strict Filebase routing and runtime configuration diagnostics.
