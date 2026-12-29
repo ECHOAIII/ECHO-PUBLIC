@@ -127,32 +127,44 @@ export function selectIndependentSpecialists({ voiceMode = false, cognitionPlan 
 export async function runBoundedSpecialistAgents({
   runModel,
   model,
+  modelsForRole,
   conversation,
   roles,
   buildRequestOptions,
   extractReply
 } = {}) {
   const selected = Array.isArray(roles) ? roles.filter(role => Object.hasOwn(SPECIALIST_GUIDANCE, role)).slice(0, 2) : [];
-  if (!selected.length || typeof runModel !== "function" || typeof buildRequestOptions !== "function" || typeof extractReply !== "function" || !model) {
+  if (!selected.length || typeof runModel !== "function" || typeof buildRequestOptions !== "function" || typeof extractReply !== "function" || (!model && typeof modelsForRole !== "function")) {
     return { used: false, roles: [], findings: [] };
   }
   const source = (Array.isArray(conversation) ? conversation : []).filter(m => m && (m.role === "user" || m.role === "assistant")).slice(-6);
   const bounded = source.map(m => ({ role: m.role, content: String(m.content || "").slice(0, 5000) }));
   const tasks = selected.map(async role => {
+    const preferred = typeof modelsForRole === "function" ? modelsForRole(role) : [];
+    const candidates = [...new Set([...(Array.isArray(preferred) ? preferred : [preferred]), model].filter(item => typeof item === "string" && item))].slice(0, 3);
     const messages = [
-      { role: "system", content: "أنت متخصص مستقل ضمن فريق ECHO. قدم تحليلاً مركزاً ومفيداً للمنسق، لا تجب المستخدم مباشرة. لا تخترع معلومات أو نتائج.\n" + SPECIALIST_GUIDANCE[role] },
+      { role: "system", content: "أنت متخصص مستقل ضمن فريق ECHO. قدم تحليلاً مركزاً ومفيداً للمنسق، لا تجب المستخدم مباشرة. لا تخترع معلومات أو نتائج.\\n" + SPECIALIST_GUIDANCE[role] },
       ...bounded,
       { role: "user", content: "أخرج نقاطك الأساسية في 5 نقاط كحد أقصى، واذكر أي شك أو نقص في المعطيات." }
     ];
-    const options = buildRequestOptions(model, messages, "low", false);
-    if (Object.prototype.hasOwnProperty.call(options, "max_completion_tokens")) {
-      options.max_completion_tokens = Math.min(700, Number(options.max_completion_tokens) || 700);
-    } else {
-      options.max_tokens = Math.min(700, Number(options.max_tokens) || 700);
+    for (const selectedModel of candidates) {
+      try {
+        const options = buildRequestOptions(selectedModel, messages, "low", false);
+        if (Object.prototype.hasOwnProperty.call(options, "max_completion_tokens")) {
+          options.max_completion_tokens = Math.min(700, Number(options.max_completion_tokens) || 700);
+        } else {
+          options.max_tokens = Math.min(700, Number(options.max_tokens) || 700);
+        }
+        const result = await runModel(selectedModel, options);
+        const reply = extractReply(result);
+        if (typeof reply === "string" && reply.trim()) {
+          return { role, model: selectedModel, content: reply.trim().slice(0, 3500) };
+        }
+      } catch {
+        // Try the next configured candidate for this specialist only.
+      }
     }
-    const result = await runModel(model, options);
-    const reply = extractReply(result);
-    return typeof reply === "string" && reply.trim() ? { role, content: reply.trim().slice(0, 3500) } : null;
+    return null;
   });
   const settled = await Promise.allSettled(tasks);
   const findings = settled
