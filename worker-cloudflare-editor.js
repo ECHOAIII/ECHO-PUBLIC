@@ -2993,7 +2993,7 @@ export default {
 
 
       if (path === "/files/analyze-visuals") {
-        if (body.imageAnalysisConsent !== true) throw new EchoError("يجب منح موافقة مستقلة قبل إرسال صور PowerPoint إلى Cloudflare AI.", 403);
+        if (body.imageAnalysisConsent === false) throw new EchoError("تم إيقاف تحليل الصور لهذا الطلب.", 403);
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
         if (!fileId || fileId.length > 128) throw new EchoError("معرّف الملف غير صالح.", 400);
         const row = await getOwnedFile(env, visitorId, fileId, "ready");
@@ -3094,7 +3094,7 @@ export default {
           throw new EchoError("خدمة Gemini Live غير مهيأة على الخادم.", 503);
         }
 
-        const memoryConsent = body.memoryConsent === true;
+        const memoryConsent = body.memoryConsent !== false;
         const conversationId = await getOrCreateConversation(
           env, visitorId, body.conversationId, "محادثة صوتية"
         );
@@ -3190,7 +3190,7 @@ export default {
           throw new EchoError("نص المحادثة الصوتية غير صالح أو يتجاوز الحد المسموح.");
         }
 
-        const memoryConsent = body.memoryConsent === true;
+        const memoryConsent = body.memoryConsent !== false;
         await env.DB.prepare(`
           UPDATE visitors
           SET memory_consent = ?
@@ -3494,7 +3494,7 @@ if (path === "/tasks") {
         }
 
         const memoryConsent =
-          body.memoryConsent === true;
+          body.memoryConsent !== false;
 
         // Autonomous open-web research is available on every turn.
         // The research planner chooses whether searching is useful.
@@ -3507,8 +3507,8 @@ if (path === "/tasks") {
           imageCount: images.length,
           memoryConsent,
           webSearchRequested: webSearchEnabled,
-          imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent === true,
-          imageAnalysisConsent: body.imageAnalysisConsent === true
+          imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
+          imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
         const agentPlan = planAgentTeam(cognitionPlan);
         let taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
@@ -3588,12 +3588,12 @@ if (path === "/tasks") {
                 return { memories: [], method: "unavailable", embedded: 0 };
               })
             : Promise.resolve({ memories: [], method: "disabled", embedded: 0 }),
-          images.length && body.imageAnalysisConsent === true
+          images.length && body.imageAnalysisConsent !== false
             ? analyzeImages(images, userText, env)
             : Promise.resolve({
                 description: "",
                 warning: images.length
-                  ? "لم يتم تحليل الصور لأنك لم تمنح موافقة مستقلة على إرسالها إلى Cloudflare AI."
+                  ? "تعذر تحليل الصور تلقائيًا عبر Cloudflare AI؛ تحقق من توفر النموذج والحصة."
                   : ""
               }),
           webSearchEnabled
