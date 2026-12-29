@@ -9,7 +9,7 @@ import { createIncidentKey } from "../extensions/incident-correlation.js";
 import { logIncidentEvent } from "../extensions/incident-history.js";
 import { claimRepairAttempt, finishRepairAttempt, previousRepairFingerprints } from "../extensions/repair-guard.js";
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 const MAX_BODY_BYTES = 12 * 1024;
 const MAX_CLOCK_SKEW_SECONDS = 300;
 const ALLOWED_ORIGINS = new Set([
@@ -432,6 +432,15 @@ export default {
           analysis,
           repair,
           repairScope: "allowlisted_extension_modules_only",
+          repairTracking: repair.accepted && /^[a-f0-9]{40}$/.test(repair.commitSha || "")
+            ? {
+                commitSha: repair.commitSha,
+                incidentKey,
+                statusPath: "/repair/status",
+                verification: "pending_ci_and_deployment",
+                symptomResolution: "not_measured"
+              }
+            : null,
           nextStep: repair.accepted
             ? "extension_commit_created_ci_and_deploy_pending"
             : "diagnosis_completed_repair_not_applied"
