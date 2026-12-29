@@ -269,7 +269,7 @@ assert.equal(evidenceLedger.counts.searchSources, 1);
 assert.ok(evidenceLedger.text.includes("النص المستخرج فعلياً"));
 assert.ok(evidenceLedger.text.includes("NO_EXTERNAL_EVIDENCE_ATTACHED") === false);
 const evidenceInstruction = buildEvidenceInstruction(evidenceLedger);
-assert.ok(evidenceInstruction.includes("أنت حر تماماً"));
+assert.ok(evidenceInstruction.includes("أنت حر في الموضوعات والآراء والنقد والخيال والأسلوب وطول الإجابة"));
 assert.ok(evidenceInstruction.includes("لا تخترع أسماء"));
 assert.ok(evidenceInstruction.includes("search_sources=1"));
 
