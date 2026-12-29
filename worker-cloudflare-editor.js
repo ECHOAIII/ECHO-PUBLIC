@@ -2948,6 +2948,29 @@ export default {
         return json({ service: "ECHO", fileId, ready: true, sizeBytes: actualSize }, 200, origin);
       }
 
+      if (path === "/files/analyze-image") {
+        const fileId = typeof body.fileId === "string" ? body.fileId : "";
+        if (!fileId || fileId.length > 128) throw new EchoError("معرّف الصورة غير صالح.", 400);
+        const row = await getOwnedFile(env, visitorId, fileId, "ready");
+        if (!row) throw new EchoError("الصورة غير موجودة أو لا تملك صلاحية الوصول إليها.", 404);
+        const mime = String(row.content_type || "").toLowerCase();
+        if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new EchoError("يدعم التحليل السحابي صور PNG وJPEG وWebP فقط.", 415);
+        const sizeBytes = Number(row.size_bytes);
+        if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024) throw new EchoError("حجم الصورة يتجاوز الحد السحابي الآمن البالغ 5 ميجابايت.", 413);
+        const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+        const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
+        if (!stored.ok) throw new EchoError("تعذر قراءة الصورة من التخزين السحابي.", 502);
+        const buffer = await stored.arrayBuffer();
+        if (buffer.byteLength !== sizeBytes || buffer.byteLength > 5 * 1024 * 1024) throw new EchoError("حجم الصورة المسترجعة غير مطابق للسجل.", 409);
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
+        const dataUri = "data:" + mime + ";base64," + btoa(binary);
+        const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "صف محتوى الصورة بالتفصيل المفيد.";
+        const result = await analyzeImagesWithMoondream([dataUri], prompt, env);
+        return json({ service: "ECHO", fileId, imagesAnalyzed: result.description ? 1 : 0, description: result.description || "", warning: result.warning || "", analysisProvider: "cloudflare-workers-ai" }, 200, origin);
+      }
+
       if (path === "/files/extract-text") {
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
         if (!fileId || fileId.length > 128) throw new EchoError("معرّف الملف غير صالح.", 400);
