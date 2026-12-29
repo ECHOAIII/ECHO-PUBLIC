@@ -29,7 +29,7 @@ assert.match(parsed.searchParams.get("X-Amz-Signature") || "", /^[a-f0-9]{64}$/)
 
 await assert.rejects(
   () => createB2PresignedUrl(validEnv, "POST", "file.txt"),
-  /Unsupported B2 operation/
+  /Unsupported object storage operation/
 );
 await assert.rejects(
   () => createB2PresignedUrl(validEnv, "GET", "file.txt", 0),
