@@ -2675,7 +2675,7 @@ button{
  <section class="composer-area">
   <div class="composer-inner">
    <div class="file-preview" id="filePreview"></div>
-   <label class="cloud-save-row"><input type="checkbox" id="saveFilesToCloud"> حفظ نسخة من الملفات في سحابة ECHO (حتى 5MB لكل ملف)</label>
+   <label class="cloud-save-row"><input type="checkbox" id="saveFilesToCloud"> حفظ نسخة من الملفات في سحابة ECHO</label>
    <div class="turnstile-box" id="turnstileBox"></div>
    <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
    <div class="voice-status" id="voiceStatus">🎙️ أستمع إليك الآن...</div>
@@ -3171,7 +3171,6 @@ function createMessage(m,index){
   const avatar=document.createElement("div");avatar.className="assistant-avatar";avatar.textContent="E";
   const body=document.createElement("div");body.className="assistant-body";
   body.innerHTML=renderMarkdown(m.content||"");enhanceCode(body);
-  if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}
   if(m.research?.diagnostics?.length){
    const engines=m.research.diagnostics;
    const succeeded=engines.filter(item=>item&&item.ok).length;
@@ -3896,7 +3895,7 @@ async function requestReply(prepared){
   if(!reply)throw Error("لم يصل رد من ECHO");
 
   $("typing")?.remove();
-  addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null,research:{diagnostics:Array.isArray(data.searchDiagnostics)?data.searchDiagnostics:[],pagesRead:Array.isArray(data.searchSources)?data.searchSources.length:0,elapsedMs:Number(data.searchElapsedMs)||0,knowledgeRetrieved:Number(data.researchKnowledgeRetrieved)||0,evidenceMode:String(data.searchEvidenceMode||"none")}});
+  addAssistant(reply,{calculation:data.calculation||null,research:{diagnostics:Array.isArray(data.searchDiagnostics)?data.searchDiagnostics:[],pagesRead:Array.isArray(data.searchSources)?data.searchSources.length:0,elapsedMs:Number(data.searchElapsedMs)||0,knowledgeRetrieved:Number(data.researchKnowledgeRetrieved)||0,evidenceMode:String(data.searchEvidenceMode||"none")}});
   if(data.memorySaveQueued===true && body.memoryConsent===true){
    void pollPendingMemorySuggestions();
   }
@@ -3918,7 +3917,7 @@ async function requestReply(prepared){
 
 function addAssistant(text,metadata={}){
  const chat=current();if(!chat)return;
- chat.messages.push({role:"assistant",content:String(text||""),taskPlan:metadata.taskPlan||null,calculation:metadata.calculation||null,research:metadata.research||null});
+ chat.messages.push({role:"assistant",content:String(text||""),calculation:metadata.calculation||null,research:metadata.research||null});
  save();renderAll();
 }
 $("sendBtn").onclick=sendMessage;
