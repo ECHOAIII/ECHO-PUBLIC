@@ -51,7 +51,7 @@ jobs:
             'hasImagePayload',
             'function isGlobalQuotaError(error)',
             'manager: true',
-            'freeTierOnly: false',
+            'freeTierOnly: true',
             'function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null)',
             'function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode = false)',
             'automaticFallback: true',
