@@ -34,6 +34,30 @@ if (/\bid=["']confirmDeviceVoice["']/.test(html)) {
 if (/\b(?:confirm|prompt)\s*\(/.test(html)) {
   throw new Error("Native browser confirm/prompt dialogs must be replaced by ECHO dialogs.");
 }
+if (html.includes('if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}')) {
+  throw new Error("Task progress must not be appended to every assistant reply.");
+}
+if (html.includes('id="imageGenerationConsent"') || html.includes("إنشاء/تعديل الصور عبر Gemini") || html.includes("جارٍ الاتصال بـ Gemini Live")) {
+  throw new Error("Gemini controls and provider branding must remain hidden from the public interface.");
+}
+if (html.includes('id="saveFilesToCloud"') || html.includes("حفظ نسخة من الملفات في سحابة ECHO")) {
+  throw new Error("Cloud file saving must not be exposed as a user-controlled checkbox.");
+}
+if (!html.includes("if(chosen.length){") || !html.includes("await uploadFileToCloud(file)")) {
+  throw new Error("Attached files must be saved to cloud storage automatically.");
+}
+if (html.includes("حتى 5MB لكل ملف")) {
+  throw new Error("The obsolete per-file size note must not appear in the composer.");
+}
+for (const localProcessor of ["createEchoOcrWorker", "ocrImageSourceDetailed", "extractFile(file)", "tesseract_local_ar_en", "browser_parser"]) {
+  if (html.includes(localProcessor)) throw new Error("Local file analysis code must not be used: " + localProcessor);
+}
+if (!html.includes('cloudPost("/files/analyze-image"') || !html.includes('cloudPost("/files/extract-text"')) {
+  throw new Error("Images and documents must be analyzed by ECHO cloud endpoints only.");
+}
+if (!html.includes("visual.ocrText") || !html.includes("النص المستخرج بواسطة OCR السحابي")) {
+  throw new Error("Image attachments must include cloud OCR output when text is detected.");
+}
 if (!html.includes("function echoConfirm(") || !html.includes("function echoPrompt(")) {
   throw new Error("ECHO in-app confirmation and prompt dialogs are missing.");
 }

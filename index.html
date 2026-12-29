@@ -2675,7 +2675,7 @@ button{
  <section class="composer-area">
   <div class="composer-inner">
    <div class="file-preview" id="filePreview"></div>
-   <label class="cloud-save-row"><input type="checkbox" id="saveFilesToCloud"> حفظ نسخة من الملفات في سحابة ECHO (حتى 5MB لكل ملف)</label>
+   
    <div class="turnstile-box" id="turnstileBox"></div>
    <div class="turnstile-help" id="turnstileHelp">التحقق الأمني من Cloudflare</div>
    <div class="voice-status" id="voiceStatus">🎙️ أستمع إليك الآن...</div>
@@ -2687,7 +2687,7 @@ button{
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
-   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline vision-consent-inline" title="إنشاء الصور أو تعديلها يستخدم Gemini وقد يترتب عليه رسوم؛ لا يتم تشغيله تلقائيًا."><input id="imageGenerationConsent" type="checkbox"> إنشاء/تعديل الصور عبر Gemini (قد توجد رسوم)</label></div>
+   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span></div>
   </div>
  </section>
 </main>
@@ -3171,7 +3171,6 @@ function createMessage(m,index){
   const avatar=document.createElement("div");avatar.className="assistant-avatar";avatar.textContent="E";
   const body=document.createElement("div");body.className="assistant-body";
   body.innerHTML=renderMarkdown(m.content||"");enhanceCode(body);
-  if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}
   if(m.research?.diagnostics?.length){
    const engines=m.research.diagnostics;
    const succeeded=engines.filter(item=>item&&item.ok).length;
@@ -3242,7 +3241,8 @@ async function uploadFileToCloud(file){
  const dataUrl=await dataUrl(file);
  const encoded=String(dataUrl).split(",")[1]||"";
  if(!encoded)throw Error("تعذر قراءة الملف "+file.name);
- return cloudPost("/files/upload",{fileName:file.name,contentType:file.type||"application/octet-stream",data:encoded});
+ const inferredType=file.type||(/\.png$/i.test(file.name)?"image/png":/\.jpe?g$/i.test(file.name)?"image/jpeg":/\.webp$/i.test(file.name)?"image/webp":"application/octet-stream");
+  return cloudPost("/files/upload",{fileName:file.name,contentType:inferredType,data:encoded});
 }
 async function listCloudFiles(){
  const response=await fetch(API_URL+"/files/list",{method:"GET",headers:{Authorization:"Bearer "+sessionToken},cache:"no-store"});
@@ -3315,117 +3315,9 @@ function renderFiles(){
   chip.append(name,x);box.append(chip);
  });
 }
-async function compressImage(file){
- const maxInputBytes=15*1024*1024;
- if(Number(file.size)>maxInputBytes)throw Error("حجم الصورة الأصلية أكبر من 15 ميجابايت. قلّل حجمها أو اختر نسخة أصغر.");
- const objectUrl=URL.createObjectURL(file),img=new Image();
- let canvas=null;
- try{
-  img.src=objectUrl;
-  await new Promise((res,rej)=>{img.onload=res;img.onerror=()=>rej(Error("تعذر فتح الصورة على هذا الجهاز."))});
-  const pixels=img.width*img.height;
-  if(!img.width||!img.height||pixels>40_000_000)throw Error("أبعاد الصورة كبيرة جدًا للمعالجة الآمنة على الهاتف.");
-  const memory=Number(navigator.deviceMemory)||0;
-  const mobile=window.matchMedia?.("(max-width: 760px)").matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const maxSide=mobile||(memory>0&&memory<=4)?1100:1500;
-  const scale=Math.min(1,maxSide/Math.max(img.width,img.height));
-  canvas=document.createElement("canvas");
-  canvas.width=Math.max(1,Math.round(img.width*scale));
-  canvas.height=Math.max(1,Math.round(img.height*scale));
-  const ctx=canvas.getContext("2d",{alpha:false});
-  if(!ctx)throw Error("المتصفح لا يدعم تجهيز الصور.");
-  ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  let q=.82,result=canvas.toDataURL("image/jpeg",q);
-  while(result.length*.75>MAX_IMAGE_BYTES&&q>.35){q=Math.max(.35,q-.1);result=canvas.toDataURL("image/jpeg",q)}
-  if(result.length*.75>MAX_IMAGE_BYTES)throw Error("تعذر ضغط الصورة إلى الحجم المسموح.");
-  return result;
- }finally{
-  img.src="";
-  URL.revokeObjectURL(objectUrl);
-  if(canvas){canvas.width=1;canvas.height=1}
- }
-}
-async function createSmallImagePreview(source){
- const img=new Image();
- let canvas=null;
- try{
-  img.src=source;
-  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("تعذر إنشاء معاينة الصورة."))});
-  const scale=Math.min(1,360/Math.max(img.width,img.height));
-  canvas=document.createElement("canvas");
-  canvas.width=Math.max(1,Math.round(img.width*scale));
-  canvas.height=Math.max(1,Math.round(img.height*scale));
-  const ctx=canvas.getContext("2d",{alpha:false});
-  if(!ctx)return source;
-  ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  let preview=canvas.toDataURL("image/jpeg",.62);
-  if(preview.length*.75>160*1024)preview=canvas.toDataURL("image/jpeg",.42);
-  return preview;
- }catch(error){
-  console.warn("ECHO thumbnail fallback:",error);
-  return source;
- }finally{
-  img.src="";
-  if(canvas){canvas.width=1;canvas.height=1}
- }
-}
-// File readers are isolated in a browser module; keep wrappers for the existing UI flow.
-const echoFileExtractorReady = import("./src/files/browser-extractor.js")
- .then(module => { window.ECHOFileExtractor = module; return module; })
- .catch(error => {
-  console.error("ECHO file extractor module:", error);
-  throw new Error("تعذر تحميل محرك قراءة الملفات. أعد تحميل الصفحة وحاول مرة أخرى.");
- });
-async function createEchoOcrWorker(){return (await echoFileExtractorReady).createEchoOcrWorker();}
-async function ocrImageSourceDetailed(source,worker=null){return (await echoFileExtractorReady).ocrImageSourceDetailed(source,worker);}
-async function ocrImageSource(source,worker=null){return (await echoFileExtractorReady).ocrImageSource(source,worker);}
-async function extractFile(file){return (await echoFileExtractorReady).extractFile(file);}
-async function fallbackExtractText(file){return (await echoFileExtractorReady).fallbackExtractText(file);}
+// Cloud-only attachment preparation. No browser OCR, PDF parsing, or document extraction.
 async function prepareFiles(input){
- const attachments=[],images=[],previews=[],names=[];
- let imageOcrWorker=null;
- try{
- const imageFiles=input.filter(f=>(f.type||"").startsWith("image/")||/\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(f.name));
- for(const f of imageFiles){
-  names.push(f.name);
-  if(images.length>=MAX_IMAGES){
-   attachments.push({name:f.name,status:"image_not_sent",method:"limit",text:"لم تُرسل الصورة للتحليل المرئي لأن حد الصور في الرسالة ممتلئ. أرسلها في رسالة مستقلة."});
-   continue;
-  }
-  try{
-   const data=await compressImage(f);images.push({data,type:"image/jpeg"});previews.push(await createSmallImagePreview(data));
-   let ocrResult={text:"",confidence:null,lowConfidence:false};
-   try{
-    if(!imageOcrWorker)imageOcrWorker=await createEchoOcrWorker();
-    ocrResult=await ocrImageSourceDetailed(data,imageOcrWorker);
-   }catch(ocrError){console.warn("Local image OCR:",ocrError)}
-   if(ocrResult.text.trim()){
-    const confidenceNote=ocrResult.confidence===null?"":("\nدرجة الثقة التقريبية لمحرك OCR: "+Math.round(ocrResult.confidence)+"%.");
-    const qualityNote=ocrResult.lowConfidence?"\nتنبيه: الثقة منخفضة؛ راجع النص المستخرج ولا تعتمد عليه دون مقارنة بالصورة.":"";
-    attachments.push({name:f.name,status:ocrResult.lowConfidence?"ocr_low_confidence":"ocr_extracted",method:"tesseract_local_ar_en",ocrConfidence:ocrResult.confidence,text:"[نص OCR محلي مجاني مستخرج من الصورة — ليس فهمًا بصريًا كاملًا للصورة]\n"+ocrResult.text+confidenceNote+qualityNote});
-   }else attachments.push({name:f.name,status:"ocr_unavailable",method:"tesseract_local",text:"لم يتمكن محرك OCR المحلي من استخراج نص واضح من الصورة. لم تُرسل الصورة إلى أي خدمة رؤية مدفوعة."});
-  }catch(error){
-   attachments.push({name:f.name,status:"image_preparation_failed",method:"image",text:"تعذر تجهيز الصورة: "+String(error.message||error).slice(0,240)});
-  }
- }
- for(const f of input.filter(x=>!imageFiles.includes(x))){
-  names.push(f.name);
-  let text="",status="extracted",method="browser_parser";
-  try{
-   text=await extractFile(f);
-   if(/\[صفحة \d+ — OCR\]/.test(text))method="pdf_text_and_ocr";
-   else if(/\[صفحة \d+\]/.test(text)&&f.name.toLowerCase().endsWith(".pdf"))method="pdf_text_layer";
-   else if(/\.(pptx|odt|odp|epub|zip)$/i.test(f.name))method="zip_xml_parser";
-   else if(/\.(xlsx|xls|xlsb|xlsm|ods)$/i.test(f.name))method="spreadsheet_parser";
-  }catch(primaryError){
-   status="extraction_failed";
-   text="تعذر استخراج محتوى هذا الملف: "+String(primaryError.message||primaryError).slice(0,220);
-  }
-  if(!text.trim())text="لم يتم العثور على نص قابل للاستخراج. لا يجوز افتراض محتوى الملف.";
-  attachments.push({name:f.name,status,method,text:text.slice(0,30000)});
- }
- return {attachments,images,previews,names};
- }finally{if(imageOcrWorker)await imageOcrWorker.terminate().catch(()=>{})}
+ return {attachments:[],images:[],previews:[],names:input.map(file=>file.name),cloudFiles:[]};
 }
 /* TURNSTILE */
 function setTurnstileHelp(message){
@@ -3700,46 +3592,47 @@ async function sendMessage(){
 
  try{
   const prepared=await prepareFiles(chosen);
-  if($("saveFilesToCloud").checked&&chosen.length){
-   prepared.cloudFiles=[];
+  if(chosen.length){
    for(const file of chosen){
     const saved=await uploadFileToCloud(file);
     prepared.cloudFiles.push({fileId:saved.fileId,fileName:saved.fileName,sizeBytes:saved.sizeBytes});
-    if(/\.(txt|md|csv|tsv|json|jsonl|log|ya?ml|ini|cfg|xml|html?|svg|m?js|cjs|tsx?|jsx|py|java|c|cpp|cs|css|sql|sh|ps1|bat|toml|env|properties|eml|ics|pdf|docx|xlsx|pptx)$/i.test(file.name)){
-     try{
-      const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
-
-      if(/\.pptx$/i.test(file.name)){
-       try{
-        const visual=await cloudPost("/files/analyze-visuals",{fileId:saved.fileId,imageAnalysisConsent:true,prompt:text||"حلل الصور المضمنة في عرض PowerPoint واربطها بمحتوى الشرائح."});
-        const attachment=prepared.attachments.find(item=>item.name===file.name);
-        if(attachment){attachment.text=[attachment.text,visual.description||"",visual.warning?"تنبيه تحليل الصور: "+visual.warning:""].filter(Boolean).join("\n\n");attachment.method=(attachment.method||"cloud-text-v1")+"+moondream-pptx";attachment.status=visual.warning?"cloud_extracted_with_vision_warning":"cloud_extracted";}
-       }catch(error){console.warn("ECHO PPTX visual analysis:",error);const attachment=prepared.attachments.find(item=>item.name===file.name);if(attachment)attachment.text=(attachment.text||"")+"\n\nتعذر تحليل الصور المضمنة: "+String(error.message||error);}
-      }
-
-      if(cloudText.supported){
-       const attachment=prepared.attachments.find(item=>item.name===file.name);
-       if(attachment){
-        attachment.text=cloudText.text||"لم يتم العثور على نص قابل للاستخراج.";
-        attachment.status="cloud_extracted";
-        attachment.method="cloud-text-v1";
-        attachment.truncated=Boolean(cloudText.truncated);
-       }
-      }
-     }catch(extractionError){console.warn("ECHO cloud text extraction fallback:",extractionError)}
+    const isImage=/\.(png|jpe?g|webp)$/i.test(file.name)||/^image\/(png|jpeg|webp)$/i.test(file.type||"");
+    let attachment={name:file.name,status:"cloud_uploaded",method:"cloud-only",text:""};
+    if(isImage){
+     const visual=await cloudPost("/files/analyze-image",{fileId:saved.fileId,prompt:text||"حلل الصورة المرفقة واشرح محتواها بدقة."});
+     attachment.text=[
+      visual.description||"",
+      visual.ocrText?"[النص المستخرج بواسطة OCR السحابي]\n"+visual.ocrText:"",
+      visual.warning?"تنبيه التحليل المرئي: "+visual.warning:"",
+      visual.ocrWarning?"تنبيه OCR السحابي: "+visual.ocrWarning:""
+     ].filter(Boolean).join("\n\n")||"لم ينتج التحليل السحابي نصًا أو وصفًا للصورة.";
+     attachment.status=visual.warning?"cloud_vision_warning":"cloud_vision_analyzed";
+     attachment.method="cloudflare-workers-ai-vision";
+    }else{
+     const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
+     if(!cloudText.supported)throw Error("لا يدعم محرك ECHO السحابي قراءة هذا التنسيق حاليًا: "+file.name);
+     attachment.text=cloudText.text||"لم يتم العثور على نص قابل للاستخراج.";
+     attachment.status="cloud_extracted";
+     attachment.method="cloud-document-extractor";
+     attachment.truncated=Boolean(cloudText.truncated);
+     if(/\.pptx$/i.test(file.name)){
+      const visual=await cloudPost("/files/analyze-visuals",{fileId:saved.fileId,prompt:text||"حلل الصور المضمنة في عرض PowerPoint واربطها بمحتوى الشرائح."});
+      attachment.text=[attachment.text,visual.description||"",visual.warning?"تنبيه تحليل الصور: "+visual.warning:""].filter(Boolean).join("\n\n");
+      attachment.method+="+cloudflare-workers-ai-vision";
+     }
     }
+    prepared.attachments.push(attachment);
    }
+   echoNotify("تم رفع "+prepared.cloudFiles.length+" ملف وتحليله سحابيًا.");
   }
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
   const generateIntent=shouldGenerateImage(userText,prepared);
-  if(generateIntent&&!$("imageGenerationConsent")?.checked){
-   throw Error("إنشاء الصور أو تعديلها يستخدم Gemini وقد يترتب عليه رسوم. فعّل موافقة Gemini المنفصلة إذا كنت تريد المتابعة، أو أوقف الطلب.");
+  if(generateIntent){
+   throw Error("إنشاء الصور غير متاح حاليًا.");
   }
   addUserMessage(userText,prepared);
   userMessageAdded=true;
-  const reply=generateIntent
-   ? await requestImageGeneration(prepared,userText)
-   : await requestReply(prepared);
+  const reply=await requestReply(prepared);
   if(voiceMode&&reply&&!voiceStreamHandled){
    if(voiceFallbackMode==="server")void speakTextWithProvider(reply,()=>{if(voiceMode)startVoiceFallback()});
    else speakText(reply,()=>{if(voiceMode)startListening()});
@@ -3751,7 +3644,6 @@ async function sendMessage(){
   else alert("تعذر إرسال الرسالة: "+(e.message||"خطأ غير معروف"));
   return false;
  }finally{
-  if($("imageGenerationConsent"))$("imageGenerationConsent").checked=false;
   setSending(false);$("prompt").focus();
  }
 }
@@ -3896,7 +3788,7 @@ async function requestReply(prepared){
   if(!reply)throw Error("لم يصل رد من ECHO");
 
   $("typing")?.remove();
-  addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null,research:{diagnostics:Array.isArray(data.searchDiagnostics)?data.searchDiagnostics:[],pagesRead:Array.isArray(data.searchSources)?data.searchSources.length:0,elapsedMs:Number(data.searchElapsedMs)||0,knowledgeRetrieved:Number(data.researchKnowledgeRetrieved)||0,evidenceMode:String(data.searchEvidenceMode||"none")}});
+  addAssistant(reply,{calculation:data.calculation||null,research:{diagnostics:Array.isArray(data.searchDiagnostics)?data.searchDiagnostics:[],pagesRead:Array.isArray(data.searchSources)?data.searchSources.length:0,elapsedMs:Number(data.searchElapsedMs)||0,knowledgeRetrieved:Number(data.researchKnowledgeRetrieved)||0,evidenceMode:String(data.searchEvidenceMode||"none")}});
   if(data.memorySaveQueued===true && body.memoryConsent===true){
    void pollPendingMemorySuggestions();
   }
@@ -3918,7 +3810,7 @@ async function requestReply(prepared){
 
 function addAssistant(text,metadata={}){
  const chat=current();if(!chat)return;
- chat.messages.push({role:"assistant",content:String(text||""),taskPlan:metadata.taskPlan||null,calculation:metadata.calculation||null,research:metadata.research||null});
+ chat.messages.push({role:"assistant",content:String(text||""),calculation:metadata.calculation||null,research:metadata.research||null});
  save();renderAll();
 }
 $("sendBtn").onclick=sendMessage;
@@ -4044,7 +3936,7 @@ async function connectGeminiVoice(){
  if(liveSession||!voiceMode)return;
  liveClosing=false;
  if(!echoAccount.authenticated){showAccountModal();throw Error("فعّل حساب ECHO أولًا")}
- setVoiceState("جارٍ الاتصال بـ Gemini Live","نجهز الاتصال الصوتي الآمن...");
+ setVoiceState("جارٍ الاتصال بالمحرك الصوتي","نجهز الاتصال الصوتي الآمن...");
  const chat=current();
  const data=await liveApi("/voice/session",{conversationId:chat?.conversationId||liveConversationId||null,memoryConsent:true},true);
  liveAuth=data.authToken;liveInteraction=data.interactionId;liveConversationId=data.conversationId||null;
@@ -4101,7 +3993,7 @@ async function receiveGeminiVoice(session){
 function scheduleGeminiReconnect(){
  if(liveClosing||!voiceMode)return;
  if(liveReconnects>=3){
-  setVoiceState("المحرك الاحتياطي","تعذر استعادة Gemini Live. يجري اختيار محرك صوت بديل تلقائيًا.");
+  setVoiceState("المحرك الاحتياطي","تعذر استعادة الاتصال الصوتي. يجري اختيار محرك بديل تلقائيًا.");
   if(liveStream){liveStream.getTracks().forEach(t=>t.stop());liveStream=null}
   $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
   void startVoiceFallback();
@@ -4109,7 +4001,7 @@ function scheduleGeminiReconnect(){
  }
  liveReconnects++;
  const delay=1000*Math.pow(2,liveReconnects-1);
- setVoiceState("إعادة الاتصال","سنحاول استعادة Gemini Live تلقائيًا...");
+ setVoiceState("إعادة الاتصال","سنحاول استعادة الاتصال الصوتي تلقائيًا...");
  setTimeout(async()=>{
   if(liveClosing||!voiceMode)return;
   try{
