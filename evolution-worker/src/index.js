@@ -7,6 +7,7 @@ import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
 import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
 import { createIncidentKey } from "../extensions/incident-correlation.js";
 import { logIncidentEvent } from "../extensions/incident-history.js";
+import { claimRepairAttempt, finishRepairAttempt } from "../extensions/repair-guard.js";
 
 const VERSION = "0.5.0";
 const MAX_BODY_BYTES = 12 * 1024;
@@ -130,8 +131,10 @@ async function attemptIncidentRepair(env, report, incidentKey, requestId, analys
       incidentKey, requestId, category: analysis.category,
       severity: analysis.severity, accepted: Boolean(repair.accepted), status: report.status
     });
+    finishRepairAttempt(incidentKey, repair.accepted ? "accepted" : "rejected");
     return repair;
   } catch (error) {
+    finishRepairAttempt(incidentKey, "failed");
     logIncidentEvent({
       event: "repair_failed", incidentKey, requestId,
       category: analysis.category, severity: analysis.severity, status: report.status
@@ -384,6 +387,20 @@ export default {
       // Client/request errors remain diagnostic-only. The editor has no database access
       // and can write only the isolated extension allowlist.
       if (report.status >= 500 && ["high", "critical"].includes(analysis.severity)) {
+        const repairClaim = claimRepairAttempt(incidentKey);
+        if (!repairClaim.allowed) {
+          return send({
+            service: "ECHO Evolution",
+            version: VERSION,
+            accepted: true,
+            report,
+            incidentKey,
+            analysis,
+            repairSuppressed: true,
+            suppression: repairClaim,
+            nextStep: "repeated_repair_suppressed_during_cooldown"
+          }, 200, origin);
+        }
         const repair = await attemptIncidentRepair(env, report, incidentKey, requestId, analysis);
         return send({
           service: "ECHO Evolution",
