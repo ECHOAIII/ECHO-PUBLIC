@@ -2769,20 +2769,29 @@ export default {
       if (!isGetRoute) {
         body = await readBody(request);
 
-        // Voice turns are accepted only from an authenticated account session.
-        // The initial Live session still requires Turnstile verification.
+        // Verify Turnstile once when establishing access, not on every
+        // authenticated chat, file, memory, image, or voice request.
+        // Recovery always requires a fresh challenge because it rotates credentials.
         if (path !== "/voice/turn") {
-          const valid = await verifyTurnstile(
-            body.turnstileToken,
-            request,
-            env
-          );
+          const requestSessionToken = getSessionToken(request, body);
+          const authenticatedSession = requestSessionToken
+            ? await authenticate(env, requestSessionToken)
+            : null;
+          const requiresTurnstile = path === "/auth/recover" || !authenticatedSession;
 
-          if (!valid) {
-            throw new EchoError(
-              "أكمل التحقق الأمني ثم حاول مرة أخرى.",
-              403
+          if (requiresTurnstile) {
+            const valid = await verifyTurnstile(
+              body.turnstileToken,
+              request,
+              env
             );
+
+            if (!valid) {
+              throw new EchoError(
+                "أكمل التحقق الأمني عند بدء الجلسة أو استرداد الحساب.",
+                403
+              );
+            }
           }
         }
       }
