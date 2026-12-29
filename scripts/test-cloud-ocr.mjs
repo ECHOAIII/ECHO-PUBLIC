@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { extractCloudOcr, normalizeCloudOcrError } from "../src/files/cloud-ocr.js";
 
+const workerSource = readFileSync(new URL("../worker-cloudflare-editor.js", import.meta.url), "utf8");
+assert.match(workerSource, /path === "\/files\/analyze-image"\s*\|\|/);
+assert.match(workerSource, /if \(path === "\/files\/analyze-image"\)/);
 const sampleBytes = new Uint8Array([37, 80, 68, 70, 45, 49]);
 let deleted = [];
 let uploadedName = "";
