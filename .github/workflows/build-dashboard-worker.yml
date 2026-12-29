@@ -39,6 +39,9 @@ jobs:
       - name: Test research content quality
         run: node scripts/test-research-content-quality.mjs
 
+      - name: Test automatic web-search intent
+        run: node scripts/test-search-intent.mjs
+
       - name: Test agent orchestrator
         run: node scripts/test-agent-orchestrator.mjs
 
