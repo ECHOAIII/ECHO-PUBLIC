@@ -8,6 +8,7 @@ import { calculateFromUserText } from "./src/brain/calculator.js";
 import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } from "./src/brain/task-store.js";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
+import { extractCloudOcr } from "./src/files/cloud-ocr.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
 import {
   createPendingFile,
@@ -2966,9 +2967,24 @@ export default {
         let binary = "";
         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
         const dataUri = "data:" + mime + ";base64," + btoa(binary);
+        let ocr = { supported: false, text: "", reason: "not_run" };
+        let ocrWarning = "";
+        try {
+          ocr = await extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes });
+        } catch (error) {
+          ocrWarning = String(error?.message || error).slice(0, 240);
+        }
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "صف محتوى الصورة بالتفصيل المفيد.";
-        const result = await analyzeImagesWithMoondream([dataUri], prompt, env);
-        return json({ service: "ECHO", fileId, imagesAnalyzed: result.description ? 1 : 0, description: result.description || "", warning: result.warning || "", analysisProvider: "cloudflare-workers-ai" }, 200, origin);
+        let result = { description: "", warning: "" };
+        try { result = await analyzeImagesWithMoondream([dataUri], prompt, env); }
+        catch (error) { result.warning = String(error?.message || error).slice(0, 240); }
+        return json({
+          service: "ECHO", fileId, imagesAnalyzed: result.description ? 1 : 0,
+          description: result.description || "", warning: result.warning || "",
+          ocrText: ocr.text || "", ocrWarning,
+          ocrProvider: ocr.supported ? "cloudflare-ai-search" : null,
+          analysisProvider: "cloudflare-workers-ai"
+        }, 200, origin);
       }
 
       if (path === "/files/extract-text") {
@@ -3011,8 +3027,17 @@ export default {
           result = isCloudTextFile(row.file_name, row.content_type)
             ? extractCloudText(bytes, row.file_name, row.content_type)
             : await extractCloudDocument(bytes, row.file_name, row.content_type);
-        } catch (error) { throw new EchoError(error.message || "تعذر استخراج النص.", 422); }
-        return json({ service: "ECHO", fileId, fileName: row.file_name, supported: Boolean(result.supported), reason: result.reason || null, text: result.text || "", truncated: Boolean(result.truncated), characters: Number(result.characters) || 0, extraction: result.format || "cloud-text-v1" }, 200, origin);
+          if (/\\.pdf$/i.test(String(row.file_name || "")) && !String(result.text || "").trim()) {
+            result = await extractCloudOcr(env, { fileName: row.file_name, contentType: row.content_type, bytes });
+          }
+        } catch (error) { throw new EchoError(error.message || "تعذر استخراج النص أو تشغيل OCR السحابي.", 503); }
+        return json({
+          service: "ECHO", fileId, fileName: row.file_name,
+          supported: Boolean(result.supported), reason: result.reason || null,
+          text: result.text || "", truncated: Boolean(result.truncated),
+          characters: Number(result.characters) || 0,
+          extraction: result.format || "cloud-text-v1"
+        }, 200, origin);
       }
 
 
