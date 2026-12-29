@@ -3884,7 +3884,15 @@ if (taskPlan?.intent === "research") {
   }
 }
 taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
-evidenceLedger = buildEvidenceLedger({\n  memories, attachments, imageAnalysis, webSearch, priorResearch, memoryGraph,\n  imageCount: images.length, calculationResult,\n  interaction: {\n    voiceMode: body.voiceMode === true,\n    language: typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage) ? body.voiceLanguage.toLowerCase() : "auto",\n    dialect: typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "auto"\n  }\n});
+evidenceLedger = buildEvidenceLedger({
+  memories, attachments, imageAnalysis, webSearch, priorResearch, memoryGraph,
+  imageCount: images.length, calculationResult,
+  interaction: {
+    voiceMode: body.voiceMode === true,
+    language: typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage) ? body.voiceLanguage.toLowerCase() : "auto",
+    dialect: typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "auto"
+  }
+});
 // SSE fast path: only uncomplicated text chats, with the regular JSON route as fallback.
 if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
