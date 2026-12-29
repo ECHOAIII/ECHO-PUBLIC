@@ -532,9 +532,11 @@ See [ENGINEERING-BASELINE-AUDIT-2026-12-27.md](./ENGINEERING-BASELINE-AUDIT-2026
 - Added provider discovery and health fields that report whether cloud TTS is configured, not whether it is guaranteed to work or free.
 - Specialist agents can select task-tagged candidate models independently and retry a bounded list when a candidate fails. This remains within Workers AI and its shared account quota; it is not a fleet of independent providers.
 - Added deterministic TTS adapter tests and model-diversity/fallback tests to CI.
-- Existing SSE streaming remains limited to simple text-chat requests. Research, file/image, voice, and high-complexity tasks still use the regular response path; universal end-to-end streaming is not claimed.
+- SSE streaming now covers simple and high-complexity text-only chats, with bounded specialist calls completed before the primary stream when appropriate. Research, file/image, and voice chat still use separate response paths; universal end-to-end streaming is not claimed.
 - Gemini Live remains a separate optional voice-session path and requires valid provider credentials and availability. This update does not claim verified always-on full-duplex deployment.
 - No D1 schema, production records, secrets, deployments, or main-branch references were changed.
 
 
 CI trigger: ECHO 12.6 regression suite includes the ElevenLabs adapter and task-specific specialist model selection tests.
+
+- The frontend now attempts authenticated `/voice/synthesize` playback and falls back to browser SpeechSynthesis when the cloud provider is unavailable or playback fails.
