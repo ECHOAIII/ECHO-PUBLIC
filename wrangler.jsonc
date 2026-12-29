@@ -62,7 +62,8 @@
   "vars": {
     "CLOUDFLARE_ACCOUNT_ID": "cbcc9afc324daa662dff58e766937cbe",
     "EVOLUTION_DEPENDENCY_URL": "https://echo-evolution.khaled-alsawey-77.workers.dev/dependencies",
-    "EVOLUTION_REPORT_URL": "https://echo-evolution.khaled-alsawey-77.workers.dev/report"
+    "EVOLUTION_REPORT_URL": "https://echo-evolution.khaled-alsawey-77.workers.dev/report",
+    "FILEBASE_BUCKET_NAME": "echo-private-storage"
   },
   "services": [
     {
