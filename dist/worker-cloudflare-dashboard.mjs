@@ -1185,6 +1185,27 @@ var OCR_INSTANCE_ID = "echo-ocr";
 var POLL_INTERVAL_MS = 1e3;
 var MAX_POLL_ATTEMPTS = 90;
 var MAX_CHUNKS = 100;
+function normalizeCloudOcrError(error) {
+  const details = [
+    error?.code,
+    error?.name,
+    error?.message,
+    typeof error === "string" ? error : ""
+  ].filter(Boolean).join(" ").toLowerCase();
+  const quotaReached = /workers_ai_free_allocation_exceeded|monthly_query_quota_exceeded|quota[_ -]exceeded|free allocation exceeded|monthly allocation exceeded|payment required/.test(details) || Number(error?.status) === 402;
+  if (quotaReached) {
+    return {
+      code: "ECHO_OCR_LIMIT_REACHED",
+      status: 429,
+      message: "\u0627\u0646\u062A\u0647\u0649 \u0627\u0644\u062D\u062F \u0627\u0644\u0634\u0647\u0631\u064A \u0627\u0644\u0645\u062A\u0627\u062D \u0644\u0640 ECHO \u0644\u0645\u0639\u0627\u0644\u062C\u0629 \u0627\u0644\u0645\u0644\u0641\u0627\u062A \u0639\u0628\u0631 OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A. \u0633\u062A\u0639\u0648\u062F \u0627\u0644\u062E\u062F\u0645\u0629 \u0639\u0646\u062F \u062A\u062C\u062F\u064A\u062F \u0627\u0644\u062D\u0635\u0629 \u0627\u0644\u0634\u0647\u0631\u064A\u0629."
+    };
+  }
+  return {
+    code: "ECHO_OCR_UNAVAILABLE",
+    status: 503,
+    message: "\u062A\u0639\u0630\u0631 \u0625\u0643\u0645\u0627\u0644 OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A \u062D\u0627\u0644\u064A\u064B\u0627. \u0644\u0645 \u0646\u0633\u062A\u062E\u062F\u0645 \u0623\u064A \u062A\u062D\u0644\u064A\u0644 \u0645\u062D\u0644\u064A \u0623\u0648 \u0645\u0632\u0648\u062F \u0645\u062F\u0641\u0648\u0639 \u0628\u062F\u064A\u0644."
+  };
+}
 function getExtension(fileName) {
   const clean3 = String(fileName || "").split(/[\\/]/).pop() || "";
   const index = clean3.lastIndexOf(".");
@@ -1256,6 +1277,15 @@ async function extractCloudOcr(env, { fileName, contentType, bytes }) {
       info = await item.info();
       if (info?.status === "completed") break;
       if (["error", "skipped", "outdated"].includes(info?.status)) {
+        const logs = await item.logs({ limit: 30 }).catch(() => null);
+        const logText = JSON.stringify(logs || {});
+        const normalized2 = normalizeCloudOcrError(logText);
+        if (normalized2.code === "ECHO_OCR_LIMIT_REACHED") {
+          const quotaError = new Error(normalized2.message);
+          quotaError.code = normalized2.code;
+          quotaError.status = normalized2.status;
+          throw quotaError;
+        }
         throw new Error("\u0641\u0634\u0644\u062A \u0645\u0639\u0627\u0644\u062C\u0629 \u0627\u0644\u0645\u0644\u0641 \u062F\u0627\u062E\u0644 \u0645\u062D\u0631\u0643 OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A: " + info.status);
       }
       if (attempt + 1 < MAX_POLL_ATTEMPTS) {
@@ -1290,6 +1320,15 @@ async function extractCloudOcr(env, { fileName, contentType, bytes }) {
       characters: text.length,
       format: "cloudflare-ai-search-ocr"
     };
+  } catch (error) {
+    const normalized2 = normalizeCloudOcrError(error);
+    if (normalized2.code === "ECHO_OCR_LIMIT_REACHED") {
+      const quotaError = new Error(normalized2.message);
+      quotaError.code = normalized2.code;
+      quotaError.status = normalized2.status;
+      throw quotaError;
+    }
+    throw error;
   } finally {
     if (uploaded?.id) {
       try {
@@ -5167,7 +5206,7 @@ var worker_cloudflare_editor_default = {
     }
     const isConversationItem = /^\/conversations\/[^/]+$/.test(path);
     const isGetRoute = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/me" || path === "/voice/providers" || path === "/conversations" || path === "/files/download" || path === "/files/list" || isConversationItem;
-    const allowed = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/bootstrap" || path === "/auth/recover" || path === "/auth/me" || path === "/auth/revoke-device" || path === "/chat" || path === "/images/generate" || path === "/voice/session" || path === "/voice/turn" || path === "/voice/providers" || path === "/voice/transcribe" || path === "/voice/synthesize" || path === "/memory/delete" || path === "/memory/review" || path === "/conversations" || path === "/conversations/delete" || path === "/files/upload" || path === "/files/upload-url" || path === "/files/complete" || path === "/files/extract-text" || path === "/files/analyze-visuals" || path === "/files/download" || path === "/files/list" || path === "/files/delete" || isConversationItem;
+    const allowed = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/bootstrap" || path === "/auth/recover" || path === "/auth/me" || path === "/auth/revoke-device" || path === "/chat" || path === "/images/generate" || path === "/voice/session" || path === "/voice/turn" || path === "/voice/providers" || path === "/voice/transcribe" || path === "/voice/synthesize" || path === "/memory/delete" || path === "/memory/review" || path === "/conversations" || path === "/conversations/delete" || path === "/files/upload" || path === "/files/upload-url" || path === "/files/complete" || path === "/files/extract-text" || path === "/files/analyze-image" || path === "/files/analyze-visuals" || path === "/files/download" || path === "/files/list" || path === "/files/delete" || isConversationItem;
     if (!allowed) {
       return json(
         { error: "Not found" },
@@ -5375,7 +5414,8 @@ var worker_cloudflare_editor_default = {
         try {
           ocr = await extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes });
         } catch (error) {
-          ocrWarning = String(error?.message || error).slice(0, 240);
+          const normalized2 = normalizeCloudOcrError(error);
+          ocrWarning = normalized2.message;
         }
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "\u0635\u0641 \u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0635\u0648\u0631\u0629 \u0628\u0627\u0644\u062A\u0641\u0635\u064A\u0644 \u0627\u0644\u0645\u0641\u064A\u062F.";
         let result = { description: "", warning: "" };
@@ -5443,7 +5483,8 @@ var worker_cloudflare_editor_default = {
             result = await extractCloudOcr(env, { fileName: row.file_name, contentType: row.content_type, bytes });
           }
         } catch (error) {
-          throw new EchoError(error.message || "\u062A\u0639\u0630\u0631 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0627\u0644\u0646\u0635 \u0623\u0648 \u062A\u0634\u063A\u064A\u0644 OCR \u0627\u0644\u0633\u062D\u0627\u0628\u064A.", 503);
+          const normalized2 = normalizeCloudOcrError(error);
+          throw new EchoError(normalized2.message, normalized2.status);
         }
         return json({
           service: "ECHO",
