@@ -138,3 +138,6 @@ assert.equal(unsafeCentralPlan.routeSource, "local-free-only-fallback");
 assert.ok(unsafeCentralPlan.models.every(model => [
   "@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it", "@cf/nvidia/nemotron-3-120b-a12b"
 ].includes(model)));
+
+assert.ok(workerSource.includes("const route=await resolveCentralModelRoute(env,lastUser?.content||\"\",streamVoiceMode,cognitionPlan)"), "Streaming chat must use the central free-only route.");
+assert.ok(!workerSource.includes("const route=selectModelRoute(lastUser?.content"), "Streaming chat must not bypass the free-only central route.");

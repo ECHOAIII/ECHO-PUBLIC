@@ -3757,7 +3757,7 @@ evidenceLedger = buildEvidenceLedger({ memories, attachments, imageAnalysis, web
 if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
  const streamVoiceMode=body.voiceMode===true;
-  const route=selectModelRoute(lastUser?.content||"",streamVoiceMode,cognitionPlan),model=route.models[0];
+  const route=await resolveCentralModelRoute(env,lastUser?.content||"",streamVoiceMode,cognitionPlan),model=route.models[0];
  if(model){
   const voiceLanguage=typeof body.voiceLanguage==="string"&&/^[a-z]{2,3}$/i.test(body.voiceLanguage)?body.voiceLanguage.toLowerCase():"";
   const voiceDialect=typeof body.voiceDialect==="string"&&/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect)?body.voiceDialect:"";
