@@ -674,6 +674,13 @@ function planCognition(input = {}) {
   else if (tags.has("calculation")) intent = "calculation";
   const complexity = text.length > 1800 || tags.has("reasoning") || tags.has("code") || tags.has("research") || attachmentCount > 1 ? "high" : text.length < 180 && (tags.has("fast") || voiceMode) ? "low" : "medium";
   const reasoningEffort = voiceMode || complexity === "low" ? "low" : complexity === "high" ? "high" : "medium";
+  const explicitReview = /(?:راجع|مراجعة|تحقق|تأكد|تاكد|دقق|تدقيق|اختبر|اختبار|هل هذا صحيح|هل الحل صحيح|verify|review|audit|fact[ -]?check|double[ -]?check|test thoroughly)/i.test(text);
+  const reviewableIntent = ["software_development", "research", "deep_reasoning", "file_analysis", "image_understanding"].includes(intent);
+  const qualityReviewRequired = !voiceMode && !socialConversation && (explicitReview || complexity === "high" && reviewableIntent && (intent !== "research" || webSearchRequested) && (intent !== "image_understanding" || imageCount > 1));
+  const qualityReviewReasons = [
+    ...explicitReview ? ["user_requested_verification"] : [],
+    ...complexity === "high" && reviewableIntent ? ["high_complexity_" + intent] : []
+  ];
   if (webSearchRequested) tools.push("web_search", "multi_engine_research");
   if (webSearchRequested && memoryConsent) tools.push("persistent_research_knowledge");
   if (attachmentCount) tools.push("file_context");
@@ -706,6 +713,8 @@ function planCognition(input = {}) {
     constraints,
     socialConversation,
     conversationKind,
+    qualityReviewRequired,
+    qualityReviewReasons,
     evidenceLevel: "heuristic_plan_not_model_confidence"
   };
 }
@@ -718,6 +727,7 @@ function buildCognitionInstruction(plan) {
     ...plan.conversationKind === "greeting" ? ["\u0647\u0630\u0647 \u062A\u062D\u064A\u0629 \u0623\u0648 \u0633\u0624\u0627\u0644 \u0627\u062C\u062A\u0645\u0627\u0639\u064A: \u0631\u062F \u0628\u062A\u062D\u064A\u0629 \u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0645\u0628\u0627\u0634\u0631\u0629 \u0648\u0628\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u060C \u0648\u0644\u0627 \u062A\u062D\u0648\u0651\u0644\u0647\u0627 \u0625\u0644\u0649 \u0628\u062D\u062B \u0623\u0648 \u062A\u0642\u0631\u064A\u0631."] : [],
     ...plan.conversationKind === "acknowledgement" ? ["\u0647\u0630\u0647 \u0645\u062C\u0627\u0645\u0644\u0629 \u0623\u0648 \u0625\u0642\u0631\u0627\u0631 \u0642\u0635\u064A\u0631: \u0631\u062F \u0628\u0627\u062E\u062A\u0635\u0627\u0631 \u0648\u0628\u0634\u0643\u0644 \u0637\u0628\u064A\u0639\u064A\u060C \u0648\u0644\u0627 \u062A\u0636\u0641 \u0634\u0631\u062D\u0627\u064B \u0623\u0648 \u0628\u062D\u062B\u0627\u064B \u0644\u0645 \u064A\u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645."] : [],
     ...plan.conversationKind === "follow_up" ? ["\u0647\u0630\u0647 \u0645\u062A\u0627\u0628\u0639\u0629 \u062A\u0639\u062A\u0645\u062F \u0639\u0644\u0649 \u0633\u064A\u0627\u0642 \u0627\u0644\u062D\u0648\u0627\u0631: \u0627\u0631\u0628\u0637\u0647\u0627 \u0628\u0622\u062E\u0631 \u0633\u0624\u0627\u0644 \u0648\u0625\u062C\u0627\u0628\u0629 \u0641\u064A \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629\u060C \u0648\u0623\u0643\u0645\u0644 \u0645\u0646 \u0645\u0648\u0636\u0639 \u0627\u0644\u062A\u0648\u0642\u0641 \u062F\u0648\u0646 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0634\u0631\u062D \u0645\u0646 \u0627\u0644\u0628\u062F\u0627\u064A\u0629. \u0625\u0630\u0627 \u0643\u0627\u0646 \u0645\u0631\u062C\u0639 \u0627\u0644\u0636\u0645\u064A\u0631 \u0623\u0648 \u0627\u0644\u0645\u0642\u0635\u0648\u062F \u063A\u064A\u0631 \u0648\u0627\u0636\u062D \u0641\u0639\u0644\u0627\u064B\u060C \u0627\u0633\u0623\u0644 \u0633\u0624\u0627\u0644 \u062A\u0648\u0636\u064A\u062D \u0648\u0627\u062D\u062F\u0627\u064B. \u0644\u0627 \u062A\u0628\u062D\u062B \u0639\u0644\u0649 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A \u0625\u0644\u0627 \u0625\u0630\u0627 \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0628\u062D\u062B \u0635\u0631\u0627\u062D\u0629\u064B."] : [],
+    ...plan.qualityReviewRequired ? ["\u0647\u0630\u0647 \u0627\u0644\u0645\u0647\u0645\u0629 \u062A\u0633\u062A\u062D\u0642 \u0645\u0631\u0627\u062C\u0639\u0629 \u062C\u0648\u062F\u0629 \u0645\u0633\u062A\u0642\u0644\u0629 \u0628\u0639\u062F \u0625\u0639\u062F\u0627\u062F \u0627\u0644\u0645\u0633\u0648\u062F\u0629. \u0631\u0627\u062C\u0639 \u0635\u062D\u0629 \u0627\u0644\u0627\u0633\u062A\u062F\u0644\u0627\u0644 \u0648\u0627\u0644\u0627\u0643\u062A\u0645\u0627\u0644 \u0648\u0627\u0644\u062A\u0646\u0627\u0642\u0636\u0627\u062A \u0648\u0627\u0644\u0627\u062F\u0639\u0627\u0621\u0627\u062A \u063A\u064A\u0631 \u0627\u0644\u0645\u062F\u0639\u0648\u0645\u0629\u060C \u0648\u0644\u0627 \u062A\u0636\u0641 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F\u0629."] : [],
     ...plan.socialConversation && !plan.conversationKind ? ["\u0647\u0630\u0647 \u0631\u0633\u0627\u0644\u0629 \u0627\u062C\u062A\u0645\u0627\u0639\u064A\u0629 \u0642\u0635\u064A\u0631\u0629: \u0623\u062C\u0628 \u0637\u0628\u064A\u0639\u064A\u0627\u064B \u0648\u0628\u0627\u062E\u062A\u0635\u0627\u0631 \u062F\u0648\u0646 \u0623\u062F\u0648\u0627\u062A \u0623\u0648 \u0628\u062D\u062B."] : [],
     "\u0627\u0644\u0623\u062F\u0648\u0627\u062A \u0627\u0644\u062A\u064A \u062C\u064F\u0647\u0632 \u0633\u064A\u0627\u0642\u0647\u0627: " + (Array.isArray(plan.plannedTools) && plan.plannedTools.length ? plan.plannedTools.join(", ") : "\u0644\u0627 \u062A\u0648\u062C\u062F \u0623\u062F\u0648\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629"),
     ...plan.research?.enabled ? ["\u0645\u0633\u0627\u0631 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0645\u062A\u0627\u062D: \u062A\u0634\u063A\u064A\u0644 \u0645\u062A\u0648\u0627\u0632\u064D \u0644\u0645\u062D\u0631\u0643\u0627\u062A " + (Array.isArray(plan.research.engines) ? plan.research.engines.join("\u060C ") : "\u0645\u062A\u0639\u062F\u062F\u0629") + ". \u0646\u062C\u0627\u062D \u0643\u0644 \u0645\u062D\u0631\u0643 \u0648\u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0635\u0641\u062D\u0627\u062A \u064A\u064F\u062D\u0633\u0645 \u0645\u0646 \u0646\u062A\u0627\u0626\u062C \u0627\u0644\u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0641\u0639\u0644\u064A\u0629\u060C \u0648\u0644\u064A\u0633 \u0645\u0646 \u0647\u0630\u0647 \u0627\u0644\u062E\u0637\u0629."] : [],
@@ -1117,7 +1127,7 @@ function planAgentTeam(cognitionPlan = {}) {
   if (intent === "image_understanding" || tags.has("vision")) roles.push("vision");
   if (intent === "device_action") roles.push("device_safety");
   if (intent === "calculation") roles.push("calculator");
-  if (cognitionPlan.complexity === "high" || roles.length > 2) roles.push("reviewer");
+  if (cognitionPlan.qualityReviewRequired === true || cognitionPlan.complexity === "high" || roles.length > 2) roles.push("reviewer");
   const uniqueRoles = [...new Set(roles)].slice(0, 5);
   return {
     version: "1.0.0",
@@ -1140,7 +1150,7 @@ function buildAgentInstruction(agentPlan) {
   ].join("\n");
 }
 function shouldRunAgentReview({ voiceMode = false, cognitionPlan = {}, agentPlan = {} } = {}) {
-  return voiceMode !== true && cognitionPlan.complexity === "high" && Array.isArray(agentPlan.roles) && agentPlan.roles.includes("reviewer");
+  return voiceMode !== true && (cognitionPlan.qualityReviewRequired === true || cognitionPlan.complexity === "high") && Array.isArray(agentPlan.roles) && agentPlan.roles.includes("reviewer");
 }
 function buildAgentReviewConversation(conversation, draft, maxDraftChars = 1e4) {
   const safeConversation = Array.isArray(conversation) ? conversation.slice() : [];
@@ -1168,7 +1178,7 @@ async function runBoundedAgentReview({
   }
   try {
     const reviewConversation = buildAgentReviewConversation(conversation, fallback);
-    const options = buildRequestOptions(model, reviewConversation, "low", false);
+    const options = buildRequestOptions(model, reviewConversation, "high", false);
     if (Object.prototype.hasOwnProperty.call(options, "max_completion_tokens")) {
       options.max_completion_tokens = Math.min(1200, Number(options.max_completion_tokens) || 1200);
     } else {
@@ -3442,8 +3452,7 @@ var MODEL_REGISTRY = [
   { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", role: "multilingual and vision-capable general tasks", tags: ["arabic", "general", "vision", "research"], priority: 84 },
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
   { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
-  { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 },
-  { id: "@cf/nvidia/nemotron-3-120b-a12b", role: "free-tier agentic reasoning", tags: ["reasoning", "research", "agent"], priority: 74 }
+  { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 }
 ];
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
@@ -4702,9 +4711,18 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
   };
 }
 var CENTRAL_FREE_MODEL_IDS = /* @__PURE__ */ new Set([
+  // Keep this allowlist aligned with Cloudflare's current free-plan model catalog.
+  // Paid-only frontier models and deprecated IDs are deliberately excluded.
   "@cf/zai-org/glm-4.7-flash",
   "@cf/google/gemma-4-26b-a4b-it",
-  "@cf/nvidia/nemotron-3-120b-a12b"
+  "@cf/openai/gpt-oss-120b",
+  "@cf/qwen/qwen3.8-27b",
+  "@cf/qwen/qwen2.5-coder-32b-instruct",
+  "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/openai/gpt-oss-20b",
+  "@cf/ibm-granite/granite-4.0-h-micro"
 ]);
 var CENTRAL_ROUTE_CACHE = /* @__PURE__ */ new Map();
 var CENTRAL_ROUTE_CACHE_TTL_MS = 5 * 60 * 1e3;
@@ -4751,8 +4769,9 @@ async function resolveCentralModelRoute(env, userContent, voiceMode = false, cog
     if (!response.ok) throw new Error("central_route_http_" + response.status);
     const plan = await response.json();
     const plannedModels = plan?.route?.models;
-    if (plan?.ok !== true || plan?.policy !== "free-only" || plan?.execution?.planOnly !== true || plan?.execution?.inferenceEnabled !== false || !Array.isArray(plannedModels) || plannedModels.length < 1 || plannedModels.length > 3 || plannedModels.some((id) => !CENTRAL_FREE_MODEL_IDS.has(id))) throw new Error("central_route_contract_invalid");
-    const models = [...new Set(plannedModels)];
+    if (plan?.ok !== true || plan?.policy !== "free-only" || plan?.execution?.planOnly !== true || plan?.execution?.inferenceEnabled !== false || !Array.isArray(plannedModels) || plannedModels.length < 1 || plannedModels.length > 3) throw new Error("central_route_contract_invalid");
+    const models = [...new Set(plannedModels.filter((id) => CENTRAL_FREE_MODEL_IDS.has(id)))];
+    if (!models.length) throw new Error("central_route_contains_no_eligible_free_models");
     const centralRoute = {
       primary: models[0],
       fallback: models[1] || null,
@@ -4785,10 +4804,27 @@ function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode 
       }
     };
   }
-  if (model === REASONING_MODEL || model === "@cf/openai/gpt-oss-120b") {
+  if (model === REASONING_MODEL) {
     return {
       messages: conversation,
-      max_completion_tokens: deepReasoning ? 3072 : outputBudget
+      max_completion_tokens: outputBudget,
+      chat_template_kwargs: {
+        enable_thinking: deepReasoning,
+        clear_thinking: true
+      }
+    };
+  }
+  if (model === "@cf/qwen/qwen3.8-27b") {
+    return {
+      messages: conversation,
+      max_completion_tokens: outputBudget,
+      reasoning_effort: deepReasoning ? "xhigh" : reasoningEffort === "low" ? "low" : "medium"
+    };
+  }
+  if (model === "@cf/openai/gpt-oss-120b") {
+    return {
+      messages: conversation,
+      max_completion_tokens: outputBudget
     };
   }
   return {
@@ -4884,19 +4920,38 @@ async function generateReply(env, messages, context, options = {}) {
       reply = extractModelReply(result);
       if (typeof reply === "string" && reply.trim()) {
         selectedModel = model;
-        if (options.enableQualityReview === true && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
+        if ((options.enableQualityReview === true || cognitionPlan.qualityReviewRequired === true) && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
+          const reviewModel = candidates.find((candidate) => candidate !== model) || model;
           try {
             const reviewResult = await runBoundedAgentReview({
               runModel: (selectedModel2, requestOptions) => env.AI.run(selectedModel2, requestOptions),
-              model,
+              model: reviewModel,
               conversation,
               draft: reply,
               buildRequestOptions: getModelRequestOptions,
               extractReply: extractModelReply
             });
-            if (typeof reviewResult.reply === "string" && reviewResult.reply.trim()) reply = reviewResult.reply.trim();
+            if (typeof reviewResult.reply === "string" && reviewResult.reply.trim()) {
+              reply = reviewResult.reply.trim();
+              emitOperationalMetric("quality_review_completed", {
+                requestId: options.requestId || null,
+                intent: cognitionPlan.intent,
+                primaryModel: model,
+                reviewModel,
+                reviewed: reviewResult.reviewed === true,
+                reviewReason: reviewResult.reason || null
+              });
+            }
           } catch (reviewError) {
             console.warn("ECHO reviewer pass unavailable; retaining the first valid draft.");
+            emitOperationalMetric("quality_review_completed", {
+              requestId: options.requestId || null,
+              intent: cognitionPlan.intent,
+              primaryModel: model,
+              reviewModel,
+              reviewed: false,
+              reviewReason: "review_exception"
+            });
           }
         }
         break;
@@ -6357,7 +6412,7 @@ var worker_cloudflare_editor_default = {
             dialect: typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "auto"
           }
         });
-        if (body.stream === true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan) {
+        if (body.stream === true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan && !cognitionPlan.qualityReviewRequired) {
           const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
           const streamVoiceMode = body.voiceMode === true;
           const route = await resolveCentralModelRoute(env, lastUser?.content || "", streamVoiceMode, cognitionPlan), model = route.models[0];
@@ -6467,7 +6522,7 @@ var worker_cloudflare_editor_default = {
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId }
+          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId, enableQualityReview: cognitionPlan.qualityReviewRequired === true }
         );
         console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
         let finalReply = reply.trim();
