@@ -15,7 +15,18 @@ function validKey(key) {
 
 function prune(now) {
   for (const [key, value] of attempts) {
-    if (value.until <= now) attempts.delete(key);
+    if (value.until <= now) {
+      if (Array.isArray(value.fingerprints) && value.fingerprints.length) {
+        attempts.set(key, {
+          state: "ready",
+          outcome: value.outcome || null,
+          fingerprints: value.fingerprints.slice(-10),
+          until: 0
+        });
+      } else {
+        attempts.delete(key);
+      }
+    }
   }
   while (attempts.size >= MAX_ENTRIES) {
     const oldest = attempts.keys().next().value;
