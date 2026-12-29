@@ -3063,7 +3063,7 @@ async function verifyLegacySession(token, secret) {
 // worker-cloudflare-editor.js
 var MODEL = "@cf/zai-org/glm-4.7-flash";
 var REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-var MODEL_ROUTER_VERSION = "2.1.0";
+var MODEL_ROUTER_VERSION = "2.2.0";
 var MODEL_REGISTRY = [
   { id: MODEL, role: "fast multilingual default", tags: ["fast", "general", "arabic", "reasoning", "code"], priority: 100 },
   { id: REASONING_MODEL, role: "deep reasoning and vision", tags: ["reasoning", "research", "vision", "general", "arabic"], priority: 96 },
@@ -3074,7 +3074,8 @@ var MODEL_REGISTRY = [
   { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", role: "multilingual and vision-capable general tasks", tags: ["arabic", "general", "vision", "research"], priority: 84 },
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
   { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
-  { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 }
+  { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 },
+  { id: "@cf/nvidia/nemotron-3-120b-a12b", role: "free-tier agentic reasoning", tags: ["reasoning", "research", "agent"], priority: 74 }
 ];
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
@@ -4332,6 +4333,76 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
     reasoningEffort
   };
 }
+var CENTRAL_FREE_MODEL_IDS = /* @__PURE__ */ new Set([
+  "@cf/zai-org/glm-4.7-flash",
+  "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/nvidia/nemotron-3-120b-a12b"
+]);
+var CENTRAL_ROUTE_CACHE = /* @__PURE__ */ new Map();
+var CENTRAL_ROUTE_CACHE_TTL_MS = 5 * 60 * 1e3;
+function getCentralRouteTask(userContent, voiceMode = false, cognitionPlan = null) {
+  if (voiceMode) return "voice";
+  const tags = /* @__PURE__ */ new Set([
+    ...classifyModelTask(userContent),
+    ...Array.isArray(cognitionPlan?.tags) ? cognitionPlan.tags : []
+  ]);
+  if (tags.has("vision")) return "vision";
+  if (tags.has("code")) return "code";
+  if (tags.has("research")) return "research";
+  if (tags.has("reasoning")) return "reasoning";
+  if (tags.has("fast")) return "fast";
+  if (tags.has("arabic")) return "arabic";
+  return "general";
+}
+function constrainRouteToFreeModels(route) {
+  const selected = [...new Set(
+    (Array.isArray(route?.models) ? route.models : []).filter((id) => CENTRAL_FREE_MODEL_IDS.has(id))
+  )].slice(0, 3);
+  const models = selected.length ? selected : [MODEL];
+  return { ...route, primary: models[0], fallback: models[1] || null, models };
+}
+async function resolveCentralModelRoute(env, userContent, voiceMode = false, cognitionPlan = null) {
+  const localRoute = constrainRouteToFreeModels(selectModelRoute(userContent, voiceMode, cognitionPlan));
+  const task = getCentralRouteTask(userContent, voiceMode, cognitionPlan);
+  const binding = env?.CLOUD_CONTROL_PLANE;
+  if (!binding || typeof binding.fetch !== "function") {
+    return { ...localRoute, routeSource: "local-free-only-fallback" };
+  }
+  const cached = CENTRAL_ROUTE_CACHE.get(task);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { ...localRoute, ...cached.route, reasoningEffort: localRoute.reasoningEffort, routeSource: "central-control-plane-cache" };
+  }
+  try {
+    const target = new URL("https://echo-cloud-control-plane/v1/platform/brain/route");
+    target.searchParams.set("task", task);
+    const response = await binding.fetch(new Request(target.toString(), {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(350)
+    }));
+    if (!response.ok) throw new Error("central_route_http_" + response.status);
+    const plan = await response.json();
+    const plannedModels = plan?.route?.models;
+    if (plan?.ok !== true || plan?.policy !== "free-only" || plan?.execution?.planOnly !== true || plan?.execution?.inferenceEnabled !== false || !Array.isArray(plannedModels) || plannedModels.length < 1 || plannedModels.length > 3 || plannedModels.some((id) => !CENTRAL_FREE_MODEL_IDS.has(id))) throw new Error("central_route_contract_invalid");
+    const models = [...new Set(plannedModels)];
+    const centralRoute = {
+      primary: models[0],
+      fallback: models[1] || null,
+      models,
+      task: plan.task,
+      tier: localRoute.tier,
+      reasoningEffort: localRoute.reasoningEffort
+    };
+    CENTRAL_ROUTE_CACHE.set(task, { expiresAt: Date.now() + CENTRAL_ROUTE_CACHE_TTL_MS, route: centralRoute });
+    if (CENTRAL_ROUTE_CACHE.size > 32) {
+      const oldestKey = CENTRAL_ROUTE_CACHE.keys().next().value;
+      if (oldestKey !== void 0) CENTRAL_ROUTE_CACHE.delete(oldestKey);
+    }
+    return { ...centralRoute, routeSource: "central-control-plane" };
+  } catch {
+    return { ...localRoute, routeSource: "local-free-only-fallback" };
+  }
+}
 function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode = false) {
   const deepReasoning = !voiceMode && reasoningEffort === "high";
   const outputBudget = voiceMode ? 1024 : deepReasoning ? 8192 : reasoningEffort === "low" ? 2048 : 4096;
@@ -4379,7 +4450,7 @@ async function generateReply(env, messages, context, options = {}) {
   const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
   const cognitionPlan = options.cognitionPlan || planCognition({ text: lastUserMessage?.content || "", voiceMode });
   const agentPlan = options.agentPlan || planAgentTeam(cognitionPlan);
-  const route = selectModelRoute(lastUserMessage?.content || "", voiceMode, cognitionPlan);
+  const route = await resolveCentralModelRoute(env, lastUserMessage?.content || "", voiceMode, cognitionPlan);
   const generationStartedAt = Date.now();
   let selectedModel = null;
   let modelAttempts = 0;
@@ -4935,7 +5006,7 @@ var worker_cloudflare_editor_default = {
           complexTaskModel: REASONING_MODEL,
           automaticFallback: true,
           manager: true,
-          freeTierOnly: false,
+          freeTierOnly: true,
           freeAllowanceSharedAcrossWorkersAIModels: true,
           availability: "catalog-candidates-not-live-probed",
           modelCount: MODEL_REGISTRY.length,
@@ -5789,7 +5860,7 @@ var worker_cloudflare_editor_default = {
         if (body.stream === true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan) {
           const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
           const streamVoiceMode = body.voiceMode === true;
-          const route = selectModelRoute(lastUser?.content || "", streamVoiceMode, cognitionPlan), model = route.models[0];
+          const route = await resolveCentralModelRoute(env, lastUser?.content || "", streamVoiceMode, cognitionPlan), model = route.models[0];
           if (model) {
             const voiceLanguage = typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage) ? body.voiceLanguage.toLowerCase() : "";
             const voiceDialect = typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "";
@@ -6056,6 +6127,7 @@ export {
   getShardIndexFromToken,
   isGlobalQuotaError,
   makeDatabaseEnv,
+  resolveCentralModelRoute,
   selectModelRoute,
   sessionHmac,
   sha256,
