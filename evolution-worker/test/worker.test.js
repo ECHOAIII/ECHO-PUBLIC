@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
+import { repairStatusNotice } from "../src/extension-editor.js";
 import { createHmac } from "node:crypto";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { createIncidentKey, incidentMaterial } from "../extensions/incident-correlation.js";
@@ -27,6 +28,14 @@ function signedRequest(body, overrides = {}, path = "/report") {
     body: raw
   });
 }
+
+test("repair status notices never claim symptom resolution without evidence", () => {
+  assert.match(repairStatusNotice("pending"), /لم نعتبر المشكلة محلولة/);
+  assert.match(repairStatusNotice("failed"), /لم يتم اعتماد الإصلاح/);
+  assert.match(repairStatusNotice("deployment_verified"), /زوال العطل الأصلي لم يُثبت بعد/);
+  assert.match(repairStatusNotice("deployed_but_health_not_ready"), /لم يؤكد جاهزيتها/);
+  assert.match(repairStatusNotice("unknown"), /لم يتم اعتماد حل المشكلة/);
+});
 
 test("diagnostics classify server failures deterministically", () => {
   assert.deepEqual(classifyReport({ status: 503, errorCode: "HTTP_503" }), {
