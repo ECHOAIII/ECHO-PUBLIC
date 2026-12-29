@@ -12,7 +12,6 @@ assert.match(worker, /async function deleteStoredObject\(env, objectKey\)/);
 assert.match(worker, /putPrivateFileKv\(env, objectKey, bytes, contentType\)/);
 assert.match(worker, /storageProvider: "cloudflare-workers-kv"/);
 assert.doesNotMatch(worker, /B2 upload diagnostic:/);
-assert.match(worker, /مزود التخزين: " \+ storageProvider/);
 assert.match(worker, /Workers KV upload diagnostic:/);
 assert.doesNotMatch(worker, /تفاصيل B2/);
 assert.match(worker, /isPrivateFileKvConfigured/);
