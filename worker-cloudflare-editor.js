@@ -3129,7 +3129,7 @@ export default {
         if (!extracted.images.length) return json({ service: "ECHO", fileId, imagesAnalyzed: 0, description: "", warning: "لم نعثر على صور PNG أو JPEG أو WebP قابلة للتحليل داخل الشرائح، أو تجاوزت الصور الحد الآمن." }, 200, origin);
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "حلل الصور المضمنة في عرض PowerPoint واشرح علاقتها بموضوع الشرائح.";
         const result = await analyzeImagesWithVision(extracted.images, prompt, env);
-        return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped,  description: [result.description || "", result.ocrText ? "النصوص المقروءة من الصور المضمنة:\n" + result.ocrText : ""].filter(Boolean).join("\n\n"), ocrText: result.ocrText || "", warning: result.warning || "", analysisProvider: result.provider || "cloudflare-workers-ai" }, 200, origin);
+        return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped,  description: result.description || "", ocrText: result.ocrText || "", warning: result.warning || "", analysisProvider: result.provider || "cloudflare-workers-ai" }, 200, origin);
       }
 
       if (path === "/files/download") {
