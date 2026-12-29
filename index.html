@@ -4238,6 +4238,29 @@ function stopListening(){
   setVoiceState("تم إيقاف الاستماع","يمكنك الضغط على ابدأ التحدث للمتابعة.");
  }
 }
+function configureNaturalVoiceUtterance(utterance){
+ const language=getVoiceRecognitionLanguage();
+ const voices=window.speechSynthesis?.getVoices?.()||[];
+ const base=language.split("-")[0].toLowerCase();
+ const exact=voices.filter(v=>String(v.lang||"").toLowerCase()===language.toLowerCase());
+ const sameLanguage=voices.filter(v=>String(v.lang||"").toLowerCase().startsWith(base+"-"));
+ const pool=exact.length?exact:sameLanguage;
+ const preferred=pool.find(v=>/(natural|neural|premium|enhanced)/i.test(v.name||""))||pool[0];
+ if(preferred)utterance.voice=preferred;
+ utterance.lang=preferred?.lang||language;
+ utterance.rate=base==="ar"?0.96:0.99;
+ utterance.pitch=1.02;
+ utterance.volume=1;
+ return utterance;
+}
+function stopSpeechOutputForBargeIn(){
+ resetVoiceStreamSpeech(true);
+ speechOutputToken++;
+ if(window.speechSynthesis)window.speechSynthesis.cancel();
+ if(activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio.pause();activeVoiceAudio.removeAttribute("src");activeVoiceAudio=null;}
+ if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl="";}
+ const liveAudio=$("liveVoiceAudio");if(liveAudio&&!liveAudio.paused)liveAudio.pause();
+}
 function cleanVoiceSpeechText(value){
  return String(value||"").replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/`([^`]+)`/g,"$1").replace(/https?:\/\/\S+/g,"رابط").replace(/!?\[([^\]]+)\]\([^)]*\)/g,"$1").replace(/[#*_>]/g," ").replace(/\s+/g," ").trim();
 }
@@ -4297,7 +4320,7 @@ function speakText(text,onEnd){
  const outputToken=++speechOutputToken;
  window.speechSynthesis.cancel();
  const cleanText=String(text).replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_`>]/g," ");
- const u=new SpeechSynthesisUtterance(cleanText);u.lang=getVoiceRecognitionLanguage();u.rate=1;u.pitch=1;
+ const u=configureNaturalVoiceUtterance(new SpeechSynthesisUtterance(cleanText));
  u.onstart=()=>{if(voiceMode&&outputToken===speechOutputToken)setVoiceState("ECHO يتحدث الآن","استمع إلى الرد.","speaking")};
  const finish=()=>{if(outputToken===speechOutputToken&&onEnd)onEnd()};
  u.onend=finish;u.onerror=finish;
