@@ -9,7 +9,8 @@ function canonicalQuery(params){return [...params.entries()].map(([k,v])=>[enc(k
 async function sha256Hex(value){return hex(await crypto.subtle.digest("SHA-256",encoder.encode(value)))}
 async function hmac(key,value){const k=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,encoder.encode(value)))}
 async function signingKey(secret,date,region){const a=await hmac(encoder.encode("AWS4"+secret),date),b=await hmac(a,region),c=await hmac(b,"s3");return hmac(c,"aws4_request")}
-export function getFilebaseConfigurationStatus(env){return {accessKeyId:Boolean(String(env.FILEBASE_ACCESS_KEY_ID||"").trim()),secretAccessKey:Boolean(String(env.FILEBASE_SECRET_ACCESS_KEY||"").trim()),bucketName:Boolean(String(env.FILEBASE_BUCKET_NAME||"").trim())}}\nexport function isFilebaseConfigured(env){const s=getFilebaseConfigurationStatus(env);return s.accessKeyId&&s.secretAccessKey&&s.bucketName}
+export function getFilebaseConfigurationStatus(env){return {accessKeyId:Boolean(String(env.FILEBASE_ACCESS_KEY_ID||"").trim()),secretAccessKey:Boolean(String(env.FILEBASE_SECRET_ACCESS_KEY||"").trim()),bucketName:Boolean(String(env.FILEBASE_BUCKET_NAME||"").trim())}}
+export function isFilebaseConfigured(env){const s=getFilebaseConfigurationStatus(env);return s.accessKeyId&&s.secretAccessKey&&s.bucketName}
 export function isB2Configured(env){return Boolean(String(env.B2_KEY_ID||"").trim()&&String(env.B2_APPLICATION_KEY||"").trim()&&String(env.B2_BUCKET_NAME||"").trim())}
 function getConfig(env,provider){
  const f=provider==="filebase",keyId=String(f?env.FILEBASE_ACCESS_KEY_ID||"":env.B2_KEY_ID||"").trim(),secret=String(f?env.FILEBASE_SECRET_ACCESS_KEY||"":env.B2_APPLICATION_KEY||"").trim(),bucket=String(f?env.FILEBASE_BUCKET_NAME||"":env.B2_BUCKET_NAME||"").trim();
