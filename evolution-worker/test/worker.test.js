@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { createHmac } from "node:crypto";
+import { classifyReport } from "../extensions/diagnostics.js";
 
 const secret = "test-evolution-secret-with-at-least-32-bytes";
 const env = { EVOLUTION_INGEST_SECRET: secret };
@@ -23,6 +24,27 @@ function signedRequest(body, overrides = {}, path = "/report") {
     body: raw
   });
 }
+
+test("diagnostics classify server failures deterministically", () => {
+  assert.deepEqual(classifyReport({ status: 503, errorCode: "HTTP_503" }), {
+    category: "server", severity: "high"
+  });
+  assert.deepEqual(classifyReport({ status: null, errorCode: "TIMEOUT" }), {
+    category: "server", severity: "high"
+  });
+});
+
+test("diagnostics distinguish rate limits, network and authorization failures", () => {
+  assert.deepEqual(classifyReport({ status: 429, errorCode: "HTTP_429" }), {
+    category: "rate-limit", severity: "normal"
+  });
+  assert.deepEqual(classifyReport({ status: null, errorCode: "NETWORK_ERROR" }), {
+    category: "network", severity: "normal"
+  });
+  assert.deepEqual(classifyReport({ status: 401, errorCode: "HTTP_401" }), {
+    category: "configuration", severity: "normal"
+  });
+});
 
 test("health confirms isolated diagnostic-only mode", async () => {
   const response = await worker.fetch(new Request("https://evolution.example/health"), env);
