@@ -1,5 +1,24 @@
-const EXPLICIT_SEARCH = /(?:ابحث|ابحث\s+لي|دور\s+على|دوّر\s+على|هات\s+مصادر|مصادر\s+موثوقة|اعثر\s+على|فتش\s+عن|افتح\s+الرابط|افتح\s+الموقع|تحقق\s+من|تأكد\s+من|قارن\s+(?:ال)?أسعار|قارن\s+(?:ال)?اسعار|أسعار\s+.*(?:حالي|اليوم|الآن)|اسعار\s+.*(?:حالي|اليوم|الان)|نتيجة|مباراة|ماتش|الدوري|مواعيد\s+المباريات|ترتيب\s+الدوري|الأخبار|(?:^|[^\\u0600-\\u06FF])(?:اخبار|أخبار)(?=$|[^\\u0600-\\u06FF])|آخر\s+الأخبار|احدث\s+الأخبار|أحدث\s+الأخبار|ماذا\s+يحدث|ما\s+الذي\s+يحدث|فيه\s+ايه\s+في|فيه\s+إيه\s+في|ايه\s+اللي\s+بيحصل|إيه\s+اللي\s+بيحصل|أحداث|احداث|آخر\s+تطورات|اخر\s+تطورات|الآن|حاليًا|حالياً|الحالي|الحالية|القادمة|القادم|المقبل|بكرة|غدًا|غدا|امبارح|أمس|هذا\s+الأسبوع|هذا\s+الشهر|آخر\s+تحديث|أحدث\s+إصدار|النسخة\s+الأحدث|مباشر|كم\s+سعر|سعر\s+الآن|سعر\s+حالي|حالة\s+الطقس|الطقس\s+اليوم|current|currently|latest|recent|today|tonight|tomorrow|yesterday|upcoming|this\s+week|this\s+month|right\s+now|live|what\s+happened|what(?:'|’)s\s+happening|who\s+won|breaking\s+news|recent\s+news|price(?:s)?|exchange\s+rate|weather|forecast|score|match\s+result|standings|fixtures|schedule|stock\s+price|newest\s+version|latest\s+release|as\s+of\s+20(?:2[5-9]|3[0-9])|\b20(?:2[5-9]|3[0-9])\b)/iu;
+const EXPLICIT_SEARCH = /(?:ابحث|ابحث\s+لي|دور\s+على|دوّر\s+على|هات\s+مصادر|مصادر\s+موثوقة|اعثر\s+على|فتش\s+عن|افتح\s+الرابط|افتح\s+الموقع|تحقق\s+من|تأكد\s+من|قارن\s+(?:ال)?أسعار|قارن\s+(?:ال)?اسعار|أسعار\s+.*(?:حالي|اليوم|الآن)|اسعار\s+.*(?:حالي|اليوم|الان)|نتيجة|مباراة|ماتش|الدوري|مواعيد\s+المباريات|ترتيب\s+الدوري|الأخبار|(?<![\p{L}\p{N}])(?:اخبار|أخبار)(?![\p{L}\p{N}])|آخر\s+الأخبار|احدث\s+الأخبار|أحدث\s+الأخبار|ماذا\s+يحدث|ما\s+الذي\s+يحدث|فيه\s+ايه\s+في|فيه\s+إيه\s+في|ايه\s+اللي\s+بيحصل|إيه\s+اللي\s+بيحصل|أحداث|احداث|آخر\s+تطورات|اخر\s+تطورات|الآن|حاليًا|حالياً|الحالي|الحالية|القادمة|القادم|المقبل|بكرة|غدًا|غدا|امبارح|أمس|هذا\s+الأسبوع|هذا\s+الشهر|آخر\s+تحديث|أحدث\s+إصدار|النسخة\s+الأحدث|مباشر|كم\s+سعر|سعر\s+الآن|سعر\s+حالي|حالة\s+الطقس|الطقس\s+اليوم|current|currently|latest|recent|today|tonight|tomorrow|yesterday|upcoming|this\s+week|this\s+month|right\s+now|live|what\s+happened|what(?:'|’)s\s+happening|who\s+won|breaking\s+news|recent\s+news|price(?:s)?|exchange\s+rate|weather|forecast|score|match\s+result|standings|fixtures|schedule|stock\s+price|newest\s+version|latest\s+release|as\s+of\s+20(?:2[5-9]|3[0-9])|\b20(?:2[5-9]|3[0-9])\b)/iu;
 const SEARCH_OPT_OUT = /(?:بدون\s+بحث|من\s+معرفتك\s+فقط|لا\s+تبحث|متبحثش|مش\s+عايز\s+بحث|دون\s+الإنترنت|دون\s+الانترنت|بدون\s+إنترنت|بدون\s+انترنت|no\s+web\s+search|do\s+not\s+search|without\s+(?:web|internet))/iu;
+
+function normalizeSocialText(value) {
+  return String(value || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/[؟?!.,،؛:()[\]{}"']/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const SOCIAL_ONLY = /^(?:السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|ازيك|ازيكم|اش اخبارك|ايه اخبارك|اخبارك ايه|ايه اخباركم|اخباركم ايه|عامل ايه|عامله ايه|عاملين ايه|انت عامل ايه|انتي عامله ايه|انتوا عاملين ايه|انتو عاملين ايه|اهلا|اهلين|مرحبا|هاي|هلا|شكرا|متشكر|متشكرة|تسلم|تسلمي|تمام|ماشي|حلو|جميل|الحمد لله|بخير|كويس|كويسة|كويسين|انت طيب|انتي طيبه|ربنا يخليك|الله يخليك|good morning|good evening|hello|hi|hey|how are you|thanks|thank you|i am fine|im fine|all good)[.!؟?]*$/iu;
+
+export function isConversationalMessage(value) {
+  const text = normalizeSocialText(value);
+  return Boolean(text) && text.length <= 100 && SOCIAL_ONLY.test(text);
+}
 
 export function shouldSearchWeb(value, options = {}) {
   const text = typeof value === "string" ? value.trim() : "";
@@ -7,5 +26,6 @@ export function shouldSearchWeb(value, options = {}) {
   if (SEARCH_OPT_OUT.test(text)) return false;
   if (options.force === true) return true;
   if (/https?:\/\/[^\s<>"']+/iu.test(text)) return true;
+  if (isConversationalMessage(text)) return false;
   return EXPLICIT_SEARCH.test(text);
 }
