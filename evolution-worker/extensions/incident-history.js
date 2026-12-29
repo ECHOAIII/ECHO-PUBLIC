@@ -17,7 +17,7 @@ const CATEGORIES = new Set([
 const SEVERITIES = new Set(["low", "normal", "high", "critical"]);
 
 const bounded = (value, max = 80) => typeof value === "string"
-  ? value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, max)
+  ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max)
   : "";
 
 export function createIncidentEvent(input = {}) {
