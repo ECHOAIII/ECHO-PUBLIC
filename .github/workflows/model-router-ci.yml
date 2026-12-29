@@ -2,9 +2,11 @@ name: ECHO Smart Model Router Validation
 
 on:
   pull_request:
-    branches: [main, echo-brain-fast-path]
+    branches: [main, echo-brain-fast-path, cloudflare-dashboard-build]
     paths:
       - "worker-cloudflare-editor.js"
+      - "wrangler.jsonc"
+      - "scripts/test-model-router.mjs"
       - ".github/workflows/model-router-ci.yml"
   push:
     branches: [main, echo-brain-fast-path]

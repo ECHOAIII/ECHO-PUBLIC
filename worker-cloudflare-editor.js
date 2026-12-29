@@ -63,7 +63,7 @@ import {
 
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const MODEL_ROUTER_VERSION = "2.1.0";
+const MODEL_ROUTER_VERSION = "2.2.0";
 
 // Curated open-weight chat models not listed by Cloudflare as requiring paid billing.
 // Workers AI's free daily Neuron allowance is shared across all models.
@@ -77,7 +77,8 @@ const MODEL_REGISTRY = [
   { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", role: "multilingual and vision-capable general tasks", tags: ["arabic", "general", "vision", "research"], priority: 84 },
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
   { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
-  { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 }
+  { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 },
+  { id: "@cf/nvidia/nemotron-3-120b-a12b", role: "free-tier agentic reasoning", tags: ["reasoning", "research", "agent"], priority: 74 }
 ];
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
@@ -1705,6 +1706,87 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
   };
 }
 
+
+const CENTRAL_FREE_MODEL_IDS = new Set([
+  "@cf/zai-org/glm-4.7-flash",
+  "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/nvidia/nemotron-3-120b-a12b"
+]);
+const CENTRAL_ROUTE_CACHE = new Map();
+const CENTRAL_ROUTE_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function getCentralRouteTask(userContent, voiceMode = false, cognitionPlan = null) {
+  if (voiceMode) return "voice";
+  const tags = new Set([
+    ...classifyModelTask(userContent),
+    ...(Array.isArray(cognitionPlan?.tags) ? cognitionPlan.tags : [])
+  ]);
+  if (tags.has("vision")) return "vision";
+  if (tags.has("code")) return "code";
+  if (tags.has("research")) return "research";
+  if (tags.has("reasoning")) return "reasoning";
+  if (tags.has("fast")) return "fast";
+  if (tags.has("arabic")) return "arabic";
+  return "general";
+}
+
+function constrainRouteToFreeModels(route) {
+  const selected = [...new Set(
+    (Array.isArray(route?.models) ? route.models : []).filter(id => CENTRAL_FREE_MODEL_IDS.has(id))
+  )].slice(0, 3);
+  const models = selected.length ? selected : [MODEL];
+  return { ...route, primary: models[0], fallback: models[1] || null, models };
+}
+
+export async function resolveCentralModelRoute(env, userContent, voiceMode = false, cognitionPlan = null) {
+  const localRoute = constrainRouteToFreeModels(selectModelRoute(userContent, voiceMode, cognitionPlan));
+  const task = getCentralRouteTask(userContent, voiceMode, cognitionPlan);
+  const binding = env?.CLOUD_CONTROL_PLANE;
+  if (!binding || typeof binding.fetch !== "function") {
+    return { ...localRoute, routeSource: "local-free-only-fallback" };
+  }
+  const cached = CENTRAL_ROUTE_CACHE.get(task);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { ...localRoute, ...cached.route, reasoningEffort: localRoute.reasoningEffort, routeSource: "central-control-plane-cache" };
+  }
+  try {
+    // Only task metadata crosses the service binding; never forward user content.
+    const target = new URL("https://echo-cloud-control-plane/v1/platform/brain/route");
+    target.searchParams.set("task", task);
+    const response = await binding.fetch(new Request(target.toString(), {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(350)
+    }));
+    if (!response.ok) throw new Error("central_route_http_" + response.status);
+    const plan = await response.json();
+    const plannedModels = plan?.route?.models;
+    if (
+      plan?.ok !== true ||
+      plan?.policy !== "free-only" ||
+      plan?.execution?.planOnly !== true ||
+      plan?.execution?.inferenceEnabled !== false ||
+      !Array.isArray(plannedModels) ||
+      plannedModels.length < 1 ||
+      plannedModels.length > 3 ||
+      plannedModels.some(id => !CENTRAL_FREE_MODEL_IDS.has(id))
+    ) throw new Error("central_route_contract_invalid");
+    const models = [...new Set(plannedModels)];
+    const centralRoute = {
+      primary: models[0], fallback: models[1] || null, models,
+      task: plan.task, tier: localRoute.tier, reasoningEffort: localRoute.reasoningEffort
+    };
+    CENTRAL_ROUTE_CACHE.set(task, { expiresAt: Date.now() + CENTRAL_ROUTE_CACHE_TTL_MS, route: centralRoute });
+    if (CENTRAL_ROUTE_CACHE.size > 32) {
+      const oldestKey = CENTRAL_ROUTE_CACHE.keys().next().value;
+      if (oldestKey !== undefined) CENTRAL_ROUTE_CACHE.delete(oldestKey);
+    }
+    return { ...centralRoute, routeSource: "central-control-plane" };
+  } catch {
+    return { ...localRoute, routeSource: "local-free-only-fallback" };
+  }
+}
+
 function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode = false) {
   // Fast path: routine and medium questions do not need a separate thinking phase.
   // Reserve extended reasoning and larger output budgets for explicitly complex work.
@@ -1765,7 +1847,7 @@ async function generateReply(env, messages, context, options = {}) {
   const lastUserMessage = [...messages].reverse().find(message => message.role === "user");
   const cognitionPlan = options.cognitionPlan || planCognition({ text: lastUserMessage?.content || "", voiceMode });
   const agentPlan = options.agentPlan || planAgentTeam(cognitionPlan);
-  const route = selectModelRoute(lastUserMessage?.content || "", voiceMode, cognitionPlan);
+  const route = await resolveCentralModelRoute(env, lastUserMessage?.content || "", voiceMode, cognitionPlan);
   const generationStartedAt = Date.now();
   let selectedModel = null;
   let modelAttempts = 0;
@@ -2534,7 +2616,7 @@ export default {
           complexTaskModel: REASONING_MODEL,
           automaticFallback: true,
           manager: true,
-          freeTierOnly: false,
+          freeTierOnly: true,
           freeAllowanceSharedAcrossWorkersAIModels: true,
           availability: "catalog-candidates-not-live-probed",
           modelCount: MODEL_REGISTRY.length,

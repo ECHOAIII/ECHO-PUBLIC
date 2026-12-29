@@ -68,6 +68,10 @@
     {
       "binding": "EVOLUTION",
       "service": "echo-evolution"
+    },
+    {
+      "binding": "CLOUD_CONTROL_PLANE",
+      "service": "echo-cloud-control-plane"
     }
   ]
 }
