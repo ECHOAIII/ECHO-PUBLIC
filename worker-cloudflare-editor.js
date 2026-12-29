@@ -42,6 +42,7 @@ import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReview
 import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
 import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
+import { shouldSearchWeb } from "./src/research/search-intent.mjs";
 import {
   base64url,
   randomToken,
@@ -78,7 +79,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.3";
+const VERSION = "12.4";
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
@@ -1454,7 +1455,7 @@ async function planResearchQueries(env, userText) {
   return query ? [query] : [];
 }
 
-async function searchWebWithGemini(env, userText) {
+async function searchPublicWeb(env, userText) {
   const startedAt = Date.now();
   try {
     const queries = await planResearchQueries(env, userText);
@@ -2374,7 +2375,9 @@ export default {
         imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function"),
         imageAnalysisModel: "@cf/moondream/moondream3.1-9B-A2B",
         imageGeneration: Boolean(env.GEMINI_API_KEY),
-        webSearch: Boolean(env.GEMINI_API_KEY),
+        webSearch: true,
+        webSearchMode: "automatic-intent-gated-multi-engine-public-web",
+        webSearchRequiresGemini: false,
         deepReasoning: true,
         reasoningModel: REASONING_MODEL,
         modelRouter: {
@@ -2384,7 +2387,9 @@ export default {
           complexTaskModel: REASONING_MODEL,
           automaticFallback: true,
           manager: true,
-          freeTierOnly: true,
+          freeTierOnly: false,
+          freeAllowanceSharedAcrossWorkersAIModels: true,
+          availability: "catalog-candidates-not-live-probed",
           modelCount: MODEL_REGISTRY.length,
           models: MODEL_REGISTRY.map(({ id, role, tags }) => ({ id, role, tags }))
         },
@@ -3241,7 +3246,7 @@ if (path === "/tasks") {
 
         // Autonomous open-web research is available on every turn.
         // The research planner chooses whether searching is useful.
-        const webSearchEnabled = true;
+        const webSearchEnabled = body.webSearch === false ? false : body.webSearch === true || shouldSearchWeb(userText);
 
         const cognitionPlan = planCognition({
           text: userText,
@@ -3340,7 +3345,7 @@ if (path === "/tasks") {
                   : ""
               }),
           webSearchEnabled
-            ? searchWebWithGemini(env, userText)
+            ? searchPublicWeb(env, userText)
             : Promise.resolve({ text: "", sources: [], warning: "" })
         ]);
         const priorResearch = memoryConsent
