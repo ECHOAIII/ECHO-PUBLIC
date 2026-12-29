@@ -60,6 +60,9 @@ jobs:
       - name: Test multilingual cloud TTS adapter
         run: node scripts/test-elevenlabs-tts.mjs
 
+      - name: Test live voice intelligence policy
+        run: node scripts/test-voice-intelligence.mjs
+
       - name: Test streaming and cloud voice frontend contracts
         run: node scripts/test-streaming-voice-contract.mjs
 
@@ -162,8 +165,8 @@ jobs:
             if (health.service === "ECHO" && health.status === "online" && health.version === "12.11") break;
             if (attempt < 8) await new Promise(resolve => setTimeout(resolve, 2000));
           }
-          if (health?.service !== "ECHO" || health?.status !== "online" || health?.version !== "12.11") {
-            throw new Error("ECHO 12.11 was not visible after cache-busted retries: " + JSON.stringify(lastIdentity));
+          if (health?.service !== "ECHO" || health?.status !== "online" || health?.version !== "12.12") {
+            throw new Error("ECHO 12.12 was not visible after cache-busted retries: " + JSON.stringify(lastIdentity));
           }
           if (health.evolutionHealth?.reachable !== true) {
             throw new Error("ECHO 12.11 is online, but Evolution is not reachable.");
