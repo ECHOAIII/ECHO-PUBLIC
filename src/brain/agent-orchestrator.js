@@ -30,9 +30,9 @@ export function planAgentTeam(cognitionPlan = {}) {
     mode: "bounded_parallel_specialists",
     roles: uniqueRoles,
     maxRoles: 5,
-    independentModelCalls: "up_to_2_parallel_plus_synthesis",
-    maxParallelSpecialists: 2,
-    note: "في المهام المعقدة قد يعمل متخصصان باستدعاءين منفصلين ومتوازيين، ثم يستلم المنسق النتائج. المهام العادية والصوتية لا تشغل الفريق."
+    independentModelCalls: "up_to_4_parallel_plus_synthesis",
+    maxParallelSpecialists: 4,
+    note: "في المهام المعقدة قد يعمل حتى أربعة متخصصين مستقلين بالتوازي، ثم يدمج المنسق النتائج ويتحقق من التعارضات. المهام العادية والصوتية لا تشغل الفريق."
   };
 }
 
@@ -117,11 +117,9 @@ export function selectIndependentSpecialists({ voiceMode = false, cognitionPlan 
   if (voiceMode || cognitionPlan.complexity !== "high" || !Array.isArray(agentPlan.roles)) return [];
   const eligible = agentPlan.roles
     .filter(role => Object.hasOwn(SPECIALIST_GUIDANCE, role));
-  const primaryRoles = eligible.filter(role => role !== "reviewer");
-  if (eligible.includes("reviewer")) {
-    return [...primaryRoles.slice(0, 1), "reviewer"];
-  }
-  return primaryRoles.slice(0, 2);
+  // Use every relevant independent role selected by the planner, with a hard
+  // four-agent ceiling. Keep the reviewer in the ensemble when present.
+  return [...new Set(eligible)].slice(0, 4);
 }
 
 export async function runBoundedSpecialistAgents({
@@ -133,7 +131,7 @@ export async function runBoundedSpecialistAgents({
   buildRequestOptions,
   extractReply
 } = {}) {
-  const selected = Array.isArray(roles) ? roles.filter(role => Object.hasOwn(SPECIALIST_GUIDANCE, role)).slice(0, 2) : [];
+  const selected = Array.isArray(roles) ? roles.filter(role => Object.hasOwn(SPECIALIST_GUIDANCE, role)).slice(0, 4) : [];
   if (!selected.length || typeof runModel !== "function" || typeof buildRequestOptions !== "function" || typeof extractReply !== "function" || (!model && typeof modelsForRole !== "function")) {
     return { used: false, roles: [], findings: [] };
   }
