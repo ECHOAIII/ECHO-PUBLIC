@@ -100,6 +100,11 @@ jobs:
           const configPath = "wrangler.jsonc";
           const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
           if (!config.account_id) throw new Error("wrangler.jsonc is missing account_id.");
+          const configured = (config.kv_namespaces || []).find(item => item.binding === "FILE_STORAGE_KV" && item.id);
+          if (configured?.id) {
+            console.log("Using the manually configured private Workers KV namespace ID; skipping namespace API provisioning.");
+            process.exit(0);
+          }
           const base = "https://api.cloudflare.com/client/v4/accounts/" + config.account_id + "/storage/kv/namespaces";
           const headers = {
             Authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN,
