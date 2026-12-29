@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const worker = readFileSync(new URL("../worker-cloudflare-editor.js", import.meta.url), "utf8");
+const frontend = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+assert.ok(worker.includes('if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){'));
+assert.ok(worker.includes("streamSpecialistRoles"));
+assert.ok(worker.includes("stream:true"));
+assert.ok(frontend.includes('fetch(API_URL+"/voice/synthesize"'));
+assert.ok(frontend.includes('Authorization:"Bearer "+sessionToken'));
+assert.ok(frontend.includes("audio.play()"));
+assert.ok(frontend.includes("speakText(cleanText,onEnd)"));
+console.log("ECHO streaming and cloud voice frontend contract tests passed.");
