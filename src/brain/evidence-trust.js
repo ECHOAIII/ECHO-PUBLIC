@@ -25,11 +25,29 @@ export function buildEvidenceLedger(input = {}) {
   const images = input.imageAnalysis || {};
   const search = input.webSearch || {};
   const calc = input.calculationResult || null;
+  const priorResearch = Array.isArray(input.priorResearch) ? input.priorResearch : [];
+  const graph = input.memoryGraph && typeof input.memoryGraph === "object" ? input.memoryGraph : {};
+  const interaction = input.interaction && typeof input.interaction === "object" ? input.interaction : {};
 
   addSection(lines, "USER_APPROVED_MEMORY (سياق سابق وليس إثباتاً لحقائق العالم):", memories.map(item => {
     const category = clean(item?.category || "general", 40);
     return "[" + category + "] " + clean(item?.content, 1000);
   }));
+  addSection(lines, "PRIOR_RESEARCH_MEMORY (مواد بحثية مسترجعة من سجل المستخدم، وليست تحققاً حديثاً):", priorResearch.map(item => {
+    return "title=" + clean(item?.title, 180) + "; url=" + clean(item?.url, 500) +
+      "; retrieved_at=" + clean(item?.retrieved_at, 50) +
+      "; snippet=" + clean(item?.snippet, 700) +
+      "; claims=" + clean(Array.isArray(item?.claims) ? item.claims.join(" | ") : "", 700);
+  }));
+  addSection(lines, "MEMORY_RELATIONSHIPS (روابط مستنتجة بين ذكريات المستخدم وليست حقائق مستقلة):",
+    (Array.isArray(graph.edges) ? graph.edges : []).slice(0, 20).map(edge =>
+      clean(edge?.source || edge?.from, 120) + " -> " + clean(edge?.target || edge?.to, 120) +
+      " [" + clean(edge?.type || edge?.relation || "related", 60) + "]"
+    ));
+  addSection(lines, "MEMORY_POSSIBLE_CONFLICTS (تعارضات محتملة تحتاج إلى عرضها لا إخفائها):",
+    (Array.isArray(graph.possibleConflicts) ? graph.possibleConflicts : []).slice(0, 10).map(item =>
+      typeof item === "string" ? item : JSON.stringify(item)
+    ));
   addSection(lines, "FILES_RECEIVED_AND_EXTRACTED (المتاح هو النص المستخرج فقط):", attachments.map(file => {
     const text = clean(file?.text, 900);
     return "name=" + clean(file?.name, 160) + "; status=" + clean(file?.status || "unknown", 40) +
@@ -47,7 +65,7 @@ export function buildEvidenceLedger(input = {}) {
     ) : []),
     ...(search.warning ? ["search_status=" + clean(search.warning, 500)] : [])
   ]);
-  if (calc?.supported) {
+  addSection(lines, "INTERACTION_MODE (تفضيلات عرض وليست أدلة موضوعية):", [\n    "voiceMode=" + String(interaction.voiceMode === true) +\n    "; language=" + clean(interaction.language || "auto", 12) +\n    "; dialect=" + clean(interaction.dialect || "auto", 16)\n  ]);\n  if (calc?.supported) {
     addSection(lines, "DETERMINISTIC_CALCULATION:", [
       "expression=" + clean(calc.expression, 300) + "; result=" + clean(calc.formatted, 300) +
       "; verified=" + String(calc.verified === true)
@@ -82,7 +100,7 @@ export function buildEvidenceInstruction(ledger) {
     "لا تستبدل إجابة المستخدم بمسودات تحرير ذاتي أو سجلات تخطيط أو رسائل تقنية خام. أجب مباشرة، ويمكنك شرح المنهج والأسباب والافتراضات والاعتراضات بالتفصيل الذي يطلبه المستخدم؛ لا تعرض نصاً داخلياً خاماً باعتباره الإجابة.",
     "عند السؤال عن طريقة عملك: لا تصف معالجة النص بأنها فك تشفير. لا تقل إنك حللت صورة أو قرأت ملفاً إلا بقدر نتيجة الأداة/الاستخراج الموجودة فعلاً. تسجيل الرسالة في المحادثة لا يثبت صحة مضمونها. لا توحِ بأن وجود النص في السجل يعني أنه تحقق أو أنه صادر عن تفكير واعٍ.",
     "حالة الأدلة لهذا الطلب: memories=" + Number(counts.memories || 0) +
-      ", attachments=" + Number(counts.attachments || 0) +
+      ", prior_research=" + Number(counts.priorResearch || 0) +\n      ", memory_relations=" + Number(counts.memoryRelations || 0) +\n      ", memory_conflicts=" + Number(counts.memoryConflicts || 0) +\n      ", attachments=" + Number(counts.attachments || 0) +\n      ", image_ocr=" + Boolean(counts.imageOcr) +
       ", image_result=" + Boolean(counts.imageResult) +
       ", search_sources=" + Number(counts.searchSources || 0) +
       ", calculation=" + Boolean(counts.calculation) + ".",
