@@ -80,5 +80,10 @@
       "binding": "AI_SEARCH",
       "namespace": "default"
     }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "FILE_STORAGE_KV"
+    }
   ]
 }
