@@ -21,6 +21,7 @@ export function planCognition(input = {}) {
   const attachmentCount = Math.max(0, Math.min(20, Number(input.attachmentCount) || 0));
   const imageCount = Math.max(0, Math.min(10, Number(input.imageCount) || 0));
   const memoryConsent = input.memoryConsent === true;
+  const socialConversation = input.socialConversation === true;
   const webSearchRequested = input.webSearchRequested === true;
   const imageAnalysisRequested = imageCount > 0 && input.imageAnalysisRequested === true && input.imageAnalysisConsent === true;
   const tags = new Set(["general"]);
@@ -84,6 +85,7 @@ export function planCognition(input = {}) {
       persistentKnowledgeEnabled: memoryConsent
     } : { enabled: false, engines: [], persistentKnowledgeEnabled: false },
     constraints,
+    socialConversation,
     evidenceLevel: "heuristic_plan_not_model_confidence"
   };
 }
@@ -94,6 +96,7 @@ export function buildCognitionInstruction(plan) {
     "خطة توجيه داخلية مختصرة لمساعدتك في اختيار النهج؛ لا تفرض أسلوباً أو طولاً معيناً على إجابتك:",
     "نوع المهمة: " + String(plan.intent || "general_question"),
     "مستوى التعقيد التقديري: " + String(plan.complexity || "medium"),
+    ...(plan.socialConversation ? ["هذه رسالة اجتماعية قصيرة أو تحية: أجب بتحية طبيعية ومباشرة وبنفس لهجة المستخدم. لا تبحث على الإنترنت ولا تعرض مصادر أو تقارير أو قوائم أدوات؛ واصل الحوار ببساطة."] : []),
     "الأدوات التي جُهز سياقها: " + ((Array.isArray(plan.plannedTools) && plan.plannedTools.length) ? plan.plannedTools.join(", ") : "لا توجد أدوات إضافية"),
     ...(plan.research?.enabled ? ["مسار البحث المتاح: تشغيل متوازٍ لمحركات " + (Array.isArray(plan.research.engines) ? plan.research.engines.join("، ") : "متعددة") + ". نجاح كل محرك وقراءة الصفحات يُحسم من نتائج التنفيذ الفعلية، وليس من هذه الخطة."] : []),
     ...(plan.research?.enabled && plan.research.persistentKnowledgeEnabled ? ["يمكن استرجاع المعرفة البحثية السابقة وحفظ مصادر البحث الجديدة وفق موافقة الذاكرة الحالية."] : []),

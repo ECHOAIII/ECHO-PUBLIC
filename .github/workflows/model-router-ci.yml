@@ -7,6 +7,9 @@ on:
       - "worker-cloudflare-editor.js"
       - "wrangler.jsonc"
       - "scripts/test-model-router.mjs"
+      - "src/research/search-intent.mjs"
+      - "src/brain/orchestrator.js"
+      - "scripts/test-search-intent.mjs"
       - "scripts/test-streaming-voice-contract.mjs"
       - "src/vision/**"
       - "scripts/test-multimodal-vision.mjs"
@@ -43,6 +46,8 @@ jobs:
         run: node scripts/test-moondream-vision.mjs
       - name: Test memory candidate matching
         run: node scripts/test-memory-candidate-matcher.mjs
+      - name: Test Arabic social intent and web search routing
+        run: node scripts/test-search-intent.mjs
       - name: Test model routing and bounded fallback
         run: node scripts/test-model-router.mjs
       - name: Check inline frontend JavaScript
