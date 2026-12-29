@@ -8,6 +8,7 @@ import { calculateFromUserText } from "./src/brain/calculator.js";
 import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } from "./src/brain/task-store.js";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
+import { extractCloudOcr } from "./src/files/cloud-ocr.js";
 import { createB2PresignedUrl } from "./b2-storage.js";
 import {
   createPendingFile,
@@ -2948,6 +2949,44 @@ export default {
         return json({ service: "ECHO", fileId, ready: true, sizeBytes: actualSize }, 200, origin);
       }
 
+      if (path === "/files/analyze-image") {
+        const fileId = typeof body.fileId === "string" ? body.fileId : "";
+        if (!fileId || fileId.length > 128) throw new EchoError("معرّف الصورة غير صالح.", 400);
+        const row = await getOwnedFile(env, visitorId, fileId, "ready");
+        if (!row) throw new EchoError("الصورة غير موجودة أو لا تملك صلاحية الوصول إليها.", 404);
+        const mime = String(row.content_type || "").toLowerCase();
+        if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new EchoError("يدعم التحليل السحابي صور PNG وJPEG وWebP فقط.", 415);
+        const sizeBytes = Number(row.size_bytes);
+        if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024) throw new EchoError("حجم الصورة يتجاوز الحد السحابي الآمن البالغ 5 ميجابايت.", 413);
+        const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+        const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
+        if (!stored.ok) throw new EchoError("تعذر قراءة الصورة من التخزين السحابي.", 502);
+        const buffer = await stored.arrayBuffer();
+        if (buffer.byteLength !== sizeBytes || buffer.byteLength > 5 * 1024 * 1024) throw new EchoError("حجم الصورة المسترجعة غير مطابق للسجل.", 409);
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
+        const dataUri = "data:" + mime + ";base64," + btoa(binary);
+        let ocr = { supported: false, text: "", reason: "not_run" };
+        let ocrWarning = "";
+        try {
+          ocr = await extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes });
+        } catch (error) {
+          ocrWarning = String(error?.message || error).slice(0, 240);
+        }
+        const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "صف محتوى الصورة بالتفصيل المفيد.";
+        let result = { description: "", warning: "" };
+        try { result = await analyzeImagesWithMoondream([dataUri], prompt, env); }
+        catch (error) { result.warning = String(error?.message || error).slice(0, 240); }
+        return json({
+          service: "ECHO", fileId, imagesAnalyzed: result.description ? 1 : 0,
+          description: result.description || "", warning: result.warning || "",
+          ocrText: ocr.text || "", ocrWarning,
+          ocrProvider: ocr.supported ? "cloudflare-ai-search" : null,
+          analysisProvider: "cloudflare-workers-ai"
+        }, 200, origin);
+      }
+
       if (path === "/files/extract-text") {
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
         if (!fileId || fileId.length > 128) throw new EchoError("معرّف الملف غير صالح.", 400);
@@ -2988,8 +3027,17 @@ export default {
           result = isCloudTextFile(row.file_name, row.content_type)
             ? extractCloudText(bytes, row.file_name, row.content_type)
             : await extractCloudDocument(bytes, row.file_name, row.content_type);
-        } catch (error) { throw new EchoError(error.message || "تعذر استخراج النص.", 422); }
-        return json({ service: "ECHO", fileId, fileName: row.file_name, supported: Boolean(result.supported), reason: result.reason || null, text: result.text || "", truncated: Boolean(result.truncated), characters: Number(result.characters) || 0, extraction: result.format || "cloud-text-v1" }, 200, origin);
+          if (/\\.pdf$/i.test(String(row.file_name || "")) && !String(result.text || "").trim()) {
+            result = await extractCloudOcr(env, { fileName: row.file_name, contentType: row.content_type, bytes });
+          }
+        } catch (error) { throw new EchoError(error.message || "تعذر استخراج النص أو تشغيل OCR السحابي.", 503); }
+        return json({
+          service: "ECHO", fileId, fileName: row.file_name,
+          supported: Boolean(result.supported), reason: result.reason || null,
+          text: result.text || "", truncated: Boolean(result.truncated),
+          characters: Number(result.characters) || 0,
+          extraction: result.format || "cloud-text-v1"
+        }, 200, origin);
       }
 
 
