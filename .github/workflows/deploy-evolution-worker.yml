@@ -52,6 +52,18 @@ jobs:
       - name: Verify Wrangler deployment bundle without publishing
         run: npm run build:check
 
+      - name: Sync repository automation token for autonomous repairs
+        env:
+          ECHO_AUTOMATION_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$ECHO_AUTOMATION_TOKEN" ]; then
+            printf '%s' "$ECHO_AUTOMATION_TOKEN" | npx wrangler secret put GITHUB_TOKEN
+            echo "Evolution GitHub automation token synchronized."
+          else
+            echo "ECHO_AUTOMATION_TOKEN is not configured; autonomous GitHub edits remain disabled."
+          fi
+
       - name: Deploy only the isolated Evolution Worker
         if: github.event_name != 'pull_request'
         uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
