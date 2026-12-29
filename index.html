@@ -2768,13 +2768,13 @@ button{
   </div>
   <footer class="voice-footer">
    <div class="voice-controls" aria-label="أدوات التحكم في المحادثة الصوتية">
-    <button class="voice-control primary" id="startVoiceBtn" type="button"><span class="voice-control-icon" aria-hidden="true">●</span><span>ابدأ التحدث</span></button>
+    <button class="voice-control primary" id="startVoiceBtn" type="button"><span class="voice-control-icon" aria-hidden="true">●</span><span>تشغيل الميكروفون</span></button>
     <div class="voice-secondary-controls">
-     <button class="voice-control stop" id="stopVoiceBtn" type="button" disabled><span class="voice-control-icon" aria-hidden="true">Ⅱ</span><span>إيقاف الاستماع</span></button>
+     <button class="voice-control stop" id="stopVoiceBtn" type="button" disabled><span class="voice-control-icon" aria-hidden="true">Ⅱ</span><span>إيقاف الميكروفون يدويًا</span></button>
      <button class="voice-control audio" id="stopAudioBtn" type="button"><span class="voice-control-icon" aria-hidden="true">◖</span><span>إيقاف الصوت</span></button>
     </div>
    </div>
-   <div class="voice-modal-note"><span class="voice-note-lock">◇</span> يمكنك إغلاق الجلسة في أي وقت</div>
+   <div class="voice-modal-note"><span class="voice-note-lock">◇</span> تحدث بشكل طبيعي؛ ECHO يلتقط كلامك ويرد ثم يعود للاستماع تلقائيًا.</div>
   </footer>
  </section>
 </div>
@@ -2908,6 +2908,7 @@ let voiceMode=false,recognition=null,listening=false;
 let finalTranscript="",shouldSendVoice=false,popupChatId=null;
 let voiceFallbackMode="";
 let voiceRecorder=null,voiceRecorderStream=null,voiceRecorderChunks=[];
+let voiceVadContext=null,voiceVadTimer=null,voiceVadLastSoundAt=0,voiceVadSpeechStartedAt=0,voiceVadRecordingStartedAt=0,voiceAutoRestartTimer=null;
 let voiceLastLanguage="ar",voiceLastDialect="ar-EG",voiceProviders=null;
 let voiceStreamHandled=false,voiceStreamQueue=[],voiceStreamBuffer="",voiceStreamSpeaking=false,voiceStreamFinished=false,voiceStreamGeneration=0,voiceStreamResumeScheduled=false;
 
@@ -3953,9 +3954,37 @@ async function loadVoiceProviders(){
  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر تحميل محركات الصوت");
  voiceProviders=d.providers||[];return voiceProviders;
 }
+function stopVoiceActivityDetection(){
+ if(voiceVadTimer){clearInterval(voiceVadTimer);voiceVadTimer=null}
+ if(voiceVadContext){try{void voiceVadContext.close()}catch(e){}voiceVadContext=null}
+ voiceVadLastSoundAt=0;voiceVadSpeechStartedAt=0;voiceVadRecordingStartedAt=0;
+}
+function startVoiceActivityDetection(){
+ stopVoiceActivityDetection();
+ const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+ if(!AudioContextClass||!voiceRecorderStream)return;
+ try{
+  voiceVadContext=new AudioContextClass();
+  voiceVadRecordingStartedAt=Date.now();
+  const source=voiceVadContext.createMediaStreamSource(voiceRecorderStream);
+  const analyser=voiceVadContext.createAnalyser();analyser.fftSize=512;source.connect(analyser);
+  const samples=new Uint8Array(analyser.fftSize);
+  voiceVadTimer=setInterval(()=>{
+   if(!voiceMode||!voiceRecorder||voiceRecorder.state!=="recording"){stopVoiceActivityDetection();return}
+   analyser.getByteTimeDomainData(samples);
+   let sum=0;for(let i=0;i<samples.length;i++){const v=(samples[i]-128)/128;sum+=v*v}
+   const rms=Math.sqrt(sum/samples.length),now=Date.now();
+   if(rms>0.022){if(!voiceVadSpeechStartedAt)voiceVadSpeechStartedAt=now;voiceVadLastSoundAt=now}
+   if(voiceVadSpeechStartedAt&&now-voiceVadSpeechStartedAt>350&&now-voiceVadLastSoundAt>950){stopVoiceActivityDetection();try{voiceRecorder.stop()}catch(e){}}
+   if(voiceVadRecordingStartedAt&&now-voiceVadRecordingStartedAt>24000){stopVoiceActivityDetection();try{voiceRecorder.stop()}catch(e){}}
+  },120);
+ }catch(error){console.warn("Voice activity detection unavailable:",error);stopVoiceActivityDetection()}
+}
 async function startVoiceFallback(){
  if(!voiceMode||liveSession||voiceRecorder)return;
  if(!echoAccount.authenticated){showAccountModal();return}
+ // Browser recognition detects utterance boundaries and avoids manual stop.
+ if(SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=getVoiceRecognitionLanguage();startListening();return}
  try{
   const providers=await loadVoiceProviders();
   const hasServerStt=providers.some(p=>p.id==="cloudflare_whisper"&&p.configured);
@@ -3967,14 +3996,14 @@ async function startVoiceFallback(){
   voiceRecorder.ondataavailable=e=>{if(e.data&&e.data.size)voiceRecorderChunks.push(e.data)};
   voiceRecorder.onerror=e=>{console.warn("Voice recorder:",e);setVoiceState("تعذر تسجيل الصوت","تحقق من إذن الميكروفون وحاول مرة أخرى.")};
   voiceRecorder.onstart=()=>{setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي، ثم أوقف الاستماع لإرسال كلامك.","listening");$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false};
-  voiceRecorder.onstop=()=>{const blob=new Blob(voiceRecorderChunks,{type:voiceRecorder.mimeType||"audio/webm"});voiceRecorder=null;if(!voiceMode){if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}return}processVoiceFallbackBlob(blob)};
-  voiceRecorder.start();
+  voiceRecorder.onstop=()=>{stopVoiceActivityDetection();const blob=new Blob(voiceRecorderChunks,{type:voiceRecorder.mimeType||"audio/webm"});voiceRecorder=null;if(!voiceMode){if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}return}processVoiceFallbackBlob(blob)};
+  voiceRecorder.start();startVoiceActivityDetection();
  }catch(e){console.warn("Voice fallback start:",e);setVoiceState("تعذر تشغيل المحرك الاحتياطي",e.message||"تحقق من الميكروفون.");if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}if(SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=getVoiceRecognitionLanguage();startListening()}}
 }
 async function processVoiceFallbackBlob(blob){
  if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}
  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
- if(!blob||blob.size<1200){setVoiceState("لم يتم التقاط كلام واضح","حاول التحدث بالقرب من الميكروفون.");return}
+ if(!blob||blob.size<1200){setVoiceState("لم ألتقط كلامًا واضحًا","سأعيد الاستماع تلقائيًا؛ تحدث عندما تكون جاهزًا.");if(voiceMode)setTimeout(()=>{if(voiceMode&&!sending)void startVoiceFallback()},700);return}
  if(blob.size>4.5*1024*1024){setVoiceState("التسجيل طويل جدًا","اختصر كلامك إلى أقل من 30 ثانية.");return}
  try{
   setVoiceState("أحلل اللغة واللهجة","نختار محرك التعرف الأنسب تلقائيًا...");
@@ -4163,11 +4192,13 @@ function setVoiceState(state,description,orbClass=""){
 function openVoiceMode(){
  $("voiceMemoryConsent").checked=$("memoryConsent").checked;
  voiceMode=true;$("voiceModal").classList.add("show");$("voiceModeBtn").classList.add("active");
- setVoiceState("المحادثة الصوتية جاهزة","");
- $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
+ setVoiceState("جارٍ تشغيل الميكروفون","اسمح للمتصفح مرة واحدة، ثم تحدث بشكل طبيعي.");
+ $("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false;
+ if(voiceAutoRestartTimer)clearTimeout(voiceAutoRestartTimer);
+ void startVoiceFallback();
 }
 async function closeVoiceMode(){
- voiceMode=false;shouldSendVoice=false;resetVoiceStreamSpeech(true);await stopGeminiVoice();if(voiceRecorder){try{voiceRecorder.stop()}catch(e){}voiceRecorder=null}if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}voiceFallbackMode="";
+ voiceMode=false;shouldSendVoice=false;if(voiceAutoRestartTimer){clearTimeout(voiceAutoRestartTimer);voiceAutoRestartTimer=null}stopVoiceActivityDetection();resetVoiceStreamSpeech(true);await stopGeminiVoice();if(voiceRecorder){try{voiceRecorder.stop()}catch(e){}voiceRecorder=null}if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}voiceFallbackMode="";
  if(recognition&&listening){try{recognition.stop()}catch(e){}}
  speechOutputToken++;if(window.speechSynthesis)window.speechSynthesis.cancel();
  if(activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio.pause();activeVoiceAudio.removeAttribute("src");activeVoiceAudio=null}
@@ -4214,7 +4245,7 @@ function setupVoice(){
      setTimeout(()=>{if(voiceMode&&!sending)startListening()},900);
     }
    });
-  }else if(voiceMode&&!sending)setVoiceState("المحادثة الصوتية جاهزة","اضغط على ابدأ التحدث عندما تريد الكلام.");
+  }else if(voiceMode&&!sending){setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي؛ سألتقط كلامك تلقائيًا.","listening");if(voiceAutoRestartTimer)clearTimeout(voiceAutoRestartTimer);voiceAutoRestartTimer=setTimeout(()=>{voiceAutoRestartTimer=null;if(voiceMode&&!sending&&!listening)startListening()},350)}
  };
 }
 function startListening(){
@@ -4239,6 +4270,8 @@ function cleanVoiceSpeechText(value){
 function resetVoiceStreamSpeech(cancelCurrent=false){
  voiceStreamGeneration++;voiceStreamQueue=[];voiceStreamBuffer="";voiceStreamSpeaking=false;voiceStreamFinished=false;voiceStreamResumeScheduled=false;
  if(cancelCurrent&&window.speechSynthesis)window.speechSynthesis.cancel();
+ if(cancelCurrent&&activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio.pause();activeVoiceAudio.removeAttribute("src");activeVoiceAudio=null}
+ if(cancelCurrent&&activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
 }
 function scheduleVoiceStreamResume(token){
  if(voiceStreamResumeScheduled)return;
@@ -4253,28 +4286,60 @@ function scheduleVoiceStreamResume(token){
  };
  setTimeout(resume,180);
 }
-function playVoiceStreamSpeechQueue(){
+async function playVoiceStreamSpeechQueue(){
  if(voiceStreamSpeaking||!voiceMode)return;
  const token=voiceStreamGeneration;
  const next=voiceStreamQueue.shift();
- if(!next){if(voiceStreamFinished&&!voiceStreamBuffer.trim())scheduleVoiceStreamResume(token);return;}
- if(!window.speechSynthesis){voiceStreamQueue=[];if(voiceStreamFinished)scheduleVoiceStreamResume(token);return;}
+ if(!next){if(voiceStreamFinished&&!voiceStreamBuffer.trim())scheduleVoiceStreamResume(token);return}
  voiceStreamSpeaking=true;
- const utterance=new SpeechSynthesisUtterance(next);
- utterance.lang=getVoiceRecognitionLanguage();utterance.rate=1;utterance.pitch=1;
- utterance.onstart=()=>{if(token===voiceStreamGeneration&&voiceMode)setVoiceState("ECHO يتحدث الآن","يتم تشغيل الرد أثناء وصول النص.","speaking")};
- const advance=()=>{if(token!==voiceStreamGeneration)return;voiceStreamSpeaking=false;playVoiceStreamSpeechQueue()};
- utterance.onend=advance;utterance.onerror=advance;
- try{window.speechSynthesis.speak(utterance)}catch(error){console.warn("ECHO streaming speech:",error);advance();}
+ const advance=()=>{
+  if(token!==voiceStreamGeneration)return;
+  if(activeVoiceAudio){activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio=null}
+  if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
+  voiceStreamSpeaking=false;void playVoiceStreamSpeechQueue();
+ };
+ const browserFallback=()=>{
+  if(token!==voiceStreamGeneration)return;
+  if(!window.speechSynthesis){advance();return}
+  const utterance=new SpeechSynthesisUtterance(next);
+  utterance.lang=getVoiceRecognitionLanguage();utterance.rate=1;utterance.pitch=1;
+  utterance.onstart=()=>{if(token===voiceStreamGeneration&&voiceMode)setVoiceState("ECHO يتحدث الآن","الصوت الاحتياطي يعمل.","speaking")};
+  utterance.onend=advance;utterance.onerror=advance;
+  try{window.speechSynthesis.speak(utterance)}catch(error){console.warn("ECHO browser TTS fallback:",error);advance()}
+ };
+ try{
+  setVoiceState("أجهز الرد الصوتي","يتم توليد صوت ECHO سحابيًا أثناء استمرار كتابة الرد.","speaking");
+  const response=await fetch(API_URL+"/voice/synthesize",{
+   method:"POST",
+   headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},
+   body:JSON.stringify({text:next,language:getVoiceRecognitionLanguage(),voice:"Zephyr"})
+  });
+  if(!response.ok)throw Error("cloud_tts_http_"+response.status);
+  const type=response.headers.get("content-type")||"";
+  if(!type.includes("audio/"))throw Error("invalid_cloud_tts_response");
+  const blob=await response.blob();
+  if(!blob.size)throw Error("empty_cloud_tts_audio");
+  if(token!==voiceStreamGeneration||!voiceMode)return;
+  activeVoiceObjectUrl=URL.createObjectURL(blob);
+  const audio=new Audio(activeVoiceObjectUrl);activeVoiceAudio=audio;
+  audio.onended=advance;
+  audio.onerror=()=>{if(token!==voiceStreamGeneration)return;browserFallback()};
+  await audio.play();
+  if(token===voiceStreamGeneration&&voiceMode)setVoiceState("ECHO يتحدث الآن","الصوت السحابي يعمل بينما يستمر تجهيز بقية الرد.","speaking");
+ }catch(error){
+  if(token!==voiceStreamGeneration||!voiceMode)return;
+  console.warn("ECHO cloud streaming TTS fallback:",String(error?.message||error).slice(0,180));
+  browserFallback();
+ }
 }
 function queueVoiceStreamSpeech(delta="",final=false){
  if(!voiceMode)return;
  if(typeof delta==="string"&&delta)voiceStreamBuffer+=delta;
  while(voiceStreamBuffer.length>0){
-  const limit=260;let cut=-1;
+  const limit=160;let cut=-1;
   const punctuation=/[.!?؟؛\n]/g;let match;
-  while((match=punctuation.exec(voiceStreamBuffer))){if(match.index>=45&&match.index<=limit){cut=match.index+1;break;}}
-  if(cut<0&&voiceStreamBuffer.length>limit){cut=voiceStreamBuffer.lastIndexOf(" ",limit);if(cut<120)cut=limit;}
+  while((match=punctuation.exec(voiceStreamBuffer))){if(match.index>=18&&match.index<=limit){cut=match.index+1;break;}}
+  if(cut<0&&voiceStreamBuffer.length>150){cut=voiceStreamBuffer.lastIndexOf(" ",150);if(cut<70)cut=150;}
   if(cut<0&&final){cut=voiceStreamBuffer.length>limit?voiceStreamBuffer.lastIndexOf(" ",limit):voiceStreamBuffer.length;if(cut<120)cut=Math.min(limit,voiceStreamBuffer.length);}
   if(cut<0)break;
   const piece=voiceStreamBuffer.slice(0,cut).trim();voiceStreamBuffer=voiceStreamBuffer.slice(cut).trimStart();
