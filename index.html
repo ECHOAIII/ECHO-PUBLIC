@@ -4198,7 +4198,9 @@ async function stopGeminiVoice(){
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function getVoiceRecognitionLanguage(){
  const candidate=String(voiceLastDialect||voiceLastLanguage||"ar-EG");
- return /^ar(?:-|$)/i.test(candidate) ? (candidate.toLowerCase()==="ar" ? "ar-EG" : candidate) : "ar-EG";
+ if(/^ar(?:-|$)/i.test(candidate))return candidate.toLowerCase()==="ar"?"ar-EG":candidate;
+ if(/^[a-z]{2,3}(?:-[A-Z]{2})?$/i.test(candidate)&&candidate.toLowerCase()!=="und")return candidate;
+ return "ar-EG";
 }
 function setVoiceState(state,description,orbClass=""){
  $("voiceState").textContent=state;$("voiceDescription").textContent=description;
