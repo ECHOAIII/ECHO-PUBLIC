@@ -2687,7 +2687,7 @@ button{
     <button class="voice-launch" id="voiceModeBtn" type="button" title="ابدأ المحادثة الصوتية" aria-label="ابدأ المحادثة الصوتية"><span class="voice-launch-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="voice-launch-label">صوت</span><span class="voice-launch-halo" aria-hidden="true"></span></button>
     <button class="send-btn" id="sendBtn">↑</button>
    </div>
-   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline"><input id="memoryConsent" type="checkbox"> السماح لـ ECHO بحفظ الذكريات المهمة</label><label class="memory-consent-inline vision-consent-inline" title="بعد تفعيلك لأول مرة، تُرسل الصور المرفقة إلى Moondream عبر Cloudflare Workers AI تلقائيًا في الرسائل التالية على هذا المتصفح. يمكنك إلغاء الموافقة في أي وقت بإزالة علامة الاختيار. لا يوجد تحويل إلى Gemini أو أي مزود آخر."><input id="visionConsent" type="checkbox"> السماح بتحليل الصور سحابيًا عبر Cloudflare AI (تذكّر الموافقة)</label><label class="memory-consent-inline vision-consent-inline" title="هذا خيار منفصل ومدفوع محتملًا: يرسل الصورة أو وصف الإنشاء إلى Gemini. يظل مغلقًا افتراضيًا."><input id="imageGenerationConsent" type="checkbox"> السماح بإرسال الصور إلى Gemini لإنشاء/تعديل الصور (قد توجد رسوم)</label></div>
+   <div class="composer-footer"><span>قد يخطئ ECHO أحيانًا. تحقق من المعلومات المهمة.</span><label class="memory-consent-inline vision-consent-inline" title="إنشاء الصور أو تعديلها يستخدم Gemini وقد يترتب عليه رسوم؛ لا يتم تشغيله تلقائيًا."><input id="imageGenerationConsent" type="checkbox"> إنشاء/تعديل الصور عبر Gemini (قد توجد رسوم)</label></div>
   </div>
  </section>
 </main>
@@ -2755,7 +2755,7 @@ button{
    <button class="voice-close" id="closeVoiceBtn" type="button" aria-label="إغلاق المحادثة الصوتية">×</button>
   </header>
   <div class="voice-session-label"><span class="voice-live-dot"></span><span>جلسة صوتية مباشرة</span></div>
-  <label class="voice-memory-consent"><input id="voiceMemoryConsent" type="checkbox"><span>أوافق على استخراج ذكريات من المحادثة</span></label><div class="voice-memory-hint">يُحفظ نص الحوار في سجل المحادثة كالمعتاد؛ هذا الخيار يتحكم في استخراج الذكريات فقط.</div>
+  <div class="voice-memory-hint">يستفيد ECHO تلقائيًا من الذاكرة ويحفظ الذكريات المفيدة في الخلفية.</div>
   <div class="voice-orb-area">
    <div class="voice-visual-stage">
     <div class="voice-orbit voice-orbit-one"></div><div class="voice-orbit voice-orbit-two"></div>
@@ -3709,7 +3709,7 @@ async function sendMessage(){
      try{
       const cloudText=await cloudPost("/files/extract-text",{fileId:saved.fileId});
 
-      if(/\.pptx$/i.test(file.name)&&$("visionConsent")?.checked){
+      if(/\.pptx$/i.test(file.name)){
        try{
         const visual=await cloudPost("/files/analyze-visuals",{fileId:saved.fileId,imageAnalysisConsent:true,prompt:text||"حلل الصور المضمنة في عرض PowerPoint واربطها بمحتوى الشرائح."});
         const attachment=prepared.attachments.find(item=>item.name===file.name);
@@ -3731,9 +3731,6 @@ async function sendMessage(){
    }
   }
   const userText=text||"من فضلك افحص الملفات والصور المرفقة.";
-  if(prepared.images?.length&&!$("visionConsent")?.checked){
-   prepared.attachments.push({name:"تنبيه الخصوصية للصور",status:"vision_not_authorized",method:"per_message_consent",text:"لم تُرسل الصورة إلى نموذج الفهم البصري. يستطيع ECHO استخدام النص المستخرج محلياً فقط. إذا أردت وصف الأشياء والمشهد، فعّل خيار السماح بتحليل الصور عبر Cloudflare AI لهذه الرسالة."});
-  }
   const generateIntent=shouldGenerateImage(userText,prepared);
   if(generateIntent&&!$("imageGenerationConsent")?.checked){
    throw Error("إنشاء الصور أو تعديلها يستخدم Gemini وقد يترتب عليه رسوم. فعّل موافقة Gemini المنفصلة إذا كنت تريد المتابعة، أو أوقف الطلب.");
@@ -3784,11 +3781,12 @@ async function requestReply(prepared){
   const body={
    messages,
    attachments:prepared.attachments||[],
-   images:$("visionConsent")?.checked===true?(prepared.images||[]):[],
-   imageAnalysisConsent:$("visionConsent")?.checked===true, // Explicit per-message consent; Cloudflare Workers AI only, no Gemini fallback.
+   images:prepared.images||[],
+   imageAnalysisConsent:true, // Use configured Cloudflare Workers AI vision automatically; no paid-provider fallback.
    turnstileToken:token,
    sessionToken,
-   memoryConsent:$("memoryConsent").checked,
+   memoryConsent:true, // Automatic memory retrieval and background extraction; sensitive candidates remain filtered server-side.
+
    stream:(prepared.attachments||[]).length===0&&!(prepared.images||[]).length
   };
   if(voiceMode){body.voiceMode=true;if(voiceLastLanguage!=="und"){body.voiceLanguage=voiceLastLanguage;body.voiceDialect=voiceLastDialect;}}
@@ -4048,7 +4046,7 @@ async function connectGeminiVoice(){
  if(!echoAccount.authenticated){showAccountModal();throw Error("فعّل حساب ECHO أولًا")}
  setVoiceState("جارٍ الاتصال بـ Gemini Live","نجهز الاتصال الصوتي الآمن...");
  const chat=current();
- const data=await liveApi("/voice/session",{conversationId:chat?.conversationId||liveConversationId||null,memoryConsent:$("voiceMemoryConsent").checked},true);
+ const data=await liveApi("/voice/session",{conversationId:chat?.conversationId||liveConversationId||null,memoryConsent:true},true);
  liveAuth=data.authToken;liveInteraction=data.interactionId;liveConversationId=data.conversationId||null;
  if(chat&&liveConversationId){chat.conversationId=liveConversationId;save()}
  if(!navigator.mediaDevices?.getUserMedia)throw Error("المتصفح لا يدعم الميكروفون");
@@ -4131,11 +4129,11 @@ function scheduleGeminiReconnect(){
 }
 async function saveGeminiVoiceTurn(userText,assistantText){
  try{
-  const r=await fetch(API_URL+"/voice/turn",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({conversationId:liveConversationId,userText:userText.slice(0,8000),assistantText:assistantText.slice(0,8000),memoryConsent:$("voiceMemoryConsent").checked})});
+  const r=await fetch(API_URL+"/voice/turn",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({conversationId:liveConversationId,userText:userText.slice(0,8000),assistantText:assistantText.slice(0,8000),memoryConsent:true})});
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر حفظ نص المحادثة الصوتية");
   liveConversationId=d.conversationId||liveConversationId;
   const chat=current();if(chat){chat.conversationId=liveConversationId;addUserMessage(userText,{previews:[],names:[]});addAssistant(assistantText)}
-  if(d.memoriesSaved)setVoiceState("تم حفظ الذكريات","حُفظ الحوار واُستخرجت "+d.memoriesSaved+" ذكريات بموافقتك.");
+  if(d.memoriesSaved)setVoiceState("تم حفظ الذكريات","حُفظ الحوار واُستخرجت "+d.memoriesSaved+" ذكريات تلقائيًا.");
  }catch(e){console.warn("Voice memory:",e);setVoiceState("تعذر حفظ النص","الصوت يعمل لكن تعذر حفظ نص هذه الجولة.")}
 }
 async function stopGeminiVoice(){
@@ -4160,7 +4158,6 @@ function setVoiceState(state,description,orbClass=""){
  $("voiceOrb").className="voice-orb"+(orbClass?" "+orbClass:"");
 }
 function openVoiceMode(){
- $("voiceMemoryConsent").checked=$("memoryConsent").checked;
  voiceMode=true;$("voiceModal").classList.add("show");$("voiceModeBtn").classList.add("active");
  setVoiceState("المحادثة الصوتية جاهزة","");
  $("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;
@@ -4299,11 +4296,6 @@ function speakText(text,onEnd){
 }
 $("micBtn").onclick=()=>{if(listening)stopListening();else startListening()};
 $("voiceModeBtn").onclick=openVoiceMode;
-const visionConsentStorageKey="echo_cloud_vision_consent_v1";
-try{$("visionConsent").checked=localStorage.getItem(visionConsentStorageKey)==="true"}catch{}
-$("visionConsent").addEventListener("change",()=>{try{localStorage.setItem(visionConsentStorageKey,$("visionConsent").checked?"true":"false")}catch{}});
-$("memoryConsent").addEventListener("change",()=>{$("voiceMemoryConsent").checked=$("memoryConsent").checked});
-$("voiceMemoryConsent").addEventListener("change",()=>{$("memoryConsent").checked=$("voiceMemoryConsent").checked});
 $("closeVoiceBtn").onclick=closeVoiceMode;
 $("startVoiceBtn").onclick=async()=>{
  if(!voiceMode)return;
