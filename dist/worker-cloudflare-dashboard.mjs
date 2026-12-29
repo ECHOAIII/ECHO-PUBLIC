@@ -2838,6 +2838,111 @@ async function synthesizeWithElevenLabs({
   return { response, provider: "elevenlabs_multilingual_v2", language: locale, contentType };
 }
 
+// src/evolution/repair-status.js
+var STATUS_VALUES = /* @__PURE__ */ new Set([
+  "invalid",
+  "pending",
+  "failed",
+  "deployment_verified",
+  "deployed_but_health_not_ready"
+]);
+function safeText(value, max = 500) {
+  return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
+}
+function extractRepairTracking(reportResponse) {
+  const tracking = reportResponse?.repairTracking;
+  if (!tracking || typeof tracking !== "object" || !/^[a-f0-9]{40}$/.test(tracking.commitSha || "") || !/^inc_[a-f0-9]{20}$/.test(tracking.incidentKey || "")) {
+    return null;
+  }
+  return {
+    commitSha: tracking.commitSha,
+    incidentKey: tracking.incidentKey,
+    verification: "pending_ci_and_deployment"
+  };
+}
+function formatRepairStatusForChat(result) {
+  const status = STATUS_VALUES.has(result?.status) ? result.status : "invalid";
+  const notices = {
+    invalid: "\u062A\u0639\u0630\u0631 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u062D\u0627\u0644\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D. \u0644\u0627 \u064A\u0648\u062C\u062F \u062F\u0644\u064A\u0644 \u0639\u0644\u0649 \u062D\u0644 \u0627\u0644\u0645\u0634\u0643\u0644\u0629.",
+    pending: "\u0628\u062F\u0623 ECHO \u0645\u062A\u0627\u0628\u0639\u0629 \u0645\u062D\u0627\u0648\u0644\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D. \u0644\u0645 \u064A\u062A\u0645 \u0627\u0639\u062A\u0628\u0627\u0631 \u0627\u0644\u0645\u0634\u0643\u0644\u0629 \u0645\u062D\u0644\u0648\u0644\u0629.",
+    failed: "\u0641\u0634\u0644\u062A \u0641\u062D\u0648\u0635 \u0627\u0644\u0625\u0635\u0644\u0627\u062D \u0623\u0648 \u0639\u0645\u0644\u064A\u0629 \u0627\u0644\u0646\u0634\u0631. \u0627\u0644\u0645\u0634\u0643\u0644\u0629 \u0644\u0645 \u062A\u064F\u062D\u0644 \u0628\u0647\u0630\u0627 \u0627\u0644\u062A\u0639\u062F\u064A\u0644.",
+    deployment_verified: "\u0646\u062C\u062D\u062A \u0641\u062D\u0648\u0635 \u0627\u0644\u0643\u0648\u062F \u0648\u0627\u0644\u0646\u0634\u0631 \u0648\u0623\u0635\u0628\u062D\u062A \u0627\u0644\u062E\u062F\u0645\u0629 \u062C\u0627\u0647\u0632\u0629. \u0644\u0643\u0646 \u0644\u0645 \u064A\u062B\u0628\u062A \u0628\u0639\u062F \u0632\u0648\u0627\u0644 \u0627\u0644\u0639\u0637\u0644 \u0627\u0644\u0623\u0635\u0644\u064A.",
+    deployed_but_health_not_ready: "\u0648\u0635\u0644 \u0627\u0644\u062A\u0639\u062F\u064A\u0644 \u0625\u0644\u0649 \u0645\u0631\u062D\u0644\u0629 \u0627\u0644\u0646\u0634\u0631\u060C \u0644\u0643\u0646 \u0641\u062D\u0635 \u0627\u0644\u062E\u062F\u0645\u0629 \u0644\u0645 \u064A\u0624\u0643\u062F \u062C\u0627\u0647\u0632\u064A\u062A\u0647\u0627. \u0644\u0627 \u0646\u0639\u062A\u0628\u0631 \u0627\u0644\u0625\u0635\u0644\u0627\u062D \u0646\u0627\u062C\u062D\u064B\u0627."
+  };
+  return notices[status];
+}
+async function fetchRepairStatusFromEvolution(env, commitSha) {
+  if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha)) {
+    return {
+      status: "invalid",
+      verified: false,
+      userNotice: formatRepairStatusForChat({ status: "invalid" })
+    };
+  }
+  if (typeof env?.EVOLUTION_REPORT_URL !== "string" || typeof env?.EVOLUTION_INGEST_SECRET !== "string" || new TextEncoder().encode(env.EVOLUTION_INGEST_SECRET).length < 32) {
+    return {
+      status: "unavailable",
+      verified: false,
+      userNotice: "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u062F\u0645\u0629 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D\u061B \u0644\u0645 \u064A\u062A\u0645 \u062A\u0623\u0643\u064A\u062F \u062D\u0644 \u0627\u0644\u0645\u0634\u0643\u0644\u0629."
+    };
+  }
+  const endpoint = new URL("/repair/status", env.EVOLUTION_REPORT_URL);
+  const rawBody = JSON.stringify({ commitSha });
+  const timestamp = String(Math.floor(Date.now() / 1e3));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env.EVOLUTION_INGEST_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signatureBytes = new Uint8Array(await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(timestamp + "." + rawBody)
+  ));
+  const signature = Array.from(signatureBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const init = {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-echo-timestamp": timestamp,
+      "x-echo-signature": signature
+    },
+    body: rawBody,
+    signal: AbortSignal.timeout(7e3)
+  };
+  try {
+    const response = env.EVOLUTION && typeof env.EVOLUTION.fetch === "function" ? await env.EVOLUTION.fetch(new Request("https://echo-evolution" + endpoint.pathname + endpoint.search, init)) : await fetch(endpoint.toString(), init);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      return {
+        status: "unavailable",
+        verified: false,
+        httpStatus: response.status,
+        userNotice: "\u062A\u0639\u0630\u0631 \u062C\u0644\u0628 \u062D\u0627\u0644\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D \u0645\u0646 Evolution\u061B \u0644\u0645 \u064A\u062A\u0645 \u062A\u0623\u0643\u064A\u062F \u062D\u0644 \u0627\u0644\u0645\u0634\u0643\u0644\u0629."
+      };
+    }
+    const status = STATUS_VALUES.has(data.status) ? data.status : "invalid";
+    return {
+      status,
+      verified: data.verified === true,
+      commitSha,
+      checks: safeText(data.checks, 40),
+      deployment: safeText(data.deployment, 40),
+      liveHealth: safeText(data.liveHealth, 40),
+      symptomResolution: "not_measured",
+      userNotice: formatRepairStatusForChat({ status })
+    };
+  } catch {
+    return {
+      status: "unavailable",
+      verified: false,
+      userNotice: "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u062F\u0645\u0629 \u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D\u061B \u0644\u0645 \u064A\u062A\u0645 \u062A\u0623\u0643\u064A\u062F \u062D\u0644 \u0627\u0644\u0645\u0634\u0643\u0644\u0629."
+    };
+  }
+}
+
 // src/auth/session-core.js
 function base64url(bytes) {
   let binary = "";
@@ -3295,11 +3400,16 @@ async function reportErrorToEchoEvolution(env, details) {
         reason: "Evolution did not confirm report acceptance."
       };
     }
+    const repairTracking = extractRepairTracking(data);
+    const repairAccepted = data.repair?.accepted === true;
+    const userNotice = repairTracking ? formatRepairStatusForChat({ status: "pending" }) : repairAccepted ? "\u062A\u0645 \u0642\u0628\u0648\u0644 \u0645\u062D\u0627\u0648\u0644\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D\u060C \u0644\u0643\u0646 \u0644\u0645 \u064A\u0635\u0644 \u0645\u0639\u0631\u0651\u0641 \u0645\u062A\u0627\u0628\u0639\u0629 \u0635\u0627\u0644\u062D. \u0644\u0627 \u064A\u0648\u062C\u062F \u062A\u0623\u0643\u064A\u062F \u0639\u0644\u0649 \u062D\u0644 \u0627\u0644\u0645\u0634\u0643\u0644\u0629." : "\u062A\u0645 \u0625\u0631\u0633\u0627\u0644 \u062A\u0642\u0631\u064A\u0631 \u0627\u0644\u0639\u0637\u0644 \u0625\u0644\u0649 Evolution\u060C \u0644\u0643\u0646 \u0644\u0645 \u062A\u064F\u0642\u0628\u0644 \u0645\u062D\u0627\u0648\u0644\u0629 \u0625\u0635\u0644\u0627\u062D \u062A\u0644\u0642\u0627\u0626\u064A \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0647. \u0644\u0645 \u064A\u062A\u0645 \u062D\u0644 \u0627\u0644\u0645\u0634\u0643\u0644\u0629.";
     return {
       accepted: true,
       httpStatus: response.status,
       nextStep: data.nextStep || "diagnosis_completed",
-      repairAccepted: data.repair?.accepted === true
+      repairAccepted,
+      repairTracking,
+      userNotice
     };
   } catch (error) {
     console.error(
@@ -4908,8 +5018,8 @@ var worker_cloudflare_editor_default = {
       }, 200, origin);
     }
     const isConversationItem = /^\/conversations\/[^/]+$/.test(path);
-    const isGetRoute = path === "/tasks" || path === "/auth/me" || path === "/voice/providers" || path === "/conversations" || path === "/files/download" || path === "/files/list" || isConversationItem;
-    const allowed = path === "/tasks" || path === "/auth/bootstrap" || path === "/auth/recover" || path === "/auth/me" || path === "/auth/revoke-device" || path === "/chat" || path === "/images/generate" || path === "/device/vision" || path === "/voice/session" || path === "/voice/turn" || path === "/voice/providers" || path === "/voice/transcribe" || path === "/voice/synthesize" || path === "/memory/delete" || path === "/memory/review" || path === "/conversations" || path === "/conversations/delete" || path === "/files/upload" || path === "/files/upload-url" || path === "/files/complete" || path === "/files/extract-text" || path === "/files/analyze-visuals" || path === "/files/download" || path === "/files/list" || path === "/files/delete" || isConversationItem;
+    const isGetRoute = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/me" || path === "/voice/providers" || path === "/conversations" || path === "/files/download" || path === "/files/list" || isConversationItem;
+    const allowed = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/bootstrap" || path === "/auth/recover" || path === "/auth/me" || path === "/auth/revoke-device" || path === "/chat" || path === "/images/generate" || path === "/device/vision" || path === "/voice/session" || path === "/voice/turn" || path === "/voice/providers" || path === "/voice/transcribe" || path === "/voice/synthesize" || path === "/memory/delete" || path === "/memory/review" || path === "/conversations" || path === "/conversations/delete" || path === "/files/upload" || path === "/files/upload-url" || path === "/files/complete" || path === "/files/extract-text" || path === "/files/analyze-visuals" || path === "/files/download" || path === "/files/list" || path === "/files/delete" || isConversationItem;
     if (!allowed) {
       return json(
         { error: "Not found" },
@@ -5010,6 +5120,16 @@ var worker_cloudflare_editor_default = {
       }
       const visitorId = session.visitorId;
       env = makeDatabaseEnv(env, session.db);
+      if (path === "/evolution/repair-status") {
+        const commitSha = url.searchParams.get("commitSha") || "";
+        const repairStatus = await fetchRepairStatusFromEvolution(env, commitSha);
+        const responseStatus = repairStatus.status === "invalid" ? 400 : repairStatus.status === "unavailable" ? 503 : 200;
+        return json({
+          service: "ECHO",
+          version: VERSION,
+          repairStatus
+        }, responseStatus, origin);
+      }
       if (path.startsWith("/files/") && (!env.B2_KEY_ID || !env.B2_APPLICATION_KEY || !env.B2_BUCKET_NAME)) {
         throw new EchoError("\u062A\u062E\u0632\u064A\u0646 \u0627\u0644\u0645\u0644\u0641\u0627\u062A \u063A\u064A\u0631 \u0645\u064F\u0647\u064A\u0623 \u0628\u0627\u0644\u0643\u0627\u0645\u0644.", 503);
       }
@@ -5911,20 +6031,31 @@ var worker_cloudflare_editor_default = {
         error?.message || error
       );
       const status = error instanceof EchoError ? error.status : 500;
+      let evolutionRepair = null;
       if (status >= 500) {
-        const reportTask = reportErrorToEchoEvolution(
-          env,
-          {
+        let reportResult = null;
+        try {
+          reportResult = await reportErrorToEchoEvolution(env, {
             status,
             route: path
-          }
-        );
-        if (ctx && typeof ctx.waitUntil === "function") {
-          ctx.waitUntil(reportTask);
+          });
+        } catch (reportError) {
+          console.error("Evolution repair tracking failed:", reportError?.message || "Unknown error");
         }
+        evolutionRepair = {
+          accepted: reportResult?.accepted === true,
+          repairAccepted: reportResult?.repairAccepted === true,
+          nextStep: typeof reportResult?.nextStep === "string" ? reportResult.nextStep : "report_unavailable",
+          repairTracking: reportResult?.repairTracking || null,
+          userNotice: typeof reportResult?.userNotice === "string" ? reportResult.userNotice : "\u062A\u0639\u0630\u0631 \u0625\u0631\u0633\u0627\u0644 \u062A\u0642\u0631\u064A\u0631 \u0627\u0644\u0639\u0637\u0644 \u0625\u0644\u0649 Evolution\u061B \u0644\u0627 \u064A\u0648\u062C\u062F \u062A\u0623\u0643\u064A\u062F \u0639\u0644\u0649 \u0628\u062F\u0621 \u0627\u0644\u0625\u0635\u0644\u0627\u062D \u0623\u0648 \u062D\u0644 \u0627\u0644\u0645\u0634\u0643\u0644\u0629."
+        };
       }
       return json({
-        error: error?.message || "\u062D\u062F\u062B \u062E\u0637\u0623 \u063A\u064A\u0631 \u0645\u062A\u0648\u0642\u0639."
+        error: error?.message || "\u062D\u062F\u062B \u062E\u0637\u0623 \u063A\u064A\u0631 \u0645\u062A\u0648\u0642\u0639.",
+        ...evolutionRepair ? {
+          evolutionRepair,
+          repairTracking: evolutionRepair.repairTracking
+        } : {}
       }, status, origin);
     }
   }
