@@ -2067,8 +2067,8 @@ function getVoiceProviderStatus(env) {
       name: "Cloudflare Workers AI Whisper",
       mode: "cloud speech-to-text",
       sttConfigured: Boolean(env.AI),
-      ttsConfigured: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
-      configured: Boolean(env.AI) || Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID),
+      ttsConfigured: false,
+      configured: Boolean(env.AI),
       freeTier: true
     },
     {
