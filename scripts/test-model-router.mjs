@@ -141,3 +141,6 @@ assert.ok(unsafeCentralPlan.models.every(model => [
 
 assert.ok(workerSource.includes("const route=await resolveCentralModelRoute(env,lastUser?.content||\"\",streamVoiceMode,cognitionPlan)"), "Streaming chat must use the central free-only route.");
 assert.ok(!workerSource.includes("const route=selectModelRoute(lastUser?.content"), "Streaming chat must not bypass the free-only central route.");
+
+// Keep automatic vision-tool defaults covered by the same CI path as model routing.
+await import("./test-moondream-vision.mjs");
