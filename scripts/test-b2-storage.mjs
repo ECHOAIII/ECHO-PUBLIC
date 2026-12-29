@@ -82,9 +82,11 @@ const signedPut = await createFilebaseSignedPutRequest(
 const putUrl = new URL(signedPut.url);
 assert.equal(putUrl.origin, "https://s3.filebase.io");
 assert.equal(putUrl.pathname, "/echo-private-storage/filebase/test-visitor/test-file-id");
-assert.match(signedPut.headers.Authorization, /^AWS4-HMAC-SHA256 Credential=filebase-test-key\\/\\d{8}\\/auto\\/s3\\/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=[a-f0-9]{64}$/);
+assert.equal(signedPut.headers.Authorization.startsWith("AWS4-HMAC-SHA256 Credential=filebase-test-key/"), true);
+assert.equal(signedPut.headers.Authorization.includes("/auto/s3/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature="), true);
+assert.match(signedPut.headers.Authorization.slice(-64), /^[a-f0-9]{64}$/);
 assert.equal(signedPut.headers["Content-Type"], "text/plain");
 assert.equal(signedPut.headers["X-Amz-Content-Sha256"], Buffer.from(await crypto.subtle.digest("SHA-256", putBytes)).toString("hex"));
-assert.match(signedPut.headers["X-Amz-Date"], /^\\d{8}T\\d{6}Z$/);
+assert.equal(/^\d{8}T\d{6}Z$/.test(signedPut.headers["X-Amz-Date"]), true);
 
 console.log("B2 and Filebase presigned URL contract tests passed.");
