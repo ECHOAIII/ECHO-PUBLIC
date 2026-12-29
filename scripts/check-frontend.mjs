@@ -34,6 +34,12 @@ if (/\bid=["']confirmDeviceVoice["']/.test(html)) {
 if (/\b(?:confirm|prompt)\s*\(/.test(html)) {
   throw new Error("Native browser confirm/prompt dialogs must be replaced by ECHO dialogs.");
 }
+if (html.includes('if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}')) {
+  throw new Error("Task progress must not be appended to every assistant reply.");
+}
+if (html.includes("حتى 5MB لكل ملف")) {
+  throw new Error("The obsolete per-file size note must not appear in the composer.");
+}
 if (!html.includes("function echoConfirm(") || !html.includes("function echoPrompt(")) {
   throw new Error("ECHO in-app confirmation and prompt dialogs are missing.");
 }
