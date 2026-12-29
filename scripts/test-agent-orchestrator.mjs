@@ -184,6 +184,34 @@ assert.ok(hostilePacket.text.includes("untrusted_notes"));
 assert.ok(!hostilePacket.text.includes("made_up_role"));
 assert.ok(hostilePacket.characters <= 6000);
 
+
+
+const distinctModelCalls = [];
+const multiModelTeam = await runBoundedSpecialistAgents({
+  model: "fallback-model",
+  modelsForRole: role => role === "programmer" ? ["coder-model"] : ["reasoner-model"],
+  runModel: async (model, options) => { distinctModelCalls.push(model); assert.equal(options.max_tokens, 700); return { response: "finding from " + model }; },
+  conversation: [{ role: "user", content: "complex task" }],
+  roles: ["programmer", "analyst"],
+  buildRequestOptions: (model, messages) => ({ messages, max_tokens: 4096 }),
+  extractReply: result => result.response
+});
+assert.equal(multiModelTeam.used, true);
+assert.deepEqual(distinctModelCalls.sort(), ["coder-model", "reasoner-model"]);
+assert.deepEqual(multiModelTeam.findings.map(item => item.model).sort(), ["coder-model", "reasoner-model"]);
+
+const modelFallbackTeam = await runBoundedSpecialistAgents({
+  model: "fallback-model",
+  modelsForRole: () => ["unavailable-model"],
+  runModel: async model => { if (model === "unavailable-model") throw new Error("model unavailable"); return { response: "fallback finding" }; },
+  conversation: [{ role: "user", content: "complex task" }],
+  roles: ["analyst"],
+  buildRequestOptions: (model, messages) => ({ messages, max_tokens: 500 }),
+  extractReply: result => result.response
+});
+assert.equal(modelFallbackTeam.used, true);
+assert.equal(modelFallbackTeam.findings[0].model, "fallback-model");
+
 console.log("ECHO specialist agent orchestration tests passed.");
 
 
