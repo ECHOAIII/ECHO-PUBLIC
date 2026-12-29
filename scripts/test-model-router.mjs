@@ -86,6 +86,7 @@ const workerSource = readFileSync(fileURLToPath(new URL("../worker-cloudflare-ed
 assert.ok(workerSource.includes("options.enableSpecialists === true"), "JSON specialist fan-out must be opt-in.");
 assert.ok(workerSource.includes('env.ECHO_ENABLE_SPECIALISTS === "true" && streamSpecialistRoles.length'), "Streaming specialist fan-out must be opt-in.");
 assert.ok(workerSource.includes("options.enableQualityReview === true"), "Second-pass quality review must be opt-in.");
+assert.ok(!workerSource.includes("### متابعة المهمة — "), "Task checkpoints must not be appended to user-facing replies.");
 assert.ok(workerSource.includes("[...new Set([...preferredIds, ...remainingIds])].slice(0, 3)"), "Fallback chain must be capped at three models.");
 
 // Operational telemetry must remain content-free and expose end-to-end timings.
