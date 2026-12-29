@@ -31,6 +31,10 @@ jobs:
         run: node scripts/test-memory-candidate-matcher.mjs
       - name: Test model routing and bounded fallback
         run: node scripts/test-model-router.mjs
+      - name: Check inline frontend JavaScript
+        run: node scripts/check-frontend.mjs
+      - name: Test incremental streaming voice contract
+        run: node scripts/test-streaming-voice-contract.mjs
       - name: Verify router safeguards
         run: |
           node --input-type=module <<'NODE'
@@ -78,8 +82,8 @@ jobs:
             if (!source.includes('id: "' + model + '"')) throw new Error("Missing managed model: " + model);
           }
           if (!source.includes("hasImagePayload")) throw new Error("Image-aware model routing is missing.");
-          if (!source.includes('const VERSION = "12.8";')) {
-            throw new Error("Worker version was not incremented.");
+          if (!source.includes('const VERSION = "12.9";')) {
+            throw new Error("Worker version was not incremented to 12.9.");
           }
           console.log("Model router safeguards verified.");
           NODE
