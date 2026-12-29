@@ -1,6 +1,6 @@
 const MODEL_ID = "@cf/moondream/moondream3.1-9B-A2B";
 const MAX_IMAGES = 3;
-const MAX_IMAGE_DATA_URI_LENGTH = 2.2 * 1024 * 1024;
+const MAX_IMAGE_DATA_URI_LENGTH = 7 * 1024 * 1024;
 const MAX_VISION_OUTPUT_LENGTH = 8000;
 
 function isQuotaOrCapacityError(error) {

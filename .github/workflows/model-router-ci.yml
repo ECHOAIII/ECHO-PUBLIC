@@ -8,6 +8,9 @@ on:
       - "wrangler.jsonc"
       - "scripts/test-model-router.mjs"
       - "scripts/test-streaming-voice-contract.mjs"
+      - "src/vision/**"
+      - "scripts/test-multimodal-vision.mjs"
+      - "scripts/test-moondream-vision.mjs"
       - ".github/workflows/model-router-ci.yml"
   push:
     branches: [main, echo-brain-fast-path]
@@ -30,6 +33,14 @@ jobs:
           node-version: 22
       - name: Check Worker module syntax
         run: node --input-type=module --check < worker-cloudflare-editor.js
+      - name: Check multimodal vision module syntax
+        run: node --check src/vision/multimodal.js
+      - name: Test Gemma 4 multimodal vision routing and OCR
+        run: node scripts/test-multimodal-vision.mjs
+      - name: Check Moondream specialist syntax
+        run: node --check src/vision/moondream.js
+      - name: Test Moondream point and object detection
+        run: node scripts/test-moondream-vision.mjs
       - name: Test memory candidate matching
         run: node scripts/test-memory-candidate-matcher.mjs
       - name: Test model routing and bounded fallback

@@ -1,7 +1,7 @@
 /* [deploy-echo-api] Enable cloud-only OCR and explicit ECHO quota messaging. */
 // Release: automatic free-tier vision and memory tools; no paid fallback. [deploy-echo-api]
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
-import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
+import { analyzeImagesWithVision } from "./src/vision/multimodal.js";
 import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
 import { buildEvidenceLedger, buildEvidenceInstruction } from "./src/brain/evidence-trust.js";
 import { createTaskPlan, buildTaskExecutionInstruction, transitionTaskStep } from "./src/brain/task-runtime.js";
@@ -213,7 +213,7 @@ const SYSTEM_PROMPT = `
 
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_IMAGES = 3;
-const MAX_IMAGE_LENGTH = 2.2 * 1024 * 1024;
+const MAX_IMAGE_LENGTH = 7 * 1024 * 1024;
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_LENGTH = 30000;
 const MAX_TOTAL_ATTACHMENT_LENGTH = 100000;
@@ -1061,7 +1061,7 @@ async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1")
 // CLOUDFLARE MOONDREAM IMAGE ANALYSIS
 // =====================================
 async function analyzeImages(images, prompt, env) {
-  return analyzeImagesWithMoondream(images, prompt, env);
+  return analyzeImagesWithVision(images, prompt, env);
 }
 
 // =====================================
@@ -2599,7 +2599,9 @@ export default {
         status: "online",
         version: VERSION,
         imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function"),
-        imageAnalysisModel: "@cf/moondream/moondream3.1-9B-A2B",
+        imageAnalysisModel: "@cf/google/gemma-4-26b-a4b-it",
+        imageAnalysisMode: "deep-multimodal-with-moondream-point-detect-specialist",
+        imageAnalysisSpecialistModel: "@cf/moondream/moondream3.1-9B-A2B",
         imageGeneration: Boolean(env.GEMINI_API_KEY),
         webSearch: true,
         webSearchMode: "automatic-intent-gated-multi-engine-public-web",
@@ -2704,6 +2706,7 @@ export default {
       path === "/files/complete" ||
       path === "/files/extract-text" ||
       path === "/files/analyze-image" ||
+      path === "/files/analyze-images" ||
       path === "/files/analyze-visuals" ||
       path === "/files/download" ||
       path === "/files/list" ||
@@ -2951,6 +2954,58 @@ export default {
         return json({ service: "ECHO", fileId, ready: true, sizeBytes: actualSize }, 200, origin);
       }
 
+      if (path === "/files/analyze-images") {
+        if (body.imageAnalysisConsent === false) throw new EchoError("تم إيقاف تحليل الصور لهذا الطلب.", 403);
+        const fileIds = Array.isArray(body.fileIds) ? body.fileIds : [];
+        if (fileIds.length < 1 || fileIds.length > 3 || fileIds.some(id => typeof id !== "string" || !id || id.length > 128)) {
+          throw new EchoError("أرسل من صورة واحدة إلى ثلاث صور صالحة للتحليل معًا.", 400);
+        }
+        const rows = await Promise.all(fileIds.map(fileId => getOwnedFile(env, visitorId, fileId, "ready")));
+        if (rows.some(row => !row)) throw new EchoError("إحدى الصور غير موجودة أو لا تملك صلاحية الوصول إليها.", 404);
+        const downloads = await Promise.all(rows.map(async row => {
+          const mime = String(row.content_type || "").toLowerCase();
+          if (!["image/png", "image/jpeg", "image/webp"].includes(mime)) throw new EchoError("يدعم التحليل السحابي صور PNG وJPEG وWebP فقط.", 415);
+          const sizeBytes = Number(row.size_bytes);
+          if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024) throw new EchoError("حجم إحدى الصور يتجاوز الحد السحابي الآمن البالغ 5 ميجابايت.", 413);
+          const downloadUrl = await createB2PresignedUrl(env, "GET", row.object_key, 120);
+          const stored = await fetch(downloadUrl, { signal: AbortSignal.timeout(15000) });
+          if (!stored.ok) throw new EchoError("تعذر قراءة إحدى الصور من التخزين السحابي.", 502);
+          const buffer = await stored.arrayBuffer();
+          if (buffer.byteLength !== sizeBytes || buffer.byteLength > 5 * 1024 * 1024) throw new EchoError("حجم إحدى الصور المسترجعة غير مطابق للسجل.", 409);
+          const bytes = new Uint8Array(buffer);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
+          return { row, mime, bytes, dataUri: "data:" + mime + ";base64," + btoa(binary) };
+        }));
+        const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "حلل الصور المرفقة معًا، واشرح كل صورة وقارن بينها واقرأ النصوص الظاهرة.";
+        const [ocrOutcomes, vision] = await Promise.all([
+          Promise.all(downloads.map(({ row, mime, bytes }) =>
+            extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes })
+              .then(value => ({ value, warning: "" }))
+              .catch(error => ({ value: { supported: false, text: "" }, warning: normalizeCloudOcrError(error).message }))
+          )),
+          analyzeImagesWithVision(downloads.map(item => item.dataUri), prompt, env)
+        ]);
+        const ocrSections = ocrOutcomes.map(({ value }, index) =>
+          value?.text ? "الصورة " + (index + 1) + " — " + rows[index].file_name + ":\n" + value.text : ""
+        ).filter(Boolean);
+        if (vision.ocrText) ocrSections.push("قراءة نصية إضافية من نموذج الرؤية:\n" + vision.ocrText);
+        const ocrText = ocrSections.join("\n\n");
+        const ocrWarning = ocrText ? "" : (ocrOutcomes.find(item => item.warning)?.warning || "");
+        return json({
+          service: "ECHO",
+          fileIds,
+          fileNames: rows.map(row => row.file_name),
+          imagesAnalyzed: vision.description ? rows.length : 0,
+          description: vision.description || "",
+          ocrText,
+          warning: vision.warning || "",
+          ocrWarning,
+          ocrProvider: ocrOutcomes.some(item => item.value?.supported) && vision.ocrText ? "cloudflare-ai-search+gemma-4" : ocrOutcomes.some(item => item.value?.supported) ? "cloudflare-ai-search" : vision.ocrText ? "cloudflare-gemma-4-vision" : null,
+          analysisProvider: vision.provider || "cloudflare-workers-ai"
+        }, 200, origin);
+      }
+
       if (path === "/files/analyze-image") {
         const fileId = typeof body.fileId === "string" ? body.fileId : "";
         if (!fileId || fileId.length > 128) throw new EchoError("معرّف الصورة غير صالح.", 400);
@@ -2969,24 +3024,29 @@ export default {
         let binary = "";
         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)));
         const dataUri = "data:" + mime + ";base64," + btoa(binary);
-        let ocr = { supported: false, text: "", reason: "not_run" };
-        let ocrWarning = "";
-        try {
-          ocr = await extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes });
-        } catch (error) {
-          const normalized = normalizeCloudOcrError(error);
-          ocrWarning = normalized.message;
-        }
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "صف محتوى الصورة بالتفصيل المفيد.";
-        let result = { description: "", warning: "" };
-        try { result = await analyzeImagesWithMoondream([dataUri], prompt, env); }
-        catch (error) { result.warning = String(error?.message || error).slice(0, 240); }
+        const [ocrOutcome, visionOutcome] = await Promise.all([
+          extractCloudOcr(env, { fileName: row.file_name, contentType: mime, bytes })
+            .then(value => ({ value, warning: "" }))
+            .catch(error => ({ value: { supported: false, text: "" }, warning: normalizeCloudOcrError(error).message })),
+          analyzeImagesWithVision([dataUri], prompt, env)
+            .catch(error => ({ description: "", ocrText: "", warning: String(error?.message || error).slice(0, 240) }))
+        ]);
+        const ocr = ocrOutcome.value;
+        const result = visionOutcome;
+        const ocrParts = [ocr.text, result.ocrText].filter((value, index, all) =>
+          typeof value === "string" && value.trim() && all.indexOf(value) === index
+        );
+        const combinedOcrText = ocrParts.length > 1
+          ? ocrParts[0] + "\n\n[قراءة نصية إضافية من نموذج الرؤية]\n" + ocrParts.slice(1).join("\n\n")
+          : (ocrParts[0] || "");
         return json({
           service: "ECHO", fileId, imagesAnalyzed: result.description ? 1 : 0,
           description: result.description || "", warning: result.warning || "",
-          ocrText: ocr.text || "", ocrWarning,
-          ocrProvider: ocr.supported ? "cloudflare-ai-search" : null,
-          analysisProvider: "cloudflare-workers-ai"
+          ocrText: combinedOcrText,
+          ocrWarning: combinedOcrText ? "" : ocrOutcome.warning,
+          ocrProvider: ocr.supported && result.ocrText ? "cloudflare-ai-search+gemma-4" : ocr.supported ? "cloudflare-ai-search" : result.ocrText ? "cloudflare-gemma-4-vision" : null,
+          analysisProvider: result.provider || "cloudflare-workers-ai"
         }, 200, origin);
       }
 
@@ -3068,8 +3128,8 @@ export default {
         catch (error) { throw new EchoError(error.message || "تعذر استخراج صور العرض.", 422); }
         if (!extracted.images.length) return json({ service: "ECHO", fileId, imagesAnalyzed: 0, description: "", warning: "لم نعثر على صور PNG أو JPEG أو WebP قابلة للتحليل داخل الشرائح، أو تجاوزت الصور الحد الآمن." }, 200, origin);
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "حلل الصور المضمنة في عرض PowerPoint واشرح علاقتها بموضوع الشرائح.";
-        const result = await analyzeImagesWithMoondream(extracted.images, prompt, env);
-        return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped, description: result.description || "", warning: result.warning || "" }, 200, origin);
+        const result = await analyzeImagesWithVision(extracted.images, prompt, env);
+        return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped,  description: result.description || "", ocrText: result.ocrText || "", warning: result.warning || "", analysisProvider: result.provider || "cloudflare-workers-ai" }, 200, origin);
       }
 
       if (path === "/files/download") {
@@ -3721,10 +3781,13 @@ if (path === "/tasks") {
             buildAttachmentContext(attachments);
         }
 
-        if (imageAnalysis.description) {
+        if (imageAnalysis.description || imageAnalysis.ocrText) {
           context +=
-            "\n\nنتيجة تحليل الصور:\n" +
-            imageAnalysis.description;
+            "\n\nنتيجة التحليل البصري العميق للصور:\n" +
+            (imageAnalysis.description || "");
+          if (imageAnalysis.ocrText) {
+            context += "\n\nالنصوص المستخرجة حرفيًا من الصور:\n" + imageAnalysis.ocrText;
+          }
         }
         imageWarning = imageAnalysis.warning || "";
 

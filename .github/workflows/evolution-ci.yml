@@ -166,10 +166,16 @@ jobs:
         working-directory: worker-source/evolution-worker
         run: npm test
 
-      - name: Check Cloudflare Moondream vision module syntax
+      - name: Check Cloudflare multimodal vision module syntax
+        run: node --check src/vision/multimodal.js
+
+      - name: Test Gemma 4 deep multimodal image understanding
+        run: node scripts/test-multimodal-vision.mjs
+
+      - name: Check Cloudflare Moondream specialist syntax
         run: node --check src/vision/moondream.js
 
-      - name: Test consent-aware free-tier image understanding
+      - name: Test specialized visual detection and privacy boundaries
         run: node scripts/test-moondream-vision.mjs
 
       - name: Upload deployable Worker artifact
