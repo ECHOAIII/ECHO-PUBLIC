@@ -117,11 +117,13 @@ function safeRecommendation(value) {
 }
 
 async function diagnose(env, report) {
+  const baseline = classifyReport(report);
+
   if (!env.AI) {
     return {
-      diagnosis: "تم استلام تقرير تقني منقح. تحليل الذكاء الاصطناعي غير مفعّل.",
-      category: "unclassified",
-      severity: report.status >= 500 ? "high" : "normal",
+      diagnosis: "تم استلام تقرير تقني منقح. تحليل الذكاء الاصطناعي غير مفعّل؛ التصنيف أدناه حتمي ومبني على رمز الخطأ وحالة HTTP.",
+      category: baseline.category,
+      severity: baseline.severity,
       recommendedAction: "راجع سجلات التشغيل المنقحة قبل اقتراح تعديل."
     };
   }
@@ -149,7 +151,6 @@ async function diagnose(env, report) {
   const raw = result?.response || result?.choices?.[0]?.message?.content || "";
   try {
     const parsed = parseModelObject(raw);
-    const baseline = classifyReport(report);
     const categories = new Set(["server", "rate-limit", "request", "unclassified", "network", "configuration"]);
     const modelSeverity = ["low", "normal", "high", "critical"].includes(parsed.severity) ? parsed.severity : baseline.severity;
     const severity = baseline.severity === "high" && !["high", "critical"].includes(modelSeverity) ? "high" : modelSeverity;
@@ -161,8 +162,8 @@ async function diagnose(env, report) {
     };
   } catch {
     return {
-      category: "unclassified",
-      severity: report.status >= 500 ? "high" : "normal",
+      category: baseline.category,
+      severity: baseline.severity,
       diagnosis: "تعذر تحليل مخرجات النموذج بصيغة صالحة.",
       recommendedAction: "راجع التقرير المنقح يدويًا."
     };
