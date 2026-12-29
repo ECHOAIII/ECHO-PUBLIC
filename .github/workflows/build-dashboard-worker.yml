@@ -100,7 +100,7 @@ jobs:
           const response = await fetch(url, { headers: { Accept: "application/json" } });
           if (!response.ok) throw new Error("ECHO health returned HTTP " + response.status);
           const health = await response.json();
-          if (health.service !== "ECHO" || health.status !== "online" || health.version !== "12.7") {
+          if (health.service !== "ECHO" || health.status !== "online" || health.version !== "12.9") {
             throw new Error("Unexpected ECHO deployment identity: " + JSON.stringify({
               service: health.service, status: health.status, version: health.version
             }));
