@@ -366,7 +366,8 @@ function loadPendingRepairTracking(){
 }
 function savePendingRepairTracking(value){
  if(!value||!/^[a-f0-9]{40}$/.test(value.commitSha||"")||!/^inc_[a-f0-9]{20}$/.test(value.incidentKey||""))return false;
- pendingRepairTracking={commitSha:value.commitSha,incidentKey:value.incidentKey};
+ const previous=pendingRepairTracking||{};
+ pendingRepairTracking={commitSha:value.commitSha,incidentKey:value.incidentKey,lastStatus:previous.lastStatus||""};
  try{localStorage.setItem("echo_pending_repair_tracking",JSON.stringify(pendingRepairTracking));return true}
  catch(error){console.warn("Repair tracking save:",error);return false}
 }
@@ -379,11 +380,20 @@ function consumeEvolutionRepair(data){
  if(tracking)savePendingRepairTracking(tracking);
  const status=data?.evolutionRepairStatus||data?.repairStatus;
  if(status&&typeof status.userNotice==="string"){
-  if(status.status&&status.status!=="pending")clearPendingRepairTracking();
-  return status.userNotice;
+  const current=pendingRepairTracking||tracking||null;
+  const changed=Boolean(current&&current.lastStatus!==status.status);
+  if(current){
+   current.lastStatus=status.status||current.lastStatus;
+   pendingRepairTracking=current;
+   try{localStorage.setItem("echo_pending_repair_tracking",JSON.stringify(current))}catch(error){console.warn("Repair status save:",error)}
+  }
+  if(status.status==="failed"||status.symptomResolution==="resolved")clearPendingRepairTracking();
+  return changed||!current?status.userNotice:"";
  }
  const notice=data?.evolutionRepair?.userNotice;
- return typeof notice==="string"?notice:"";
+ if(typeof notice==="string")return notice;
+ if(tracking)return "بدأ ECHO متابعة الإصلاح. سيتم التحقق من الفحوص والنشر قبل إعلان النتيجة.";
+ return "";
 }
 
 function makeId(){
