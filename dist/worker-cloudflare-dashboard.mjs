@@ -5608,7 +5608,7 @@ var worker_cloudflare_editor_default = {
         }
         taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
         evidenceLedger = buildEvidenceLedger({ memories, attachments, imageAnalysis, webSearch, imageCount: images.length, calculationResult });
-        if (body.stream === true && body.voiceMode !== true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan && cognitionPlan.complexity !== "high") {
+        if (body.stream === true && body.voiceMode !== true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan) {
           const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
           const route = selectModelRoute(lastUser?.content || "", false, cognitionPlan), model = route.models[0];
           if (model) {
@@ -5616,6 +5616,30 @@ var worker_cloudflare_editor_default = {
             if (context) {
               const ix = streamMessages.map((m) => m.role).lastIndexOf("user");
               if (ix >= 0) streamMessages[ix].content += "\n\n\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0637\u0644\u0628\u0643:\n" + context + "\n\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0648\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u062D\u062A\u0648\u0649 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F.";
+            }
+            let streamSpecialists = { used: false, roles: [], findings: [] };
+            const streamSpecialistRoles = selectIndependentSpecialists({ voiceMode: false, cognitionPlan, agentPlan });
+            if (streamSpecialistRoles.length) {
+              try {
+                streamSpecialists = await runBoundedSpecialistAgents({
+                  runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
+                  model,
+                  modelsForRole: (role) => {
+                    const tag = role === "programmer" ? "code" : role === "researcher" || role === "analyst" || role === "reviewer" ? "reasoning" : role === "vision" ? "vision" : "general";
+                    return MODEL_REGISTRY.filter((item) => item.tags.includes(tag)).sort((a, b) => b.priority - a.priority).map((item) => item.id).filter((id) => route.models.includes(id));
+                  },
+                  conversation: streamMessages,
+                  roles: streamSpecialistRoles,
+                  buildRequestOptions: getModelRequestOptions,
+                  extractReply: extractModelReply
+                });
+                if (streamSpecialists.used) {
+                  const packet = buildSharedAgentContext(streamSpecialists.findings, 6e3);
+                  if (packet.used) streamMessages[0].content += "\n\n" + packet.text + "\n\n\u062A\u062D\u0642\u0642 \u0645\u0646 \u0645\u0644\u0627\u062D\u0638\u0627\u062A \u0627\u0644\u0645\u062A\u062E\u0635\u0635\u064A\u0646 \u0645\u0642\u0627\u0628\u0644 \u0627\u0644\u0637\u0644\u0628 \u0627\u0644\u0623\u0635\u0644\u064A \u0648\u0627\u062D\u062A\u0641\u0638 \u0628\u0623\u064A \u062E\u0644\u0627\u0641 \u062C\u0648\u0647\u0631\u064A.";
+                }
+              } catch (agentError) {
+                console.warn("ECHO streaming specialists unavailable; continuing with primary model.");
+              }
             }
             try {
               const provider = await env.AI.run(model, { ...getModelRequestOptions(model, streamMessages, route.reasoningEffort, false), stream: true });
