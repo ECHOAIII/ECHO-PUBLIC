@@ -40,3 +40,17 @@ Keep the bucket private. The application uses short-lived signed URLs and owner-
 - No database contents are sent to Workers AI by this script.
 - It deploys the ECHO API Worker only; GitHub Pages is not deployed.
 - A successful deployment and health response do not replace real upload, download, voice, or browser-crawl tests.
+
+
+## Evolution credentials and HMAC connection
+
+The activation script can optionally configure GITHUB_TOKEN and EVOLUTION_DB_ADMIN_SECRET on the isolated echo-evolution Worker. The GitHub token must be a fine-grained token scoped to this repository with contents and pull-request permissions. If the repository Actions secret ECHO_AUTOMATION_TOKEN is configured, the Evolution deployment workflow also synchronizes it to the Worker as GITHUB_TOKEN.
+
+The script can rotate EVOLUTION_INGEST_SECRET to one newly generated random value and set the same value on both echo-evolution and echo-api. Type ROTATE only if you want to replace the current shared secret. This value is never displayed. Do not rotate it in parallel with other manual secret changes.
+
+After deployment, inspect the main Worker health response:
+- evolutionHealth.reachable: Evolution /health endpoint responds.
+- evolutionHealth.ready: Evolution reports all required services and database bindings configured.
+- errorReportingConfigured: both sides report the ingestion secret is configured; a real signed report is still needed to verify the key matches.
+- autonomousRepairReady: Evolution reports Workers AI, ingestion secret, and GitHub write token configured.
+- evolutionDatabaseAdminReady: Evolution reports its separate database-admin secret and all ten D1 bindings configured.
