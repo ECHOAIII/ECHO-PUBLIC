@@ -5,6 +5,7 @@ import { createHmac } from "node:crypto";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { createIncidentKey, incidentMaterial } from "../extensions/incident-correlation.js";
 import { createIncidentEvent, logIncidentEvent } from "../extensions/incident-history.js";
+import { claimRepairAttempt, finishRepairAttempt, repairGuardSnapshot } from "../extensions/repair-guard.js";
 
 const secret = "test-evolution-secret-with-at-least-32-bytes";
 const env = { EVOLUTION_INGEST_SECRET: secret };
@@ -104,6 +105,31 @@ test("incident lifecycle logger rejects unknown events and logs sanitized record
     incidentKey: "inc_0123456789abcdefabcd"
   }, { log(value) { written = value; } });
   assert.deepEqual(JSON.parse(written), record);
+});
+
+
+test("repair guard suppresses duplicate and concurrent attempts for the same incident", () => {
+  const key = "inc_aaaaaaaaaaaaaaaaaaaa";
+  const now = Date.now() + 1000;
+  assert.equal(claimRepairAttempt(key, now).allowed, true);
+  const duplicate = claimRepairAttempt(key, now + 1);
+  assert.equal(duplicate.allowed, false);
+  assert.equal(duplicate.reason, "attempt_in_progress");
+  assert.equal(finishRepairAttempt(key, "failed", now + 2), true);
+  const retry = claimRepairAttempt(key, now + 3);
+  assert.equal(retry.allowed, false);
+  assert.equal(retry.reason, "cooldown");
+  assert.equal(retry.previousOutcome, "failed");
+});
+
+test("repair guard permits a new attempt after cooldown and rejects malformed keys", () => {
+  const key = "inc_bbbbbbbbbbbbbbbbbbbb";
+  const now = Date.now() + 100000;
+  assert.equal(claimRepairAttempt("invalid", now).allowed, false);
+  assert.equal(claimRepairAttempt(key, now).allowed, true);
+  assert.equal(finishRepairAttempt(key, "accepted", now + 1), true);
+  assert.equal(claimRepairAttempt(key, now + 15 * 60 * 1000 + 2).allowed, true);
+  assert.equal(repairGuardSnapshot().scope, "per-isolate-best-effort");
 });
 
 test("health confirms isolated diagnostic-only mode", async () => {
