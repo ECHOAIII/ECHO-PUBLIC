@@ -1,7 +1,7 @@
 /* [deploy-echo-api] Enable cloud-only OCR and explicit ECHO quota messaging. */
 // Release: automatic free-tier vision and memory tools; no paid fallback. [deploy-echo-api]
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
-import { analyzeImagesWithMoondream } from "./src/vision/moondream.js";
+import { analyzeImagesWithVision } from "./src/vision/multimodal.js";
 import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
 import { buildEvidenceLedger, buildEvidenceInstruction } from "./src/brain/evidence-trust.js";
 import { createTaskPlan, buildTaskExecutionInstruction, transitionTaskStep } from "./src/brain/task-runtime.js";
@@ -1061,7 +1061,7 @@ async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1")
 // CLOUDFLARE MOONDREAM IMAGE ANALYSIS
 // =====================================
 async function analyzeImages(images, prompt, env) {
-  return analyzeImagesWithMoondream(images, prompt, env);
+  return analyzeImagesWithVision(images, prompt, env);
 }
 
 // =====================================
@@ -2979,14 +2979,14 @@ export default {
         }
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "صف محتوى الصورة بالتفصيل المفيد.";
         let result = { description: "", warning: "" };
-        try { result = await analyzeImagesWithMoondream([dataUri], prompt, env); }
+        try { result = await analyzeImagesWithVision([dataUri], prompt, env); }
         catch (error) { result.warning = String(error?.message || error).slice(0, 240); }
         return json({
           service: "ECHO", fileId, imagesAnalyzed: result.description ? 1 : 0,
           description: result.description || "", warning: result.warning || "",
           ocrText: ocr.text || "", ocrWarning,
           ocrProvider: ocr.supported ? "cloudflare-ai-search" : null,
-          analysisProvider: "cloudflare-workers-ai"
+          analysisProvider: result.provider || "cloudflare-workers-ai"
         }, 200, origin);
       }
 
@@ -3068,7 +3068,7 @@ export default {
         catch (error) { throw new EchoError(error.message || "تعذر استخراج صور العرض.", 422); }
         if (!extracted.images.length) return json({ service: "ECHO", fileId, imagesAnalyzed: 0, description: "", warning: "لم نعثر على صور PNG أو JPEG أو WebP قابلة للتحليل داخل الشرائح، أو تجاوزت الصور الحد الآمن." }, 200, origin);
         const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 1200) : "حلل الصور المضمنة في عرض PowerPoint واشرح علاقتها بموضوع الشرائح.";
-        const result = await analyzeImagesWithMoondream(extracted.images, prompt, env);
+        const result = await analyzeImagesWithVision(extracted.images, prompt, env);
         return json({ service: "ECHO", fileId, imagesAnalyzed: extracted.images.length, imagesSkipped: extracted.skipped, description: result.description || "", warning: result.warning || "" }, 200, origin);
       }
 
