@@ -44,17 +44,27 @@ export function claimRepairAttempt(incidentKey, now = Date.now()) {
   return { allowed: true, retryAfterMs: COOLDOWN_MS };
 }
 
-export function finishRepairAttempt(incidentKey, outcome, now = Date.now()) {
+export function finishRepairAttempt(incidentKey, outcome, fingerprint = null, now = Date.now()) {
   if (!validKey(incidentKey) ||
       !["accepted", "rejected", "failed"].includes(outcome)) return false;
   const current = attempts.get(incidentKey);
   if (!current) return false;
+  const fingerprints = new Set(current.fingerprints || []);
+  if (typeof fingerprint === "string" && /^[a-f0-9]{64}$/.test(fingerprint)) {
+    fingerprints.add(fingerprint);
+  }
   attempts.set(incidentKey, {
     state: "cooldown",
     outcome,
+    fingerprints: [...fingerprints].slice(-10),
     until: now + COOLDOWN_MS
   });
   return true;
+}
+
+export function previousRepairFingerprints(incidentKey) {
+  if (!validKey(incidentKey)) return [];
+  return [...(attempts.get(incidentKey)?.fingerprints || [])];
 }
 
 export function repairGuardSnapshot() {
