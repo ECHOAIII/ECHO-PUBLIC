@@ -6,7 +6,7 @@ const coding = planAgentTeam(planCognition({ text: "اكتب كود JavaScript �
 assert.ok(coding.roles.includes("programmer"));
 assert.ok(coding.roles.includes("reviewer"));
 assert.equal(coding.mode, "bounded_parallel_specialists");
-assert.equal(coding.independentModelCalls, "up_to_2_parallel_plus_synthesis");
+assert.equal(coding.independentModelCalls, "up_to_4_parallel_plus_synthesis");
 assert.equal(coding.maxParallelSpecialists, 4);
 
 const research = planAgentTeam(planCognition({ text: "ابحث عن مصادر علمية موثوقة" }));
