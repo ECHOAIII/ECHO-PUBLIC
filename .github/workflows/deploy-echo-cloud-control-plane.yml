@@ -24,6 +24,8 @@ jobs:
       run:
         working-directory: cloud-platform
     steps:
+      - uses: actions/checkout@v4
+
       - name: Check free-only deployment prerequisites
         env:
           PLAN: ${{ vars.ECHO_CLOUDFLARE_PLAN }}
@@ -36,7 +38,6 @@ jobs:
           test -n "$API_TOKEN" || { echo "Blocked: CLOUDFLARE_API_TOKEN is missing."; exit 1; }
           echo "Free-only deployment prerequisites are present."
 
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
