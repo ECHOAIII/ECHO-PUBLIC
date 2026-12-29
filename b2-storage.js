@@ -28,7 +28,7 @@ async function createPresignedUrl(env,provider,method,objectKey,expiresSeconds=6
 }
 export async function createB2PresignedUrl(env,method,key,expires=600){return createPresignedUrl(env,"b2",method,key,expires)}
 export async function createFilebasePresignedUrl(env,method,key,expires=600){return createPresignedUrl(env,"filebase",method,key,expires)}
-export function createNewStorageObjectKey(env,visitorId,fileId){const hasAnyFilebaseSetting=Boolean(String(env.FILEBASE_ACCESS_KEY_ID||"").trim()||String(env.FILEBASE_SECRET_ACCESS_KEY||"").trim()||String(env.FILEBASE_BUCKET_NAME||"").trim());return (isFilebaseConfigured(env)||hasAnyFilebaseSetting?"filebase/":"")+visitorId+"/"+fileId}
+export function createNewStorageObjectKey(env,visitorId,fileId){return "filebase/"+visitorId+"/"+fileId}
 export async function createObjectStoragePresignedUrl(env,method,key,expires=600){return String(key).startsWith("filebase/")?createFilebasePresignedUrl(env,method,key,expires):createB2PresignedUrl(env,method,key,expires)}
 
 // [deploy-echo-api] Publish Filebase credential normalization and diagnostics.
