@@ -508,3 +508,18 @@ See [ENGINEERING-BASELINE-AUDIT-2026-12-27.md](./ENGINEERING-BASELINE-AUDIT-2026
 - Added task checkpoint persistence using the existing `background_jobs` table; no schema migration or database operation was executed.
 - Added authenticated owner-scoped task listing and lookup through `GET /tasks` and `GET /tasks?taskId=...`.
 - Checkpoints store bounded task status and step results. They do not automatically resume interrupted external side effects; that remains deferred until idempotent execution adapters and retry contracts are implemented.
+
+
+---
+
+## 2026-12-29 implementation update — rendered research fallback
+
+- Added src/research/browser-run.mjs as an optional Cloudflare Browser Run integration.
+- The research pipeline first keeps its existing parallel search-engine and static HTTP extraction behavior. When fewer than two relevant pages are readable, and the Worker has both BROWSER_RUN_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, it starts one bounded rendered crawl from the highest-ranked remaining candidate.
+- The crawl is capped at four pages and depth one, renders Markdown, remains on the starting site/subdomains, and explicitly declares search/AI-input purposes with reference-only content use. Cloudflare's crawler applies robots.txt and Content Signals.
+- Only completed, successful, relevant records become page evidence. Pending, blocked, errored, or empty crawl results are not described as read pages.
+- Added scripts/test-browser-run.mjs covering public URL validation, private/local target rejection, API initiation, completed result extraction, pending jobs, and the unconfigured path.
+- CI now runs the Browser Run regression test before building the single-file Worker.
+- Added BROWSER-RUN-SETUP.md documenting secret configuration, cost considerations, and limitations.
+- No D1 migration or production data changes. No deployment.
+- This is not unrestricted browser automation, login support, CAPTCHA bypass, or a durable asynchronous crawl manager. A crawl still running after the short chat request polling window is reported as pending and not treated as completed evidence.
