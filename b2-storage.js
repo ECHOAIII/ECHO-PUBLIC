@@ -1,5 +1,4 @@
-// Private S3-compatible object storage for Cloudflare Workers.
-// New objects use Filebase; legacy object keys continue using Backblaze B2.
+// Legacy S3-compatible storage helpers. New private objects use Workers KV.
 // Keep this module on the deployment build path so storage-provider changes ship with the Worker.
 const encoder=new TextEncoder();
 function hex(bytes){return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")}
@@ -52,7 +51,7 @@ export async function createFilebaseSignedPutRequest(env,objectKey,body,contentT
 }
 export async function createB2PresignedUrl(env,method,key,expires=600){return createPresignedUrl(env,"b2",method,key,expires)}
 export async function createFilebasePresignedUrl(env,method,key,expires=600){return createPresignedUrl(env,"filebase",method,key,expires)}
-export function createNewStorageObjectKey(env,visitorId,fileId){return "filebase/"+visitorId+"/"+fileId}
+export function createNewStorageObjectKey(env,visitorId,fileId){return "kv/"+visitorId+"/"+fileId}
 export async function createObjectStoragePresignedUrl(env,method,key,expires=600){return String(key).startsWith("filebase/")?createFilebasePresignedUrl(env,method,key,expires):createB2PresignedUrl(env,method,key,expires)}
 
 // [deploy-echo-api] Publish Filebase credential normalization and diagnostics.

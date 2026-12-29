@@ -3252,9 +3252,19 @@ async function listCloudFiles(){
 }
 async function downloadCloudFile(fileId){
  const response=await fetch(API_URL+"/files/download?id="+encodeURIComponent(fileId),{method:"GET",headers:{Authorization:"Bearer "+sessionToken},cache:"no-store"});
- const data=await response.json().catch(()=>({}));
- if(!response.ok||!data.downloadUrl)throw Error(data.error||"تعذر إنشاء رابط التنزيل.");
- window.location.assign(data.downloadUrl);
+ if(!response.ok){
+  const data=await response.json().catch(()=>({}));
+  throw Error(data.error||"تعذر تنزيل الملف.");
+ }
+ const blob=await response.blob();
+ const disposition=response.headers.get("Content-Disposition")||"";
+ const encodedName=disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1]||"";
+ let fileName="ECHO-file";
+ try{if(encodedName)fileName=decodeURIComponent(encodedName)}catch{}
+ const objectUrl=URL.createObjectURL(blob);
+ const anchor=document.createElement("a");anchor.href=objectUrl;anchor.download=fileName;
+ document.body.appendChild(anchor);anchor.click();anchor.remove();
+ setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
 }
 async function deleteCloudFile(fileId){
  if(!await echoConfirm("هل تريد حذف هذا الملف من سحابة ECHO؟","حذف الملف"))return;
