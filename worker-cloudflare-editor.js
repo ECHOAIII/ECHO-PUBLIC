@@ -2177,7 +2177,7 @@ function decodeVoiceAudio(value) {
   if (typeof value !== "string" || value.length < 100 || value.length > 6200000) {
     throw new EchoError("ملف الصوت غير صالح أو يتجاوز الحد المسموح.", 413);
   }
-  const clean = value.replace(/^data:audio\/[^;]+;base64,/i, "");
+  const clean = value.replace(/^data:audio\/[^;]+;base64,/i, "").replace(/\s/g, "");
   let binary;
   try {
     binary = atob(clean);
