@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const frontend = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+assert.ok(frontend.includes("function configureNaturalVoiceUtterance(utterance)"));
+assert.ok(frontend.includes("getVoices?.()"));
+assert.ok(frontend.includes("natural|neural|premium|enhanced"));
+assert.ok(frontend.includes("utterance.rate=base===\"ar\"?0.96:0.99"));
+assert.ok(frontend.includes("function stopSpeechOutputForBargeIn()"));
+assert.ok(frontend.includes("if(voiceMode)stopSpeechOutputForBargeIn();"));
+assert.ok(frontend.includes("stopSpeechOutputForBargeIn();\n if(!echoAccount.authenticated)"));
+assert.ok(frontend.includes("configureNaturalVoiceUtterance(new SpeechSynthesisUtterance(next))"));
+assert.ok(frontend.includes("configureNaturalVoiceUtterance(new SpeechSynthesisUtterance(cleanText))"));
+console.log("ECHO natural voice playback and barge-in contracts passed.");
