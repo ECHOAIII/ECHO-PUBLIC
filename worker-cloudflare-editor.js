@@ -4070,3 +4070,5 @@ export {
   authenticate,
   makeDatabaseEnv
 };
+
+/* [deploy-echo-api] Redeploy using Wrangler 4 AI Search binding support. */
