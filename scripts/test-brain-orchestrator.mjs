@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { planCognition, buildCognitionInstruction } from "../src/brain/orchestrator.js";
+import { planAgentTeam, shouldRunAgentReview } from "../src/brain/agent-orchestrator.js";
 
 const coding = planCognition({ text: "حلل الكود واكتشف خطأ JavaScript" });
 assert.equal(coding.intent, "software_development");
@@ -48,6 +49,23 @@ assert.equal(followUp.conversationKind, "follow_up");
 const followUpPrompt = buildCognitionInstruction(followUp);
 assert.ok(followUpPrompt.includes("آخر سؤال وإجابة"));
 assert.ok(followUpPrompt.includes("لا تبحث على الإنترنت إلا إذا طلب المستخدم البحث صراحةً"));
+
+const complexCode = planCognition({ text: "راجع هذا الكود وأصلح أخطاء التزامن والحالات الحدية في JavaScript" });
+assert.equal(complexCode.qualityReviewRequired, true);
+assert.ok(complexCode.qualityReviewReasons.includes("user_requested_verification"));
+const codeAgents = planAgentTeam(complexCode);
+assert.ok(codeAgents.roles.includes("reviewer"));
+assert.equal(shouldRunAgentReview({ cognitionPlan: complexCode, agentPlan: codeAgents }), true);
+
+const researched = planCognition({ text: "ابحث عن أحدث الدراسات وقارن الأدلة", webSearchRequested: true });
+assert.equal(researched.qualityReviewRequired, true);
+
+const ordinary = planCognition({ text: "ما معنى كلمة الحوسبة؟" });
+assert.equal(ordinary.qualityReviewRequired, false);
+assert.equal(shouldRunAgentReview({ cognitionPlan: ordinary, agentPlan: planAgentTeam(ordinary) }), false);
+
+const voiceCode = planCognition({ text: "راجع الكود بعمق", voiceMode: true });
+assert.equal(voiceCode.qualityReviewRequired, false);
 
 const prompt = buildCognitionInstruction(allowedImage);
 assert.ok(prompt.includes("لا تخترع عدد محركات البحث أو النتائج أو المصادر"));
