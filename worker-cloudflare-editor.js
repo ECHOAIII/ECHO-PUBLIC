@@ -11,7 +11,7 @@ import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } 
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
-import { createObjectStoragePresignedUrl, createNewStorageObjectKey, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
+import { createObjectStoragePresignedUrl, createNewStorageObjectKey, getFilebaseConfigurationStatus, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
 import {
   createPendingFile,
   getOwnedFile,
@@ -2999,7 +2999,7 @@ export default {
         const fileId = crypto.randomUUID();
         const objectKey = createNewStorageObjectKey(env, visitorId, fileId);
         await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes: bytes.byteLength });
-        const storageProvider = objectKey.startsWith("filebase/") ? "filebase" : "backblaze-b2";
+        const storageProvider = objectKey.startsWith("filebase/") ? "filebase" : "backblaze-b2";\n        const filebaseConfigStatus = getFilebaseConfigurationStatus(env);
         let b2Stage = "presign_put";
         try {
           const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
@@ -3052,7 +3052,7 @@ export default {
           ].filter(Boolean).join(" | ");
           throw new EchoError(
             "تعذر رفع الملف إلى التخزين السحابي. المرحلة: " + b2Stage +
-            ". مزود التخزين: " + storageProvider + ". التفاصيل: " + visibleDetails +
+            ". مزود التخزين: " + storageProvider + ". حالة إعداد Filebase (وجود القيم فقط): access_key_id=" + (filebaseConfigStatus.accessKeyId ? "present" : "missing") + ", secret_access_key=" + (filebaseConfigStatus.secretAccessKey ? "present" : "missing") + ", bucket_name=" + (filebaseConfigStatus.bucketName ? "present" : "missing") + ". التفاصيل: " + visibleDetails +
             ". أرسل هذه التفاصيل للدعم.",
             502
           );
