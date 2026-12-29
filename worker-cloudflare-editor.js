@@ -157,9 +157,7 @@ function sanitizeB2DiagnosticText(value) {
 
 async function getB2ResponseDiagnostic(response, stage) {
   let body = "";
-  if (response && response.status !== 403 && response.status !== 404) {
-    try { body = (await response.text()).slice(0, 4096); } catch {}
-  } else if (response) {
+  if (response) {
     try { body = (await response.text()).slice(0, 4096); } catch {}
   }
   const tag = name => {
