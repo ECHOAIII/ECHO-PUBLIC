@@ -82,7 +82,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.8";
+const VERSION = "12.9";
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -3700,17 +3700,19 @@ if (taskPlan?.intent === "research") {
 taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
 evidenceLedger = buildEvidenceLedger({ memories, attachments, imageAnalysis, webSearch, imageCount: images.length, calculationResult });
 // SSE fast path: only uncomplicated text chats, with the regular JSON route as fallback.
-if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
+if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan){
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
- const route=selectModelRoute(lastUser?.content||"",false,cognitionPlan),model=route.models[0];
+ const streamVoiceMode=body.voiceMode===true;
+  const route=selectModelRoute(lastUser?.content||"",streamVoiceMode,cognitionPlan),model=route.models[0];
  if(model){
-  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
+  const voiceStreamInstruction=streamVoiceMode?"\n\nهذه إجابة محادثة صوتية متدفقة. استخدم لغة المستخدم ولهجته المحددة إن توفرت، وابدأ مباشرة، واجعل الجمل طبيعية وسهلة النطق، ولا تضع جداول أو تنسيق Markdown معقدًا. لا تختصر الفكرة اختصارًا مخلًا.":"";
+  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)+voiceStreamInstruction},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
   if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
   let streamSpecialists={used:false,roles:[],findings:[]};
-  const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:false,cognitionPlan,agentPlan});
+  const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:streamVoiceMode,cognitionPlan,agentPlan});
   // Keep the streaming first-token path on the primary model by default.
   // Specialist fan-out is available only when explicitly requested.
-  if(env.ECHO_ENABLE_SPECIALISTS === "true" && streamSpecialistRoles.length){
+  if(!streamVoiceMode && env.ECHO_ENABLE_SPECIALISTS === "true" && streamSpecialistRoles.length){
    try{
     streamSpecialists=await runBoundedSpecialistAgents({
      runModel:(selectedModel,requestOptions)=>env.AI.run(selectedModel,requestOptions),
@@ -3731,7 +3733,7 @@ if(body.stream===true&&body.voiceMode!==true&&!attachments.length&&!images.lengt
    }catch(agentError){console.warn("ECHO streaming specialists unavailable; continuing with primary model.");}
   }
   try{
-   const provider=await env.AI.run(model,{...getModelRequestOptions(model,streamMessages,route.reasoningEffort,false),stream:true});
+   const provider=await env.AI.run(model,{...getModelRequestOptions(model,streamMessages,route.reasoningEffort,streamVoiceMode),stream:true});
    if(provider&&typeof provider.getReader==="function"){
     const encoder=new TextEncoder(),bodyStream=new ReadableStream({async start(controller){
      const streamStartedAt=Date.now(),reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="",firstTokenMs=null;
