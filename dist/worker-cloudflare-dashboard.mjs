@@ -2663,7 +2663,7 @@ function safePublicUrl(value) {
     const url = new URL(String(value || ""));
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid")) return null;
+    if (!host || host.includes(":") || /^\d+(?:\.\d+){0,3}$/.test(host) || /^0x[0-9a-f]+$/i.test(host) || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid")) return null;
     if (/^(?:0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(?:1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host) || /^(?:fc|fd|fe8|fe9|fea|feb)/i.test(host) || host === "::1" || host === "::" || host === "0.0.0.0") return null;
     if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return null;
     url.hash = "";
@@ -2921,7 +2921,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.4";
+var VERSION = "12.5";
 var ALLOWED_ORIGINS = /* @__PURE__ */ new Set([
   "http://127.0.0.1:8080",
   "http://localhost:8080",
