@@ -2999,6 +2999,7 @@ export default {
         const fileId = crypto.randomUUID();
         const objectKey = createNewStorageObjectKey(env, visitorId, fileId);
         await createPendingFile(env, { fileId, visitorId, objectKey, fileName, contentType, sizeBytes: bytes.byteLength });
+        const storageProvider = objectKey.startsWith("filebase/") ? "filebase" : "backblaze-b2";
         let b2Stage = "presign_put";
         try {
           const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
@@ -3040,7 +3041,7 @@ export default {
             code: "LOCAL_OR_SIGNING_ERROR",
             errorType: error?.name || "Error"
           };
-          console.error("B2 upload diagnostic:", JSON.stringify(diagnostic));
+          console.error("Object storage upload diagnostic:", JSON.stringify({ provider: storageProvider, ...diagnostic }));
           const providerStatus = Number.isInteger(diagnostic.status) ? diagnostic.status : null;
           const providerCode = sanitizeB2DiagnosticText(diagnostic.code || (providerStatus ? "HTTP_" + providerStatus : diagnostic.code || "UNKNOWN"));
           const requestId = sanitizeB2DiagnosticText(diagnostic.requestId || "");
@@ -3051,7 +3052,7 @@ export default {
           ].filter(Boolean).join(" | ");
           throw new EchoError(
             "تعذر رفع الملف إلى التخزين السحابي. المرحلة: " + b2Stage +
-            ". تفاصيل B2: " + visibleDetails +
+            ". مزود التخزين: " + storageProvider + ". التفاصيل: " + visibleDetails +
             ". أرسل هذه التفاصيل للدعم.",
             502
           );
