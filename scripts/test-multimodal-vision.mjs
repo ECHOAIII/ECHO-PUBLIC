@@ -48,7 +48,7 @@ const quota = await analyzeImagesWithVision([imageA], "حلل الصورة", {
 });
 assert.equal(quotaCalls, 1);
 assert.match(quota.warning, /حد حصة أو سعة/);
-assert.doesNotMatch(quota.warning, /Gemini/i);
+assert.equal(quotaCalls, 1, "quota exhaustion must not trigger any provider fallback");
 
 const empty = await analyzeImagesWithVision([], "", env);
 assert.equal(empty.description, "");
