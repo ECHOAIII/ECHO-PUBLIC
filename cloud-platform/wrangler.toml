@@ -5,3 +5,9 @@ workers_dev = true
 preview_urls = false
 
 # Intentionally no bindings, routes, secrets, cron triggers, or paid products.
+
+# Read-only internal health bridge to the existing primary ECHO Worker.
+# This binding grants no direct database, AI, or secret access.
+[[services]]
+binding = "ECHO_API"
+service = "echo-api"

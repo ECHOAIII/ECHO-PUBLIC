@@ -127,3 +127,60 @@ test("applies no-store and browser hardening headers", async () => {
   assert.equal(response.headers.get("x-frame-options"), "DENY");
   assert.equal(response.headers.get("referrer-policy"), "no-referrer");
 });
+
+test("assistant health bridge probes only the existing ECHO health endpoint", async () => {
+  let calledUrl = "";
+  let calledMethod = "";
+  let forwardedCookie = null;
+  const env = {
+    ECHO_API: {
+      fetch: async request => {
+        calledUrl = request.url;
+        calledMethod = request.method;
+        forwardedCookie = request.headers.get("cookie");
+        return Response.json({
+          service: "ECHO",
+          status: "online",
+          version: "12.9",
+          imageAnalysis: true,
+          webSearch: true,
+          memory: true,
+          conversations: true,
+          cloudTtsConfigured: false,
+          evolutionConnection: true,
+          secretValue: "must-not-leak",
+          modelRouter: { freeTierOnly: false }
+        });
+      }
+    }
+  };
+  const response = await worker.fetch(makeRequest("/v1/platform/integrations/assistant"), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(calledUrl, "https://echo-api/health");
+  assert.equal(calledMethod, "GET");
+  assert.equal(forwardedCookie, null);
+  assert.equal(body.reachable, true);
+  assert.equal(body.version, "12.9");
+  assert.equal(body.capabilities.imageAnalysisConfigured, true);
+  assert.equal(body.capabilities.cloudTtsConfigured, false);
+  assert.equal(JSON.stringify(body).includes("must-not-leak"), false);
+  assert.equal(JSON.stringify(body).includes("modelRouter"), false);
+});
+
+test("assistant health bridge fails closed when service binding is missing", async () => {
+  const response = await worker.fetch(makeRequest("/v1/platform/integrations/assistant"), {});
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.reachable, false);
+  assert.equal(body.status, "service_binding_missing");
+});
+
+test("assistant health bridge fails closed on an unhealthy upstream", async () => {
+  const response = await worker.fetch(makeRequest("/v1/platform/integrations/assistant"), {
+    ECHO_API: { fetch: async () => Response.json({ service: "ECHO", status: "offline" }) }
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.status, "unexpected_upstream_health");
+});
