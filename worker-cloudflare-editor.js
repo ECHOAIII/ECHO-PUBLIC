@@ -81,7 +81,44 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.6";
+const VERSION = "12.7";
+
+async function inspectFileStorageHealth(env) {
+  const targets = [
+    { name: "primary", db: env.DB },
+    ...Array.from({ length: 9 }, (_, index) => {
+      const suffix = String(index + 1).padStart(2, "0");
+      return { name: "shard-" + suffix, db: env["DB_SHARD_" + suffix] };
+    })
+  ];
+  const checks = await Promise.all(targets.map(async target => {
+    if (!target.db || typeof target.db.prepare !== "function") {
+      return { name: target.name, ready: false };
+    }
+    try {
+      const table = await target.db.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'file_objects' LIMIT 1"
+      ).first();
+      return { name: target.name, ready: Boolean(table) };
+    } catch {
+      return { name: target.name, ready: false };
+    }
+  }));
+  const readyDatabases = checks.filter(item => item.ready).length;
+  const configured = Boolean(env.B2_KEY_ID && env.B2_APPLICATION_KEY && env.B2_BUCKET_NAME);
+  return {
+    provider: "backblaze-b2-s3",
+    configured,
+    metadataReady: readyDatabases === targets.length,
+    readyDatabases,
+    requiredDatabases: targets.length,
+    uploadsEnabled: configured && readyDatabases === targets.length,
+    note: configured && readyDatabases === targets.length
+      ? "File storage configuration and metadata tables are ready."
+      : "B2 credentials or one or more file_objects metadata tables are missing."
+  };
+}
+
 
 const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8080",
