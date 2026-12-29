@@ -2975,6 +2975,16 @@ var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
 var VERSION = "12.7";
+function fetchEvolution(env, targetUrl, init = {}) {
+  const target = new URL(targetUrl);
+  if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
+    return env.EVOLUTION.fetch(new Request(
+      `https://echo-evolution${target.pathname}${target.search}`,
+      init
+    ));
+  }
+  return fetch(target.toString(), init);
+}
 async function inspectEvolutionHealth(env) {
   const reportUrl = env.EVOLUTION_REPORT_URL;
   const dependencyUrl = env.EVOLUTION_DEPENDENCY_URL;
@@ -2987,7 +2997,7 @@ async function inspectEvolutionHealth(env) {
     if (report.origin !== expectedOrigin || report.pathname !== "/report" || dependency.origin !== expectedOrigin || dependency.pathname !== "/dependencies") {
       return { configured: false, reachable: false, ready: false, status: "invalid_endpoint_configuration" };
     }
-    const response = await fetch(expectedOrigin + "/health", {
+    const response = await fetchEvolution(env, expectedOrigin + "/health", {
       method: "GET",
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(3e3)
@@ -3159,7 +3169,8 @@ async function requestDependencyProposalToEchoEvolution(env, need) {
     (byte) => byte.toString(16).padStart(2, "0")
   ).join("");
   try {
-    const response = await fetch(
+    const response = await fetchEvolution(
+      env,
       env.EVOLUTION_DEPENDENCY_URL,
       {
         method: "POST",
@@ -3242,7 +3253,8 @@ async function reportErrorToEchoEvolution(env, details) {
       signatureBytes,
       (byte) => byte.toString(16).padStart(2, "0")
     ).join("");
-    const response = await fetch(
+    const response = await fetchEvolution(
+      env,
       env.EVOLUTION_REPORT_URL,
       {
         method: "POST",
