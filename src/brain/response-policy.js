@@ -17,7 +17,7 @@ export function classifyResponseMode(plan = {}, userText = "") {
   const intent = String(plan.intent || "general_question");
   if (RESPONSE_MODE_BY_INTENT[intent]) return RESPONSE_MODE_BY_INTENT[intent];
   const text = safeText(userText, 2000);
-  if (/(?:اكتب|ابتكر|تخيل|صغ|قصة|قصيدة|سيناريو|منشور|رسالة|draft|write a story|creative)/iu.test(text)) return "creative";
+  if (/(?:ابتكر|تخيل|صغ|قصة|قصيدة|سيناريو|منشور|رسالة|draft|write\\s+(?:a\\s+)?story|creative)/iu.test(text)) return "creative";
   if (/(?:اكتب|أنشئ|صمم|طور|عدّل|اصلح|نفذ|implement|write|build|fix|refactor)\s*(?:لي|لنا)?\s*(?:كود|برنامج|دالة|صفحة|api|code|app|function|script)?/iu.test(text)) return "coding";
   return "conversation";
 }
