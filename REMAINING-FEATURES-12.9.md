@@ -49,3 +49,10 @@ This is an implementation tracker, not a claim that every capability is already 
 - Verify the exact live Worker version and health response after deployment.
 - Do not modify D1 schemas or records, rotate secrets, weaken authentication, or change consent defaults as part of an ordinary feature release.
 - Do not claim million-user readiness or a latency guarantee without measured load and latency results.
+
+## Release 12.9 deployment
+
+- Worker source version: 12.9.
+- Incremental browser voice playback is included in the matching frontend source.
+- Storage contract and post-deploy health guards are aligned to Worker 12.9.
+- Production rollout is gated by the full build workflow and a live health check.
