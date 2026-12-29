@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   getReasoningEffort,
   getModelRoutingText,
@@ -78,5 +80,11 @@ assert.equal(isGlobalQuotaError(new Error("Daily neuron quota exceeded")), true)
 assert.equal(isGlobalQuotaError(new Error("Temporary network timeout")), false);
 assert.equal(extractModelReply({ choices: [{ message: { content: "hello" } }] }), "hello");
 assert.equal(extractModelReply({ response: "fallback" }), "fallback");
+
+const workerSource = readFileSync(fileURLToPath(new URL("../worker-cloudflare-editor.js", import.meta.url)), "utf8");
+assert.ok(workerSource.includes("options.enableSpecialists === true"), "JSON specialist fan-out must be opt-in.");
+assert.ok(workerSource.includes("body.enableSpecialists===true && streamSpecialistRoles.length"), "Streaming specialist fan-out must be opt-in.");
+assert.ok(workerSource.includes("options.enableQualityReview === true"), "Second-pass quality review must be opt-in.");
+assert.ok(workerSource.includes("[...new Set([...preferredIds, ...remainingIds])].slice(0, 3)"), "Fallback chain must be capped at three models.");
 
 console.log("ECHO model-router regression tests passed.");
