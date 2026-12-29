@@ -30,6 +30,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install AWS SDK S3 client for Worker bundling and tests
+        run: npm install --no-save --package-lock=false --ignore-scripts @aws-sdk/client-s3@3.800.0
 
       - name: Test model router
         run: node scripts/test-model-router.mjs
