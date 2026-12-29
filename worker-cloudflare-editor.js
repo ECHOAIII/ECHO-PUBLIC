@@ -163,7 +163,10 @@ async function getB2ResponseDiagnostic(response, stage) {
     try { body = (await response.text()).slice(0, 4096); } catch {}
   }
   const tag = name => {
-    const match = body.match(new RegExp("<" + name + ">([\s\S]*?)</" + name + ">", "i"));
+    const pattern = name === "Code"
+      ? /<Code>([\\s\\S]*?)<\\/Code>/i
+      : /<Message>([\\s\\S]*?)<\\/Message>/i;
+    const match = body.match(pattern);
     return match ? sanitizeB2DiagnosticText(match[1].replace(/<[^>]*>/g, "")) : "";
   };
   const requestId = sanitizeB2DiagnosticText(
