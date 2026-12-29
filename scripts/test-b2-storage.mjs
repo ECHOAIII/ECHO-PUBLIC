@@ -45,7 +45,7 @@ await assert.rejects(
 );
 await assert.rejects(
   () => createB2PresignedUrl({ ...validEnv, B2_ENDPOINT: "http://example.com" }, "GET", "file.txt"),
-  /must use HTTPS/
+  /clean HTTPS origin/
 );
 
 
