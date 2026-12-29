@@ -39,6 +39,7 @@ export function claimRepairAttempt(incidentKey, now = Date.now()) {
   attempts.set(incidentKey, {
     state: "running",
     outcome: null,
+    fingerprints: current?.fingerprints || [],
     until: now + COOLDOWN_MS
   });
   return { allowed: true, retryAfterMs: COOLDOWN_MS };
