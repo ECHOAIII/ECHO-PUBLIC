@@ -4029,11 +4029,46 @@ async function processVoiceFallbackBlob(blob){
   if(voiceMode&&SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=getVoiceRecognitionLanguage();setTimeout(()=>{if(voiceMode)startListening()},500)}
  }
 }
-function speakTextWithProvider(text,onEnd){
- const cleanText=String(text||"").replace(/```[\s\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\/\/\S+/g,"رابط").replace(/[#*_>]/g," ").slice(0,5000);
- // The current free configuration advertises browser TTS only. Do not call
- // /voice/synthesize: the Worker intentionally returns 503 for that route.
- speakText(cleanText,onEnd);
+async function speakTextWithProvider(text,onEnd){
+ const cleanText=String(text||"").replace(/```[\\s\\S]*?```/g,"تم إرسال كود برمجي.").replace(/https?:\\/\\/\\S+/g,"رابط").replace(/[#*_>]/g," ").slice(0,5000);
+ const token=++speechOutputToken;
+ if(window.speechSynthesis)window.speechSynthesis.cancel();
+ if(activeVoiceAudio){activeVoiceAudio.pause();activeVoiceAudio.onended=null;activeVoiceAudio.onerror=null;activeVoiceAudio=null}
+ if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
+ try{
+  const response=await fetch(API_URL+"/voice/synthesize",{
+   method:"POST",
+   headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},
+   body:JSON.stringify({text:cleanText,language:getVoiceRecognitionLanguage()})
+  });
+  if(!response.ok)throw Error("cloud_tts_unavailable");
+  const type=response.headers.get("content-type")||"";
+  if(!type.includes("audio/"))throw Error("invalid_audio_response");
+  const blob=await response.blob();
+  if(!blob.size)throw Error("empty_audio_response");
+  if(token!==speechOutputToken||!voiceMode)return;
+  activeVoiceObjectUrl=URL.createObjectURL(blob);
+  const audio=new Audio(activeVoiceObjectUrl);
+  activeVoiceAudio=audio;
+  const finish=()=>{
+   if(token!==speechOutputToken)return;
+   if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
+   activeVoiceAudio=null;
+   if(onEnd)onEnd();
+  };
+  audio.onended=finish;
+  audio.onerror=()=>{
+   if(token!==speechOutputToken)return;
+   if(activeVoiceObjectUrl){URL.revokeObjectURL(activeVoiceObjectUrl);activeVoiceObjectUrl=""}
+   activeVoiceAudio=null;
+   speakText(cleanText,onEnd);
+  };
+  await audio.play();
+  if(voiceMode)setVoiceState("ECHO يتحدث الآن","الصوت السحابي يعمل.","speaking");
+ }catch(error){
+  if(token!==speechOutputToken||!voiceMode)return;
+  speakText(cleanText,onEnd);
+ }
 }
 async function stopVoiceFallback(){
  if(voiceFallbackMode==="browser"){stopListening();return}
