@@ -6,7 +6,7 @@ ECHO - Public AI Assistant
 - Architecture baseline and modular roadmap: [ARCHITECTURE-ROADMAP-2026-12-27.md](./ARCHITECTURE-ROADMAP-2026-12-27.md)
 
 - Frontend: [index.html](./index.html)
-- Current Cloudflare Dashboard Worker source: [worker-cloudflare-editor.js](./worker-cloudflare-editor.js) — source version **12.0**
+- Current Cloudflare Dashboard Worker source: [worker-cloudflare-editor.js](./worker-cloudflare-editor.js) — source version **12.8**
 - Legacy Worker snapshot: [worker-v10.4.js](./worker-v10.4.js) — not the current dashboard source
 - Voice deployment notes: [VOICE-V10-DEPLOY.md](./VOICE-V10-DEPLOY.md)
 - Scalability architecture and load-test plan: [SCALING-ARCHITECTURE-V10.1.md](./SCALING-ARCHITECTURE-V10.1.md)
