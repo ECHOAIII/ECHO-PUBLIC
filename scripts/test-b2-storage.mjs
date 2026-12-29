@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createB2PresignedUrl } from "../b2-storage.js";
+import { createB2PresignedUrl, createFilebasePresignedUrl } from "../b2-storage.js";
 
 const validEnv = {
   B2_KEY_ID: "test-key-id",
@@ -48,4 +48,28 @@ await assert.rejects(
   /must use HTTPS/
 );
 
-console.log("B2 presigned URL tests passed.");
+
+const filebaseEnv = {
+  FILEBASE_ACCESS_KEY_ID: "filebase-test-key",
+  FILEBASE_SECRET_ACCESS_KEY: "filebase-test-secret",
+  FILEBASE_BUCKET_NAME: "echo-private-storage",
+  FILEBASE_ENDPOINT: "https://s3.filebase.io",
+  FILEBASE_REGION: "auto"
+};
+const filebaseUrl = await createFilebasePresignedUrl(
+  filebaseEnv,
+  "PUT",
+  "filebase/test-visitor/test-file-id",
+  300
+);
+const filebaseParsed = new URL(filebaseUrl);
+assert.equal(filebaseParsed.origin, "https://s3.filebase.io");
+assert.equal(filebaseParsed.pathname, "/echo-private-storage/filebase/test-visitor/test-file-id");
+assert.equal(filebaseParsed.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA256");
+assert.equal(filebaseParsed.searchParams.get("X-Amz-Expires"), "300");
+assert.equal(filebaseParsed.searchParams.get("X-Amz-SignedHeaders"), "host");
+assert.equal(filebaseParsed.searchParams.get("X-Amz-Credential").startsWith("filebase-test-key/"), true);
+assert.match(filebaseParsed.searchParams.get("X-Amz-Credential"), /\/auto\/s3\/aws4_request$/);
+assert.match(filebaseParsed.searchParams.get("X-Amz-Signature") || "", /^[a-f0-9]{64}$/);
+
+console.log("B2 and Filebase presigned URL contract tests passed.");

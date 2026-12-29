@@ -37,6 +37,9 @@ jobs:
       - name: Test storage activation and Evolution connection contracts
         run: node scripts/test-storage-activation-contract.mjs
 
+      - name: Test B2 and Filebase presigned URL contracts
+        run: node scripts/test-b2-storage.mjs
+
       - name: Test semantic memory
         run: node scripts/test-semantic-memory.mjs
 
