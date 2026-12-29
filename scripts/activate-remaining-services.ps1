@@ -14,7 +14,8 @@ function Run-Wrangler {
 
 function Put-Secret {
   param([string]$Name, [string]$WorkerName = "")
-  if ((Read-Host "Configure or replace $Name on $($WorkerName -or 'echo-api')? Type Y to continue") -cne "Y") { return }
+  $targetName = if ($WorkerName) { $WorkerName } else { "echo-api" }
+  if ((Read-Host "Configure or replace $Name on $targetName? Type Y to continue") -cne "Y") { return }
   $secure = Read-Host "Enter $Name (hidden)" -AsSecureString
   if ($secure.Length -lt 1) { throw "Secret cannot be empty." }
   $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
