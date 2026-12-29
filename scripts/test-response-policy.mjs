@@ -31,4 +31,27 @@ assert.ok(voice.includes("جمل سهلة النطق"));
 const creative = buildResponseInstruction({ intent: "general_question" }, { userText: "اكتب قصة قصيرة" });
 assert.ok(creative.includes("النمط الإبداعي"));
 
+
+assert.equal(classifyResponseMode({ intent: "general_question" }, "ترجم النص للإنجليزية"), "translation");
+assert.equal(classifyResponseMode({ intent: "general_question" }, "لخص هذا المقال"), "summarization");
+assert.equal(classifyResponseMode({ intent: "general_question" }, "اشرح لي قواعد البيانات"), "teaching");
+assert.equal(classifyResponseMode({ intent: "general_question" }, "قارن بين Java و Python"), "comparison");
+assert.equal(classifyResponseMode({ intent: "general_question" }, "تنصحني أختار أي لابتوب؟"), "decision_support");
+assert.equal(classifyResponseMode({ intent: "general_question" }, "حل مشكلة الخطأ في التطبيق"), "troubleshooting");
+assert.equal(classifyResponseMode({ intent: "general_question" }, "استخرج الأسماء في جدول"), "structured_extraction");
+assert.equal(classifyResponseMode({ intent: "general_question" }, "اكتب رسالة رسمية"), "writing");
+
+for (const [mode, phrase] of [
+  ["translation", "حافظ على المعنى والنبرة"],
+  ["summarization", "الأفكار والنتائج الأساسية"],
+  ["teaching", "ابدأ من مستوى المتعلم"],
+  ["comparison", "قارن الخيارات على معايير متطابقة"],
+  ["decision_support", "حدد الهدف والقيود"],
+  ["troubleshooting", "افصل السبب عن الأعراض"],
+  ["structured_extraction", "استخرج الحقول المطلوبة فقط"],
+  ["writing", "نصاً نهائياً قابلاً للنسخ والإرسال"]
+]) {
+  assert.ok(buildResponseInstruction({ intent: mode }).includes(phrase), `Missing guidance for ${mode}`);
+}
+
 console.log("ECHO adaptive response policy tests passed.");
