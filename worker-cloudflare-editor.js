@@ -1521,8 +1521,12 @@ async function searchWebWithGemini(env, userText) {
     return {
       text, sources: sources.length ? sources : snippetEvidence.map(item => ({ title: item.title, url: item.url, evidenceType: "search_snippet" })), documents, searchDiagnostics, evidenceMode,
       searchElapsedMs: Date.now() - startedAt,
-      warning: evidenceMode === "search_snippets_only" ? "تعذر فتح صفحات الناشرين؛ المتاح مقتطفات نتائج بحث فقط ولم تُقرأ المقالات كاملة." : evidenceMode === "none" ? "لم يتم استخراج صفحات قابلة للقراءة أو مقتطفات صالحة. نتائج المحركات: " +
-        searchDiagnostics.map(item => item.engine + "=" + item.resultCount + (item.status ? " (HTTP " + item.status + ")" : item.error ? " (" + item.error + ")" : "")).join("، ")
+      warning: evidenceMode === "search_snippets_only"
+        ? "تعذر فتح صفحات الناشرين؛ المتاح مقتطفات نتائج بحث فقط ولم تُقرأ المقالات كاملة."
+        : evidenceMode === "none"
+          ? "لم يتم استخراج صفحات قابلة للقراءة أو مقتطفات صالحة. نتائج المحركات: " +
+            searchDiagnostics.map(item => item.engine + "=" + item.resultCount + (item.status ? " (HTTP " + item.status + ")" : item.error ? " (" + item.error + ")" : "")).join("، ")
+          : ""
     };
   } catch (error) {
     console.error("Open web research:", error?.message || error);
