@@ -11,7 +11,8 @@ import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } 
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
-import { createObjectStoragePresignedUrl, createFilebaseSignedPutRequest, createNewStorageObjectKey, getFilebaseConfigurationStatus, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
+import { createObjectStoragePresignedUrl, createNewStorageObjectKey, getFilebaseConfigurationStatus, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
+import { putFilebaseObject, getFilebaseSdkDiagnostic } from "./src/files/filebase-s3-client.js";
 import {
   createPendingFile,
   getOwnedFile,
@@ -3005,8 +3006,8 @@ export default {
           b2Stage = "put";
           let uploaded;
           if (storageProvider === "filebase") {
-            const signedPut = await createFilebaseSignedPutRequest(env, objectKey, bytes, contentType);
-            uploaded = await fetch(signedPut.url, { method: "PUT", headers: signedPut.headers, body: bytes });
+            await putFilebaseObject(env, objectKey, bytes, contentType);
+            uploaded = { ok: true };
           } else {
             const uploadUrl = await createObjectStoragePresignedUrl(env, "PUT", objectKey, 300);
             uploaded = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes });
@@ -3041,12 +3042,14 @@ export default {
           return json({ service: "ECHO", fileId, fileName, contentType, sizeBytes: actualSize, ready: true }, 200, origin);
         } catch (error) {
           await removePendingFileRecord(env, visitorId, fileId).catch(() => null);
-          const diagnostic = error?.b2Diagnostic || {
-            stage: b2Stage,
-            status: null,
-            code: "LOCAL_OR_SIGNING_ERROR",
-            errorType: error?.name || "Error"
-          };
+          const diagnostic = error?.b2Diagnostic || (storageProvider === "filebase"
+            ? getFilebaseSdkDiagnostic(error, b2Stage)
+            : {
+                stage: b2Stage,
+                status: null,
+                code: "LOCAL_OR_SIGNING_ERROR",
+                errorType: error?.name || "Error"
+              });
           console.error("Object storage upload diagnostic:", JSON.stringify({ provider: storageProvider, ...diagnostic }));
           const providerStatus = Number.isInteger(diagnostic.status) ? diagnostic.status : null;
           const providerCode = sanitizeB2DiagnosticText(diagnostic.code || (providerStatus ? "HTTP_" + providerStatus : diagnostic.code || "UNKNOWN"));
