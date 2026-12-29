@@ -4151,3 +4151,5 @@ export {
 /* [deploy-echo-api] Publish one-time Turnstile verification for authenticated sessions. */
 
 /* [deploy-echo-api] Publish Arabic social conversation intent and web-search routing improvements. */
+
+/* Arabic social intent release marker. */
