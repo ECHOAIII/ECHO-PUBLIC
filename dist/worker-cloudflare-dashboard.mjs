@@ -4457,6 +4457,16 @@ function isGlobalQuotaError(error) {
   const message = String(error?.message || error || "").toLowerCase();
   return /daily.{0,30}(?:limit|quota|neuron)|(?:limit|quota).{0,30}(?:exceeded|daily|neuron)|free allocation|neurons?.{0,30}(?:exhausted|exceeded)/.test(message);
 }
+function emitOperationalMetric(event, fields = {}) {
+  const metric = {
+    service: "ECHO",
+    version: VERSION,
+    event,
+    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+    ...fields
+  };
+  console.info("ECHO_METRIC " + JSON.stringify(metric));
+}
 function extractModelReply(result) {
   return result?.choices?.[0]?.message?.content || result?.response || result?.result || "";
 }
@@ -4466,6 +4476,9 @@ async function generateReply(env, messages, context, options = {}) {
   const cognitionPlan = options.cognitionPlan || planCognition({ text: lastUserMessage?.content || "", voiceMode });
   const agentPlan = options.agentPlan || planAgentTeam(cognitionPlan);
   const route = selectModelRoute(lastUserMessage?.content || "", voiceMode, cognitionPlan);
+  const generationStartedAt = Date.now();
+  let selectedModel = null;
+  let modelAttempts = 0;
   const conversation = [
     {
       role: "system",
@@ -4494,7 +4507,7 @@ async function generateReply(env, messages, context, options = {}) {
   if (options.enableSpecialists === true && specialistRoles.length && candidates.length) {
     try {
       specialistTeam = await runBoundedSpecialistAgents({
-        runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
+        runModel: (selectedModel2, requestOptions) => env.AI.run(selectedModel2, requestOptions),
         model: candidates[0],
         modelsForRole: (role) => {
           const preferredTag = role === "programmer" ? "code" : role === "researcher" || role === "analyst" || role === "reviewer" ? "reasoning" : role === "vision" ? "vision" : role === "calculator" ? "fast" : "general";
@@ -4519,6 +4532,7 @@ async function generateReply(env, messages, context, options = {}) {
   let reply = "";
   for (let index = 0; index < candidates.length; index++) {
     const model = candidates[index];
+    modelAttempts++;
     try {
       const result = await env.AI.run(
         model,
@@ -4526,10 +4540,11 @@ async function generateReply(env, messages, context, options = {}) {
       );
       reply = extractModelReply(result);
       if (typeof reply === "string" && reply.trim()) {
+        selectedModel = model;
         if (options.enableQualityReview === true && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           try {
             const reviewResult = await runBoundedAgentReview({
-              runModel: (selectedModel, requestOptions) => env.AI.run(selectedModel, requestOptions),
+              runModel: (selectedModel2, requestOptions) => env.AI.run(selectedModel2, requestOptions),
               model,
               conversation,
               draft: reply,
@@ -4553,6 +4568,18 @@ async function generateReply(env, messages, context, options = {}) {
         console.warn("ECHO model unavailable; manager is switching to the next eligible model.");
         continue;
       }
+      emitOperationalMetric("generation_failed", {
+        requestId: options.requestId || null,
+        intent: cognitionPlan.intent,
+        complexity: cognitionPlan.complexity,
+        voiceMode,
+        primaryModel: route.primary,
+        failedModel: model,
+        modelAttempts,
+        fallbackCount: Math.max(0, modelAttempts - 1),
+        quotaLimited: isGlobalQuotaError(error),
+        durationMs: Date.now() - generationStartedAt
+      });
       console.error("Cloudflare AI request failed for configured model route.");
       throw new EchoError(
         "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u0646\u0645\u0648\u0630\u062C ECHO \u062D\u0627\u0644\u064A\u0627\u064B. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0644\u0627\u062D\u0642\u0627\u064B.",
@@ -4561,11 +4588,34 @@ async function generateReply(env, messages, context, options = {}) {
     }
   }
   if (typeof reply !== "string" || !reply.trim()) {
+    emitOperationalMetric("generation_failed", {
+      requestId: options.requestId || null,
+      intent: cognitionPlan.intent,
+      complexity: cognitionPlan.complexity,
+      voiceMode,
+      primaryModel: route.primary,
+      modelAttempts,
+      fallbackCount: Math.max(0, modelAttempts - 1),
+      quotaLimited: true,
+      durationMs: Date.now() - generationStartedAt
+    });
     throw new EchoError(
       "\u0644\u0645 \u064A\u0635\u0644 \u0631\u062F \u0645\u0646 ECHO.",
       502
     );
   }
+  emitOperationalMetric("generation_completed", {
+    requestId: options.requestId || null,
+    intent: cognitionPlan.intent,
+    complexity: cognitionPlan.complexity,
+    voiceMode,
+    primaryModel: route.primary,
+    selectedModel,
+    modelAttempts,
+    fallbackCount: Math.max(0, modelAttempts - 1),
+    specialistFanout: specialistTeam.used,
+    durationMs: Date.now() - generationStartedAt
+  });
   return reply.trim();
 }
 async function recoverAccount(env, body) {
@@ -5633,6 +5683,7 @@ var worker_cloudflare_editor_default = {
       }
       if (path === "/chat") {
         const requestStartedAt = Date.now();
+        const requestId = crypto.randomUUID();
         const messages = validateMessages(
           body.messages
         );
@@ -5732,7 +5783,22 @@ var worker_cloudflare_editor_default = {
           if (ctx?.waitUntil) ctx.waitUntil(persistResearch);
           else await persistResearch;
         }
-        console.info("ECHO chat context latency:", Date.now() - contextStartedAt, "ms");
+        const contextMs = Date.now() - contextStartedAt;
+        console.info("ECHO chat context latency:", contextMs, "ms");
+        emitOperationalMetric("chat_context_ready", {
+          requestId,
+          intent: cognitionPlan.intent,
+          complexity: cognitionPlan.complexity,
+          reasoningEffort: cognitionPlan.reasoningEffort,
+          voiceMode: body.voiceMode === true,
+          contextMs,
+          memoryMethod: memoryResult.method || "unavailable",
+          memoryCount: (memoryResult.memories || []).length,
+          attachmentCount: attachments.length,
+          imageCount: images.length,
+          webSearchEnabled,
+          searchElapsedMs: Number(webSearch.searchElapsedMs) || 0
+        });
         const memories = memoryResult.memories || [];
         const memoryGraph = buildMemoryKnowledgeGraph(memoryResult.graphMemories || memories);
         const memoryLifecycle = assessMemoryLifecycle(memoryResult.graphMemories || memories, memoryGraph);
@@ -5858,11 +5924,13 @@ var worker_cloudflare_editor_default = {
               }
             }
             try {
+              const modelRequestStartedAt = Date.now();
               const provider = await env.AI.run(model, { ...getModelRequestOptions(model, streamMessages, route.reasoningEffort, streamVoiceMode), stream: true });
+              const providerSetupMs = Date.now() - modelRequestStartedAt;
               if (provider && typeof provider.getReader === "function") {
                 const encoder2 = new TextEncoder(), bodyStream = new ReadableStream({ async start(controller) {
                   const streamStartedAt = Date.now(), reader = provider.getReader(), decoder = new TextDecoder();
-                  let buffer = "", full = "", firstTokenMs = null;
+                  let buffer = "", full = "", firstTokenMs = null, firstTokenEndToEndMs = null;
                   const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
                   const line = (raw) => {
                     const s = raw.trim();
@@ -5872,7 +5940,10 @@ var worker_cloudflare_editor_default = {
                     try {
                       const x = JSON.parse(v), t = typeof x.response === "string" ? x.response : typeof x.choices?.[0]?.delta?.content === "string" ? x.choices[0].delta.content : typeof x.choices?.[0]?.message?.content === "string" ? x.choices[0].message.content : "";
                       if (t) {
-                        if (firstTokenMs === null) firstTokenMs = Date.now() - streamStartedAt;
+                        if (firstTokenMs === null) {
+                          firstTokenMs = Date.now() - streamStartedAt;
+                          firstTokenEndToEndMs = Date.now() - requestStartedAt;
+                        }
                         full += t;
                         emit("delta", { text: t });
                       }
@@ -5892,10 +5963,14 @@ var worker_cloudflare_editor_default = {
                     if (buffer.trim()) line(buffer);
                     if (!full.trim()) throw Error("Empty stream");
                     await saveConversationMessages(env, visitorId, conversationId, userText, full.trim());
-                    console.info("ECHO stream latency:", JSON.stringify({ firstTokenMs, totalMs: Date.now() - streamStartedAt, contextMs: streamStartedAt - requestStartedAt }));
+                    const streamTotalMs = Date.now() - streamStartedAt;
+                    const requestTotalMs = Date.now() - requestStartedAt;
+                    console.info("ECHO stream latency:", JSON.stringify({ firstTokenMs, totalMs: streamTotalMs, contextMs: streamStartedAt - requestStartedAt }));
+                    emitOperationalMetric("stream_completed", { requestId, intent: cognitionPlan.intent, complexity: cognitionPlan.complexity, voiceMode: streamVoiceMode, model, providerSetupMs, contextMs, firstTokenMs, firstTokenEndToEndMs, totalMs: streamTotalMs, requestTotalMs, outputCharacters: full.length });
                     emit("done", { conversationId, memorySaveQueued: Boolean(memoryConsent && userText.trim()) });
                   } catch (e) {
                     console.error("ECHO stream failed:", String(e?.message || e).slice(0, 160));
+                    emitOperationalMetric("stream_failed", { requestId, intent: cognitionPlan.intent, voiceMode: streamVoiceMode, model, providerSetupMs, contextMs, firstTokenEndToEndMs, totalMs: Date.now() - requestStartedAt, errorType: e?.name || "Error" });
                     emit("error", { error: "\u0627\u0646\u0642\u0637\u0639 \u062A\u0648\u0644\u064A\u062F \u0627\u0644\u0631\u062F \u0623\u0648 \u062A\u0639\u0630\u0631 \u0625\u0643\u0645\u0627\u0644\u0647. \u064A\u0645\u0643\u0646\u0643 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629." });
                   } finally {
                     try {
@@ -5921,7 +5996,7 @@ var worker_cloudflare_editor_default = {
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger }
+          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId }
         );
         console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
         let finalReply = reply.trim();
