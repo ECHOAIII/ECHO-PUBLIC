@@ -4149,3 +4149,5 @@ export {
 /* [deploy-echo-api] Redeploy using Wrangler 4 AI Search binding support. */
 
 /* [deploy-echo-api] Publish one-time Turnstile verification for authenticated sessions. */
+
+/* [deploy-echo-api] Publish Arabic social conversation intent and web-search routing improvements. */
