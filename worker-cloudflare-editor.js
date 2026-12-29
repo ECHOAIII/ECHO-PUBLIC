@@ -2144,6 +2144,7 @@ async function generateReply(env, messages, context, options = {}) {
     modelAttempts,
     fallbackCount: Math.max(0, modelAttempts - 1),
     specialistFanout: specialistTeam.used,
+    specialistPolicy: automaticSpecialistReview ? "complex_task" : (options.enableSpecialists === true ? "explicit" : "fast_path"),
     durationMs: Date.now() - generationStartedAt
   });
   return reply.trim();
