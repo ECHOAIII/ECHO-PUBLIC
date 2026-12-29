@@ -1,0 +1,31 @@
+name: ECHO Cloud Platform CI
+
+on:
+  pull_request:
+    paths:
+      - "cloud-platform/**"
+      - ".github/workflows/echo-cloud-platform-ci.yml"
+  push:
+    branches:
+      - main
+      - echo-cloud-platform-foundation
+    paths:
+      - "cloud-platform/**"
+      - ".github/workflows/echo-cloud-platform-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  contract-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run platform contract tests
+        working-directory: cloud-platform
+        run: npm test
+      - name: Check Worker syntax
+        run: node --check cloud-platform/src/index.js
