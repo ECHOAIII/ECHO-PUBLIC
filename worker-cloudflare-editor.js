@@ -3036,7 +3036,20 @@ export default {
             errorType: error?.name || "Error"
           };
           console.error("B2 upload diagnostic:", JSON.stringify(diagnostic));
-          throw new EchoError("تعذر رفع الملف إلى التخزين السحابي. رمز التشخيص: " + b2Stage + ". أعد المحاولة، وإذا تكرر الخطأ أرسل الرمز للدعم.", 502);
+          const providerStatus = Number.isInteger(diagnostic.status) ? diagnostic.status : null;
+          const providerCode = sanitizeB2DiagnosticText(diagnostic.code || (providerStatus ? "HTTP_" + providerStatus : diagnostic.code || "UNKNOWN"));
+          const requestId = sanitizeB2DiagnosticText(diagnostic.requestId || "");
+          const visibleDetails = [
+            providerStatus ? "HTTP " + providerStatus : null,
+            providerCode,
+            requestId ? "Request ID " + requestId : null
+          ].filter(Boolean).join(" | ");
+          throw new EchoError(
+            "تعذر رفع الملف إلى التخزين السحابي. المرحلة: " + b2Stage +
+            ". تفاصيل B2: " + visibleDetails +
+            ". أرسل هذه التفاصيل للدعم.",
+            502
+          );
         }
       }
 
