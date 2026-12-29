@@ -6,6 +6,7 @@ import { classifyReport } from "../extensions/diagnostics.js";
 import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
 import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
 import { createIncidentKey } from "../extensions/incident-correlation.js";
+import { logIncidentEvent } from "../extensions/incident-history.js";
 
 const VERSION = "0.5.0";
 const MAX_BODY_BYTES = 12 * 1024;
@@ -115,6 +116,28 @@ function safeRecommendation(value) {
   return recommendation && !forbidden.test(recommendation)
     ? recommendation
     : "راجع السجلات التقنية المنقحة، ثم اختبر أصغر تغيير في بيئة منفصلة.";
+}
+
+async function attemptIncidentRepair(env, report, incidentKey, requestId, analysis) {
+  logIncidentEvent({
+    event: "repair_started", incidentKey, requestId,
+    category: analysis.category, severity: analysis.severity, status: report.status
+  });
+  try {
+    const repair = await runAutonomousExtensionEdit(env, report);
+    logIncidentEvent({
+      event: repair.accepted ? "repair_accepted" : "repair_rejected",
+      incidentKey, requestId, category: analysis.category,
+      severity: analysis.severity, accepted: Boolean(repair.accepted), status: report.status
+    });
+    return repair;
+  } catch (error) {
+    logIncidentEvent({
+      event: "repair_failed", incidentKey, requestId,
+      category: analysis.category, severity: analysis.severity, status: report.status
+    });
+    throw error;
+  }
 }
 
 async function diagnose(env, report) {
@@ -338,7 +361,7 @@ export default {
       const report = validateReport(body);
       if (!report) return send({ error: "Invalid report." }, 400, origin);
       const incidentKey = await createIncidentKey(report);
-      console.log(JSON.stringify({ service: "ECHO Evolution", event: "sanitized_report_received", requestId, component: report.component, errorCode: report.errorCode, status: report.status }));
+      logIncidentEvent({ event: "incident_received", incidentKey, requestId, status: report.status });
 
       if (url.pathname === "/repair" || url.pathname === "/extend") {
         const result = await runAutonomousExtensionEdit(env, report);
@@ -352,13 +375,16 @@ export default {
       }
 
       const analysis = await diagnose(env, report);
+      logIncidentEvent({
+        event: "diagnosis_completed", incidentKey, requestId,
+        category: analysis.category, severity: analysis.severity, status: report.status
+      });
 
       // Automatically attempt a constrained extension repair for server-side failures.
       // Client/request errors remain diagnostic-only. The editor has no database access
       // and can write only the isolated extension allowlist.
       if (report.status >= 500 && ["high", "critical"].includes(analysis.severity)) {
-        const repair = await runAutonomousExtensionEdit(env, report);
-        console.log(JSON.stringify({ service: "ECHO Evolution", event: "automatic_extension_repair_attempted", requestId, category: analysis.category, severity: analysis.severity, accepted: Boolean(repair.accepted) }));
+        const repair = await attemptIncidentRepair(env, report, incidentKey, requestId, analysis);
         return send({
           service: "ECHO Evolution",
           version: VERSION,
