@@ -3,6 +3,8 @@ ECHO - Public AI Assistant
 
 ## Current source files
 
+- Remaining capability tracker and release gates: [REMAINING-FEATURES-12.9.md](./REMAINING-FEATURES-12.9.md)
+
 - Architecture baseline and modular roadmap: [ARCHITECTURE-ROADMAP-2026-12-27.md](./ARCHITECTURE-ROADMAP-2026-12-27.md)
 
 - Frontend: [index.html](./index.html)
