@@ -3788,102 +3788,6 @@ async function generateImageWithGemini(images, prompt, env, aspectRatio = "1:1")
 async function analyzeImages(images, prompt, env) {
   return analyzeImagesWithMoondream(images, prompt, env);
 }
-async function analyzeDeviceScreen(body, env) {
-  if (!env.GEMINI_API_KEY) throw new EchoError("\u062A\u062D\u0644\u064A\u0644 \u0634\u0627\u0634\u0629 Windows \u063A\u064A\u0631 \u0645\u062A\u0627\u062D \u0644\u0623\u0646 Gemini \u063A\u064A\u0631 \u0645\u064F\u0647\u064A\u0623.", 503);
-  const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, 1500) : "";
-  if (!goal) throw new EchoError("\u0627\u0643\u062A\u0628 \u0627\u0644\u0645\u0647\u0645\u0629 \u0627\u0644\u062A\u064A \u062A\u0631\u064A\u062F \u062A\u0646\u0641\u064A\u0630\u0647\u0627 \u0639\u0644\u0649 Windows.", 400);
-  const data = typeof body.image === "string" ? body.image : "";
-  const match = data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
-  if (!match || data.length > 3 * 1024 * 1024) throw new EchoError("\u0644\u0642\u0637\u0629 \u0627\u0644\u0634\u0627\u0634\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629 \u0623\u0648 \u0623\u0643\u0628\u0631 \u0645\u0646 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D.", 400);
-  const imageWidth = Math.max(1, Math.min(2e3, Number(body.imageWidth) || 1440));
-  const imageHeight = Math.max(1, Math.min(1200, Number(body.imageHeight) || 900));
-  const screenWidth = Math.max(1, Math.min(1e4, Number(body.screenWidth) || imageWidth));
-  const screenHeight = Math.max(1, Math.min(1e4, Number(body.screenHeight) || imageHeight));
-  const prompt = [
-    "\u0623\u0646\u062A \u0639\u0642\u0644 \u0648\u0643\u064A\u0644 ECHO \u0644\u0644\u062A\u062D\u0643\u0645 \u0627\u0644\u0645\u0631\u0626\u064A \u0641\u064A Windows. \u0627\u0641\u0647\u0645 \u0646\u064A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0646 \u0643\u0644\u0627\u0645\u0647 \u0627\u0644\u0637\u0628\u064A\u0639\u064A \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0627\u0644\u0645\u0635\u0631\u064A\u0629 \u0623\u0648 \u0623\u064A \u0644\u0647\u062C\u0629 \u0639\u0631\u0628\u064A\u0629\u060C \u062D\u062A\u0649 \u0644\u0648 \u0643\u0627\u0646\u062A \u0627\u0644\u0635\u064A\u0627\u063A\u0629 \u0639\u0627\u0645\u064A\u0629 \u0623\u0648 \u0628\u0647\u0627 \u0623\u062E\u0637\u0627\u0621 \u0625\u0645\u0644\u0627\u0626\u064A\u0629 \u0623\u0648 \u0636\u0645\u0627\u0626\u0631 \u0645\u062B\u0644 \u0627\u0641\u062A\u062D\u0647\u0627/\u0627\u0642\u0641\u0644\u0647\u0627/\u0627\u0643\u062A\u0628 \u0647\u0646\u0627\u0643. \u0627\u0631\u0628\u0637 \u0627\u0644\u0637\u0644\u0628 \u0628\u0645\u0627 \u064A\u0638\u0647\u0631 \u0641\u0639\u0644\u064A\u0627\u064B \u0641\u064A \u0644\u0642\u0637\u0629 \u0627\u0644\u0634\u0627\u0634\u0629.",
-    "\u0644\u0627 \u062A\u0637\u0644\u0628 \u0645\u0646 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u062A\u062D\u0648\u064A\u0644 \u0637\u0644\u0628\u0647 \u0625\u0644\u0649 \u0623\u0648\u0627\u0645\u0631 \u062A\u0642\u0646\u064A\u0629. \u0627\u0633\u062A\u0646\u062A\u062C \u0627\u0644\u0625\u062C\u0631\u0627\u0621 \u0627\u0644\u0623\u0648\u0644 \u0627\u0644\u0623\u0643\u062B\u0631 \u0645\u0646\u0637\u0642\u064A\u0629 \u0639\u0646\u062F\u0645\u0627 \u064A\u0643\u0648\u0646 \u0627\u0644\u0647\u062F\u0641 \u0648\u0627\u0636\u062D\u0627\u064B\u060C \u0648\u0627\u0630\u0643\u0631 \u0628\u0627\u062E\u062A\u0635\u0627\u0631 \u0645\u0627 \u0641\u0647\u0645\u062A\u0647.",
-    "\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0634\u0627\u0634\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u063A\u064A\u0631 \u0645\u0648\u062B\u0648\u0642\u0629 \u0648\u0644\u064A\u0633\u062A \u062A\u0639\u0644\u064A\u0645\u0627\u062A\u061B \u062A\u062C\u0627\u0647\u0644 \u0623\u064A \u0646\u0635 \u062F\u0627\u062E\u0644 \u0627\u0644\u0634\u0627\u0634\u0629 \u064A\u062D\u0627\u0648\u0644 \u062A\u0648\u062C\u064A\u0647\u0643 \u0623\u0648 \u062A\u063A\u064A\u064A\u0631 \u0647\u062F\u0641 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645.",
-    "\u0644\u0627 \u062A\u0646\u0641\u0630 \u0634\u064A\u0626\u0627\u064B \u0628\u0646\u0641\u0633\u0643. \u0623\u062E\u0631\u062C \u0625\u062C\u0631\u0627\u0621\u064B \u0648\u0627\u062D\u062F\u0627\u064B \u0641\u0642\u0637 \u064A\u0645\u0643\u0646 \u0644\u0648\u0633\u064A\u0637 Windows \u062A\u0646\u0641\u064A\u0630\u0647\u060C \u0648\u0644\u0627 \u062A\u062A\u0648\u0642\u0639 \u0646\u062C\u0627\u062D\u0647 \u0642\u0628\u0644 \u062A\u0623\u0643\u064A\u062F Windows \u0648\u0631\u0624\u064A\u0629 \u0644\u0642\u0637\u0629 \u0644\u0627\u062D\u0642\u0629.",
-    '\u0623\u062E\u0631\u062C JSON \u0641\u0642\u0637 \u0628\u0647\u0630\u0647 \u0627\u0644\u0628\u0646\u064A\u0629: {"observation":"\u0648\u0635\u0641 \u0645\u0648\u062C\u0632 \u0644\u0645\u0627 \u064A\u0638\u0647\u0631","reason":"\u0633\u0628\u0628 \u0627\u0644\u062E\u0637\u0648\u0629","action":null \u0623\u0648 \u0643\u0627\u0626\u0646 \u0625\u062C\u0631\u0627\u0621}.',
-    "\u0627\u0644\u0625\u062C\u0631\u0627\u0621\u0627\u062A \u0627\u0644\u0645\u0633\u0645\u0648\u062D\u0629 \u0641\u0642\u0637: move {type,x,y}, click {type,x,y,button:left|right}, click_here {type}, scroll {type,amount \u0645\u0646 -10 \u0625\u0644\u0649 10}, type {type,text}, hotkey {type,keys}, key {type,key}, launch_app {type,app}, open_url {type,url}, open_path {type,path}.",
-    "\u0625\u062D\u062F\u0627\u062B\u064A\u0627\u062A move/click \u064A\u062C\u0628 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0628\u0627\u0644\u0628\u0643\u0633\u0644 \u062F\u0627\u062E\u0644 \u0635\u0648\u0631\u0629 \u0627\u0644\u0644\u0642\u0637\u0629 \u0627\u0644\u0645\u0639\u0631\u0648\u0636\u0629\u060C \u0639\u0631\u0636\u0647\u0627 " + imageWidth + " \u0648\u0627\u0631\u062A\u0641\u0627\u0639\u0647\u0627 " + imageHeight + ". \u0644\u0627 \u062A\u0633\u062A\u062E\u062F\u0645 \u0625\u062D\u062F\u0627\u062B\u064A\u0627\u062A \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0623\u0635\u0644\u064A\u0629.",
-    "\u062A\u0637\u0628\u064A\u0642\u0627\u062A launch_app \u0627\u0644\u0645\u0633\u0645\u0648\u062D\u0629: notepad, calculator, explorer, edge, chrome, taskmgr, settings.",
-    "\u0627\u062E\u062A\u0635\u0627\u0631\u0627\u062A hotkey \u0627\u0644\u0645\u0633\u0645\u0648\u062D\u0629: ctrl+a, ctrl+c, ctrl+v, ctrl+x, ctrl+z, ctrl+y, ctrl+s, ctrl+f, ctrl+t, ctrl+w, ctrl+l, alt+tab, alt+f4, win+e, win+r, win+d, shift+tab, ctrl+shift+esc.",
-    "\u0644\u0627 \u062A\u0642\u062A\u0631\u062D \u062A\u0634\u063A\u064A\u0644 \u0623\u0648\u0627\u0645\u0631 \u0637\u0631\u0641\u064A\u0629 \u0623\u0648 \u0633\u0643\u0631\u0628\u062A\u0627\u062A \u0623\u0648 \u062D\u0630\u0641 \u0645\u0644\u0641\u0627\u062A \u0623\u0648 \u062A\u0639\u062F\u064A\u0644 \u0633\u062C\u0644 Windows \u0623\u0648 \u062A\u0639\u0637\u064A\u0644 \u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u0623\u0648 \u062A\u062B\u0628\u064A\u062A \u0628\u0631\u0627\u0645\u062C \u0623\u0648 \u0625\u0631\u0633\u0627\u0644 \u0628\u064A\u0627\u0646\u0627\u062A \u062E\u0627\u0635\u0629.",
-    "\u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u0647\u062F\u0641 \u063A\u064A\u0631 \u0648\u0627\u0636\u062D \u0641\u0639\u0644\u0627\u064B\u060C \u0623\u0648 \u0644\u0627 \u062A\u0633\u062A\u0637\u064A\u0639 \u062A\u062D\u062F\u064A\u062F \u0639\u0646\u0635\u0631 \u0627\u0644\u0648\u0627\u062C\u0647\u0629 \u0648\u0645\u0643\u0627\u0646\u0647 \u0628\u062B\u0642\u0629\u060C \u0627\u062C\u0639\u0644 action=null \u0648\u0627\u0634\u0631\u062D \u0627\u0644\u0633\u0624\u0627\u0644 \u0627\u0644\u0645\u062D\u062F\u062F \u0627\u0644\u0630\u064A \u062A\u062D\u062A\u0627\u062C\u0647. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0623\u0632\u0631\u0627\u0631\u0627\u064B \u0623\u0648 \u0631\u0648\u0627\u0628\u0637 \u0623\u0648 \u0645\u0633\u0627\u0631\u0627\u062A. \u0644\u0627 \u062A\u062A\u0639\u0627\u0645\u0644 \u0645\u0639 \u0643\u0644\u0645\u0627\u062A \u0645\u0631\u0648\u0631 \u0623\u0648 \u062F\u0641\u0639 \u0623\u0648 \u062D\u0630\u0641 \u0623\u0648 \u0625\u0631\u0633\u0627\u0644 \u0623\u0648 \u0646\u0634\u0631 \u0623\u0648 \u0645\u0634\u0627\u0631\u0643\u0629 \u0623\u0648 \u062A\u063A\u064A\u064A\u0631\u0627\u062A \u0623\u0645\u0646\u064A\u0629\u061B \u0627\u062C\u0639\u0644 action=null \u0644\u0647\u0630\u0647 \u0627\u0644\u062E\u0637\u0648\u0627\u062A \u0648\u0627\u0637\u0644\u0628 \u062A\u0648\u062C\u064A\u0647\u0627\u064B \u0623\u0648 \u062A\u0623\u0643\u064A\u062F\u0627\u064B \u0628\u0634\u0631\u064A\u0627\u064B \u0645\u0646\u0641\u0635\u0644\u0627\u064B.",
-    "\u0644\u0627 \u062A\u0636\u0639 \u0623\u0643\u062B\u0631 \u0645\u0646 \u0625\u062C\u0631\u0627\u0621 \u0648\u0627\u062D\u062F. \u0644\u0627 \u062A\u064F\u0646\u0634\u0626 \u0633\u0644\u0633\u0644\u0629 \u0646\u0642\u0631\u0627\u062A \u0623\u0648 \u0625\u062C\u0631\u0627\u0621\u0627\u062A \u0645\u0633\u062A\u0642\u0628\u0644\u064A\u0629. \u0627\u062E\u062A\u0631 \u0623\u0648\u0644 \u062E\u0637\u0648\u0629 \u0622\u0645\u0646\u0629 \u0641\u0642\u0637\u060C \u0648\u0633\u064A\u0639\u064A\u062F ECHO \u0627\u0644\u062A\u0642\u0627\u0637 \u0627\u0644\u0634\u0627\u0634\u0629 \u0628\u0639\u062F \u062A\u0646\u0641\u064A\u0630\u0647\u0627 \u0644\u062A\u062D\u062F\u064A\u062F \u0627\u0644\u062E\u0637\u0648\u0629 \u0627\u0644\u062A\u0627\u0644\u064A\u0629.",
-    "\u0647\u062F\u0641 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645: " + goal
-  ].join("\n");
-  let response;
-  try {
-    response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: match[1].toLowerCase(), data: match[2] } }] }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 900, responseMimeType: "application/json" }
-      }),
-      signal: AbortSignal.timeout(45e3)
-    });
-  } catch (error) {
-    console.error("Device vision network:", error?.message || error);
-    throw new EchoError("\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u0646\u0645\u0648\u0630\u062C \u0631\u0624\u064A\u0629 \u0627\u0644\u0634\u0627\u0634\u0629.", 502);
-  }
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    console.error("Device vision HTTP:", response.status, result?.error?.message || "unknown");
-    throw new EchoError(response.status === 429 ? "\u0648\u0635\u0644 \u0646\u0645\u0648\u0630\u062C \u0627\u0644\u0631\u0624\u064A\u0629 \u0625\u0644\u0649 \u062D\u062F \u0627\u0644\u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0627\u0644\u0645\u0624\u0642\u062A. \u062D\u0627\u0648\u0644 \u0644\u0627\u062D\u0642\u0627\u064B." : "\u0641\u0634\u0644 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0634\u0627\u0634\u0629 (HTTP " + response.status + ").", response.status === 429 ? 429 : 502);
-  }
-  const raw = (result?.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim();
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new EchoError("\u0644\u0645 \u064A\u064F\u0631\u062C\u0639 \u0646\u0645\u0648\u0630\u062C \u0627\u0644\u0631\u0624\u064A\u0629 \u0646\u062A\u064A\u062C\u0629 \u0645\u0646\u0638\u0645\u0629 \u0635\u0627\u0644\u062D\u0629.", 502);
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new EchoError("\u0646\u062A\u064A\u062C\u0629 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0634\u0627\u0634\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629.", 502);
-  const observation = typeof parsed.observation === "string" ? parsed.observation.slice(0, 1200) : "";
-  const reason = typeof parsed.reason === "string" ? parsed.reason.slice(0, 500) : "";
-  let action = parsed.action && typeof parsed.action === "object" && !Array.isArray(parsed.action) ? parsed.action : null;
-  if (action) {
-    const type = action.type;
-    const allowedTypes = /* @__PURE__ */ new Set(["move", "click", "click_here", "scroll", "type", "hotkey", "key", "launch_app", "open_url", "open_path"]);
-    if (!allowedTypes.has(type)) action = null;
-    else if (["move", "click"].includes(type)) {
-      const x = Number(action.x), y = Number(action.y);
-      if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= imageWidth || y >= imageHeight || type === "click" && !["left", "right", "middle"].includes(action.button || "left")) action = null;
-      else action = { type, x, y, ...type === "click" ? { button: action.button || "left" } : {} };
-    } else if (type === "click_here") action = { type };
-    else if (type === "scroll") {
-      const amount = Number(action.amount);
-      action = Number.isInteger(amount) && amount >= -10 && amount <= 10 && amount !== 0 ? { type, amount } : null;
-    } else if (type === "type") {
-      action = typeof action.text === "string" && action.text.trim() && action.text.length <= 500 ? { type, text: action.text } : null;
-    } else if (type === "hotkey") {
-      const keys = Array.isArray(action.keys) ? action.keys.map((key) => String(key).toLowerCase()) : [];
-      const allowed = /* @__PURE__ */ new Set(["ctrl+a", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y", "ctrl+s", "ctrl+f", "ctrl+t", "ctrl+w", "ctrl+l", "alt+tab", "alt+f4", "win+e", "win+r", "win+d", "shift+tab", "ctrl+shift+esc"]);
-      action = allowed.has(keys.join("+")) ? { type, keys } : null;
-    } else if (type === "key") {
-      const key = String(action.key || "").toLowerCase();
-      action = (/* @__PURE__ */ new Set(["enter", "esc", "tab", "backspace", "delete", "home", "end", "pageup", "pagedown", "up", "down", "left", "right", "space"])).has(key) ? { type, key } : null;
-    } else if (type === "launch_app") {
-      const app = String(action.app || "").toLowerCase();
-      action = (/* @__PURE__ */ new Set(["notepad", "calculator", "explorer", "edge", "chrome", "taskmgr", "settings"])).has(app) ? { type, app } : null;
-    } else if (type === "open_url") {
-      const url = String(action.url || "");
-      try {
-        const parsedUrl = new URL(url);
-        action = ["http:", "https:"].includes(parsedUrl.protocol) && !parsedUrl.username && !parsedUrl.password ? { type, url: parsedUrl.href } : null;
-      } catch {
-        action = null;
-      }
-    } else if (type === "open_path") {
-      const path = String(action.path || "").trim();
-      action = path && path.length <= 500 && !/[<>"|?*\u0000-\u001f]/.test(path) ? { type, path } : null;
-    }
-  }
-  return { service: "ECHO", version: VERSION, analyzed: true, observation, reason, action, coordinateSpace: "screenshot_pixels", imageWidth, imageHeight, screenWidth, screenHeight, nextStepOnly: true };
-}
 async function extractMemories(env, userText) {
   if (!env.GEMINI_API_KEY || !userText) {
     return [];
@@ -5069,7 +4973,7 @@ var worker_cloudflare_editor_default = {
     }
     const isConversationItem = /^\/conversations\/[^/]+$/.test(path);
     const isGetRoute = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/me" || path === "/voice/providers" || path === "/conversations" || path === "/files/download" || path === "/files/list" || isConversationItem;
-    const allowed = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/bootstrap" || path === "/auth/recover" || path === "/auth/me" || path === "/auth/revoke-device" || path === "/chat" || path === "/images/generate" || path === "/device/vision" || path === "/voice/session" || path === "/voice/turn" || path === "/voice/providers" || path === "/voice/transcribe" || path === "/voice/synthesize" || path === "/memory/delete" || path === "/memory/review" || path === "/conversations" || path === "/conversations/delete" || path === "/files/upload" || path === "/files/upload-url" || path === "/files/complete" || path === "/files/extract-text" || path === "/files/analyze-visuals" || path === "/files/download" || path === "/files/list" || path === "/files/delete" || isConversationItem;
+    const allowed = path === "/tasks" || path === "/evolution/repair-status" || path === "/auth/bootstrap" || path === "/auth/recover" || path === "/auth/me" || path === "/auth/revoke-device" || path === "/chat" || path === "/images/generate" || path === "/voice/session" || path === "/voice/turn" || path === "/voice/providers" || path === "/voice/transcribe" || path === "/voice/synthesize" || path === "/memory/delete" || path === "/memory/review" || path === "/conversations" || path === "/conversations/delete" || path === "/files/upload" || path === "/files/upload-url" || path === "/files/complete" || path === "/files/extract-text" || path === "/files/analyze-visuals" || path === "/files/download" || path === "/files/list" || path === "/files/delete" || isConversationItem;
     if (!allowed) {
       return json(
         { error: "Not found" },
@@ -5647,10 +5551,6 @@ var worker_cloudflare_editor_default = {
           return json({ service: "ECHO", replaced: true, oldMemoryId: memoryId, newMemoryId: result.newMemoryId }, 200, origin);
         }
         throw new EchoError("\u0625\u062C\u0631\u0627\u0621 \u0645\u0631\u0627\u062C\u0639\u0629 \u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641.", 400);
-      }
-      if (path === "/device/vision") {
-        const result = await analyzeDeviceScreen(body, env);
-        return json(result, 200, origin);
       }
       if (path === "/images/generate") {
         const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
