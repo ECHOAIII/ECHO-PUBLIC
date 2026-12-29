@@ -20,9 +20,6 @@ jobs:
     if: ${{ inputs.confirmation == 'DEPLOY_ECHO_CLOUD_FREE_ONLY' }}
     runs-on: ubuntu-latest
     environment: echo-cloud-free
-    defaults:
-      run:
-        working-directory: cloud-platform
     steps:
       - name: Check free-only deployment prerequisites
         env:
@@ -41,8 +38,10 @@ jobs:
         with:
           node-version: 24
       - name: Run contract tests
+        working-directory: cloud-platform
         run: npm test
       - name: Deploy isolated control plane to workers.dev
+        working-directory: cloud-platform
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
