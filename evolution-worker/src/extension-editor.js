@@ -174,7 +174,7 @@ export async function runAutonomousExtensionEdit(env, report, options = {}) {
     };
   }
 
-  await github(env, "/repos/" + REPO + "/contents/" + path, {
+  const writeResult = await github(env, "/repos/" + REPO + "/contents/" + path, {
     method: "PUT",
     body: JSON.stringify({
       message: "ECHO Evolution: autonomous extension improvement",
@@ -183,6 +183,10 @@ export async function runAutonomousExtensionEdit(env, report, options = {}) {
       branch: BRANCH
     })
   });
+  const commitSha = writeResult?.commit?.sha;
+  if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha)) {
+    throw new Error("GitHub did not return a verifiable repair commit SHA.");
+  }
 
   return {
     accepted: true,
@@ -191,8 +195,81 @@ export async function runAutonomousExtensionEdit(env, report, options = {}) {
     file: path,
     reason,
     editFingerprint,
+    commitSha,
+    verification: "pending_ci_and_deployment",
     deployment: "github_actions_triggered",
     pullRequest: false,
     databaseAccess: false
+  };
+}
+
+export async function verifyRepairDeployment(env, commitSha) {
+  if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha)) {
+    return { status: "invalid", verified: false, error: "A valid commit SHA is required." };
+  }
+  const data = await github(env,
+    "/repos/" + REPO + "/actions/runs?head_sha=" + commitSha + "&per_page=20"
+  );
+  const runs = Array.isArray(data.workflow_runs) ? data.workflow_runs : [];
+  const checks = runs.find(run => run.name === "ECHO Evolution Worker Checks");
+  const deployment = runs.find(run => run.name === "Deploy ECHO Evolution Worker");
+
+  if (!checks || !deployment) {
+    return {
+      status: "pending",
+      verified: false,
+      commitSha,
+      checks: checks ? checks.conclusion || checks.status : "not_found",
+      deployment: deployment ? deployment.conclusion || deployment.status : "not_found",
+      symptomResolution: "not_measured"
+    };
+  }
+
+  if ([checks.conclusion, deployment.conclusion].some(value =>
+    value === "failure" || value === "cancelled" || value === "timed_out" || value === "action_required"
+  )) {
+    return {
+      status: "failed",
+      verified: false,
+      commitSha,
+      checks: checks.conclusion || checks.status,
+      deployment: deployment.conclusion || deployment.status,
+      symptomResolution: "not_measured"
+    };
+  }
+
+  if (checks.status !== "completed" || deployment.status !== "completed" ||
+      checks.conclusion !== "success" || deployment.conclusion !== "success") {
+    return {
+      status: "pending",
+      verified: false,
+      commitSha,
+      checks: checks.conclusion || checks.status,
+      deployment: deployment.conclusion || deployment.status,
+      symptomResolution: "not_measured"
+    };
+  }
+
+  const healthResponse = await fetch("https://echo-evolution.khaled-alsawey-77.workers.dev/health", {
+    method: "GET",
+    headers: { "accept": "application/json", "cache-control": "no-cache" },
+    signal: AbortSignal.timeout(8000)
+  });
+  const health = await healthResponse.json().catch(() => ({}));
+  const liveReady = healthResponse.ok &&
+    health.service === "ECHO Evolution" &&
+    health.status === "ready" &&
+    health.repair?.scope === "allowlisted_extension_modules_only";
+
+  return {
+    status: liveReady ? "deployment_verified" : "deployed_but_health_not_ready",
+    verified: liveReady,
+    commitSha,
+    checks: checks.conclusion,
+    deployment: deployment.conclusion,
+    liveHealth: liveReady ? "ready" : "not_ready",
+    liveVersion: clean(health.version, 40) || null,
+    checkedAt: new Date().toISOString(),
+    symptomResolution: "not_measured"
   };
 }
