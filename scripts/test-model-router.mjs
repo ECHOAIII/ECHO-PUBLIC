@@ -144,3 +144,4 @@ assert.ok(!workerSource.includes("const route=selectModelRoute(lastUser?.content
 
 // Keep automatic vision-tool defaults covered by the same CI path as model routing.
 await import("./test-moondream-vision.mjs");
+await import("./test-cloud-ocr.mjs");
