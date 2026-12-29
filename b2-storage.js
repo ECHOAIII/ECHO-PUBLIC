@@ -31,3 +31,5 @@ export function createNewStorageObjectKey(env,visitorId,fileId){return (isFileba
 export async function createObjectStoragePresignedUrl(env,method,key,expires=600){return String(key).startsWith("filebase/")?createFilebasePresignedUrl(env,method,key,expires):createB2PresignedUrl(env,method,key,expires)}
 
 // [deploy-echo-api] Publish Filebase credential normalization and diagnostics.
+
+// [deploy-echo-api] Publish Filebase credential normalization and provider diagnostics.
