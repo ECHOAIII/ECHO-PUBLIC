@@ -74,7 +74,7 @@ const successfulReview = await runBoundedAgentReview({
   runModel: async (model, options) => {
     reviewCalls += 1;
     assert.equal(model, "test-model");
-    assert.equal(options.max_tokens, 1200);
+    assert.equal(options.max_tokens, 700);
     return { response: "revised answer" };
   },
   buildRequestOptions: (model, messages, effort) => {
