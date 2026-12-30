@@ -34,7 +34,7 @@ assert.equal(requested.text,"你好世界");
 assert.equal(requested.blocked,false);
 assert.ok(buildOutputLanguageIntegrityInstruction({userText:explicitChinese}).includes("استخدم اللغة الصينية"));
 
-const codePreserved=sanitizeUnexpectedOutput("مثال كود:\n\`\`\`js\nconst title = \\"你好\\";\n\`\`\`\nتم.",arabic);
+const codePreserved=sanitizeUnexpectedOutput("مثال كود:\n```js\nconst title = \"你好\";\n```\nتم.",arabic);
 assert.ok(codePreserved.text.includes("你好"));
 assert.equal(codePreserved.removed,0);
 const inlineCodePreserved=sanitizeUnexpectedOutput("المصطلح `你好` داخل كود.",arabic);
