@@ -2056,6 +2056,77 @@ export async function generateWithGeminiFallback(env, conversation, options = {}
   return text.slice(0, 30000);
 }
 
+
+/**
+ * Independent Groq fallback. Runs only after Workers AI and Gemini are unavailable.
+ * Uses Groq's OpenAI-compatible chat-completions endpoint.
+ */
+export async function generateWithGroqFallback(env, conversation, options = {}) {
+  const report = value => {
+    if (typeof options.onDiagnostic === "function") {
+      try { options.onDiagnostic(value); } catch {}
+    }
+  };
+  if (!env?.GROQ_API_KEY) {
+    report({ reason: "missing_api_key" });
+    return "";
+  }
+  if (!Array.isArray(conversation)) {
+    report({ reason: "invalid_conversation" });
+    return "";
+  }
+  const messages = [];
+  for (const message of conversation) {
+    if (!message || !["system", "user", "assistant"].includes(message.role) ||
+        typeof message.content !== "string" || !message.content.trim()) continue;
+    const content = message.content.slice(0, 30000);
+    const previous = messages[messages.length - 1];
+    if (previous?.role === message.role) previous.content += "\n\n" + content;
+    else messages.push({ role: message.role, content });
+  }
+  if (!messages.some(message => message.role === "user") ||
+      messages[messages.length - 1]?.role !== "user") {
+    report({ reason: "invalid_turn_sequence" });
+    return "";
+  }
+  const fetchImpl = options.fetchImpl || fetch;
+  let response;
+  try {
+    response = await fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + env.GROQ_API_KEY
+      },
+      body: JSON.stringify({
+        model: "openai/gpt-oss-120b",
+        messages,
+        temperature: 0.7,
+        max_completion_tokens: options.voiceMode === true ? 1024 : 4096
+      }),
+      signal: AbortSignal.timeout(45000)
+    });
+  } catch (error) {
+    console.warn("ECHO Groq fallback network request failed:", String(error?.name || "network_error"));
+    report({ reason: "network_error" });
+    return "";
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const providerCode = String(payload?.error?.code || payload?.error?.type || "").slice(0, 80);
+    report({ reason: "http_error", status: response.status, providerCode });
+    console.warn("ECHO Groq fallback HTTP " + response.status + (providerCode ? " " + providerCode : ""));
+    return "";
+  }
+  const text = extractModelReply(payload);
+  if (typeof text !== "string" || !text.trim()) {
+    report({ reason: "empty_candidate" });
+    return "";
+  }
+  report({ reason: "ok" });
+  return text.trim().slice(0, 30000);
+}
+
 async function generateReply(env, messages, context, options = {}) {
   const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find(message => message.role === "user");
@@ -2242,16 +2313,15 @@ async function generateReply(env, messages, context, options = {}) {
     }
   }
 
-  // Workers AI quota is shared across its model catalog. Do not waste time
-  // trying sibling Cloudflare models after a confirmed global quota error.
-  // Gemini is an independent provider and is attempted only when configured.
+  // Workers AI models share one daily allowance. After a confirmed quota
+  // exhaustion, try independent providers in order: Gemini, then Groq.
+  // No external provider is called on the normal Workers AI success path.
   let externalFallbackUsed = false;
   let externalFallbackFailureReason = null;
   let externalFallbackDiagnostic = null;
+  let groqFallbackDiagnostic = null;
   if (quotaExhausted) {
-    if (!env.GEMINI_API_KEY) {
-      externalFallbackFailureReason = "missing_api_key";
-    } else {
+    if (env.GEMINI_API_KEY) {
       modelAttempts++;
       const fallbackReply = await generateWithGeminiFallback(env, conversation, {
         voiceMode,
@@ -2271,20 +2341,52 @@ async function generateReply(env, messages, context, options = {}) {
         });
       } else {
         externalFallbackFailureReason = externalFallbackDiagnostic?.reason || (fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable");
+        emitOperationalMetric("provider_fallback_failed", {
+          requestId: options.requestId || null,
+          fromProvider: "cloudflare_workers_ai",
+          toProvider: "google_gemini",
+          configured: true,
+          reason: externalFallbackFailureReason,
+          httpStatus: externalFallbackDiagnostic?.status || null,
+          googleStatus: externalFallbackDiagnostic?.googleStatus || null
+        });
       }
+    } else {
+      externalFallbackFailureReason = "missing_api_key";
     }
-    if (!externalFallbackUsed) {
-      emitOperationalMetric("provider_fallback_failed", {
-        requestId: options.requestId || null,
-        fromProvider: "cloudflare_workers_ai",
-        toProvider: "google_gemini",
-        configured: Boolean(env.GEMINI_API_KEY),
-        reason: externalFallbackFailureReason,
-        httpStatus: externalFallbackDiagnostic?.status || null,
-        googleStatus: externalFallbackDiagnostic?.googleStatus || null,
-        googleMessage: externalFallbackDiagnostic?.googleMessage || null,
-        finishReason: externalFallbackDiagnostic?.finishReason || null
+
+    if (!externalFallbackUsed && env.GROQ_API_KEY) {
+      modelAttempts++;
+      const groqReply = await generateWithGroqFallback(env, conversation, {
+        voiceMode,
+        onDiagnostic: diagnostic => { groqFallbackDiagnostic = diagnostic; }
       });
+      const groqGuard = sanitizeUnexpectedOutput(groqReply, lastUserMessage?.content || "");
+      if (groqGuard.text && !groqGuard.blocked) {
+        reply = groqGuard.text;
+        selectedModel = "groq:openai/gpt-oss-120b";
+        externalFallbackUsed = true;
+        emitOperationalMetric("provider_fallback_completed", {
+          requestId: options.requestId || null,
+          fromProvider: env.GEMINI_API_KEY ? "google_gemini" : "cloudflare_workers_ai",
+          toProvider: "groq",
+          voiceMode,
+          durationMs: Date.now() - generationStartedAt
+        });
+      } else {
+        externalFallbackFailureReason = groqFallbackDiagnostic?.reason || (groqReply ? "unsafe_or_empty_output" : "provider_unavailable");
+        emitOperationalMetric("provider_fallback_failed", {
+          requestId: options.requestId || null,
+          fromProvider: env.GEMINI_API_KEY ? "google_gemini" : "cloudflare_workers_ai",
+          toProvider: "groq",
+          configured: true,
+          reason: externalFallbackFailureReason,
+          httpStatus: groqFallbackDiagnostic?.status || null,
+          providerCode: groqFallbackDiagnostic?.providerCode || null
+        });
+      }
+    } else if (!externalFallbackUsed && !env.GROQ_API_KEY) {
+      externalFallbackFailureReason = externalFallbackFailureReason || "missing_all_external_api_keys";
     }
   }
 
