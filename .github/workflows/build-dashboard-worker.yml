@@ -99,6 +99,9 @@ jobs:
       - name: Test output language and Unicode integrity
         run: node scripts/test-output-language-integrity.mjs
 
+      - name: Test assistant output quality and malformed Arabic repair
+        run: node scripts/test-assistant-output-quality.mjs
+
       - name: Test fifty Egyptian conversation hybrids
         run: node scripts/test-egyptian-fifty-hybrids.mjs
 
