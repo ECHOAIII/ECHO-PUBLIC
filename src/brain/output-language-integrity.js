@@ -6,7 +6,7 @@ const DANGEROUS_BIDI = /[\u202A-\u202E\u2066-\u2069\uFEFF]/gu;
 const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u;
 const LATIN = /[A-Za-z\u00C0-\u024F]/u;
 const CJK_REQUEST = /(?:بالصيني|بالصينية|باللغة الصينية|بالياباني|باليابانية|باللغة اليابانية|بالكوري|بالكورية|باللغة الكورية|in chinese|to chinese|in japanese|to japanese|in korean|to korean|中文|日本語|한국어)/iu;
-const PROTECTED = /\x60{3}[\s\S]*?\x60{3}|https?:\/\/[^\s)]+|\[[^\]]+\]\([^)]+\)/gu;
+const PROTECTED = /\x60{3}[\s\S]*?\x60{3}|\x60[^\x60\n]*\x60|https?:\/\/[^\s)]+|\[[^\]]+\]\([^)]+\)/gu;
 const SAFE_FAILURE = "تعذر تكوين رد واضح بسبب خلل في النص الناتج. أعد إرسال طلبك للمحاولة مرة أخرى.";
 
 export function detectOutputLanguageIntent(userText = "") {
@@ -26,7 +26,7 @@ export function buildOutputLanguageIntegrityInstruction({userText="",voiceMode=f
 }
 function cleanUnicode(value) {
  const before=String(value??"");
- const cleaned=before.normalize("NFC").replace(CORRUPTION,"").replace(DANGEROUS_BIDI,"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,"");
+ const cleaned=before.normalize("NFC").replace(CORRUPTION,"").replace(DANGEROUS_BIDI,"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0080-\u009F]/g,"");
  return {text:cleaned,changed:cleaned!==before};
 }
 export function sanitizeOutputChunk(text,userText="") {
