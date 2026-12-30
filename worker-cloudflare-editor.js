@@ -2059,6 +2059,7 @@ export async function generateWithGeminiFallback(env, conversation, options = {}
 
 /**
  * Independent Groq fallback. Runs only after Workers AI and Gemini are unavailable.
+ * Production deployment follows the verified model-router test run.
  * Uses Groq's OpenAI-compatible chat-completions endpoint.
  */
 export async function generateWithGroqFallback(env, conversation, options = {}) {
