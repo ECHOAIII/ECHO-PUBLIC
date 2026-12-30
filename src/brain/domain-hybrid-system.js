@@ -117,3 +117,5 @@ export function buildDomainHybridInstruction(options = {}) {
   ];
   return lines.join("\n");
 }
+
+// [deploy-echo-api] Publish connected medical, programming, voice and artistic hybrids.
