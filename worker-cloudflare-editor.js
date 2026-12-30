@@ -4743,3 +4743,6 @@ export {
 /* [deploy-echo-api] Deploy Gemini fallback turn normalization and actionable diagnostics. */
 
 /* [deploy-echo-api] Redeploy after Gemini fallback test correction. */
+
+
+/* [deploy-echo-api] Deploy bounded Groq fallback payload after HTTP 413 fix. */
