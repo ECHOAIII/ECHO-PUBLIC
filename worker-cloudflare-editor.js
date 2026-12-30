@@ -4098,7 +4098,7 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
   await saveConversationMessages(env,visitorId,conversationId,userText,contextualReply);
   const encoder=new TextEncoder();
   const contextualStream=new ReadableStream({start(controller){
-   const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\\ndata: "+JSON.stringify(data)+"\\n\\n"));
+   const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
    emit("delta",{text:contextualReply});
    emit("done",{conversationId,memorySaveQueued:false});
    controller.close();
@@ -4405,3 +4405,5 @@ export {
 // [deploy-echo-api] Publish output-language integrity v2 with streaming and repair safeguards
 
 // [deploy-echo-api] Publish assistant output quality gate and deterministic Arabic greeting repair.
+
+// [deploy-echo-api] Publish context-aware deterministic conversational follow-up handling.
