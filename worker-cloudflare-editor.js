@@ -1,4 +1,4 @@
-/* [deploy-echo-api] Publish precise Gemini fallback failure diagnostics. */
+/* [deploy-echo-api] Publish precise Gemini fallback failure diagnostics and valid turn normalization. */
 /* [deploy-echo-api] Publish independent Gemini chat fallback for exhausted Workers AI quota. */
 /* [deploy-echo-api] Publish Gemma 4 multimodal vision and batched cloud image analysis. */
 /* [deploy-echo-api] Enable cloud-only OCR and explicit ECHO quota messaging. */
@@ -1971,17 +1971,38 @@ function extractModelReply(result) {
  * its shared daily quota exhausted; normal requests never pay this latency.
  */
 export async function generateWithGeminiFallback(env, conversation, options = {}) {
-  if (!env?.GEMINI_API_KEY || !Array.isArray(conversation)) return "";
+  const report = value => {
+    if (typeof options.onDiagnostic === "function") {
+      try { options.onDiagnostic(value); } catch {}
+    }
+  };
+  if (!env?.GEMINI_API_KEY) {
+    report({ reason: "missing_api_key" });
+    return "";
+  }
+  if (!Array.isArray(conversation)) {
+    report({ reason: "invalid_conversation" });
+    return "";
+  }
   const systemText = conversation.find(message => message?.role === "system")?.content;
-  const contents = conversation
-    .filter(message => message && message.role !== "system" &&
-      (message.role === "user" || message.role === "assistant") &&
-      typeof message.content === "string" && message.content.trim())
-    .map(message => ({
-      role: message.role === "assistant" ? "model" : "user",
-      parts: [{ text: message.content.slice(0, 30000) }]
-    }));
-  if (!contents.length || !contents.some(message => message.role === "user")) return "";
+  // Gemini requires user/model roles. Merge adjacent turns with the same role
+  // so tool/context assembly cannot create an invalid multi-turn request.
+  const contents = [];
+  for (const message of conversation) {
+    if (!message || message.role === "system" ||
+        !["user", "assistant"].includes(message.role) ||
+        typeof message.content !== "string" || !message.content.trim()) continue;
+    const role = message.role === "assistant" ? "model" : "user";
+    const content = message.content.slice(0, 30000);
+    const previous = contents[contents.length - 1];
+    if (previous?.role === role) previous.parts[0].text += "\n\n" + content;
+    else contents.push({ role, parts: [{ text: content }] });
+  }
+  if (!contents.length || !contents.some(message => message.role === "user") ||
+      contents[contents.length - 1]?.role !== "user") {
+    report({ reason: "invalid_turn_sequence" });
+    return "";
+  }
   const fetchImpl = options.fetchImpl || fetch;
   let response;
   try {
@@ -2007,18 +2028,31 @@ export async function generateWithGeminiFallback(env, conversation, options = {}
       }
     );
   } catch (error) {
-    console.warn("ECHO independent Gemini fallback network request failed.");
+    console.warn("ECHO Gemini fallback network request failed:", String(error?.name || "network_error"));
+    report({ reason: "network_error" });
     return "";
   }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    console.warn("ECHO independent Gemini fallback returned HTTP " + response.status + ".");
+    const googleStatus = String(payload?.error?.status || "").slice(0, 80);
+    const googleMessage = String(payload?.error?.message || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 220);
+    console.warn("ECHO Gemini fallback HTTP " + response.status + " " + googleStatus + ": " + googleMessage);
+    report({ reason: "http_error", status: response.status, googleStatus, googleMessage });
     return "";
   }
-  const text = (payload?.candidates?.[0]?.content?.parts || [])
+  const candidate = payload?.candidates?.[0];
+  const text = (candidate?.content?.parts || [])
     .map(part => typeof part?.text === "string" ? part.text : "")
     .join("")
     .trim();
+  if (!text) {
+    report({
+      reason: "empty_candidate",
+      finishReason: String(candidate?.finishReason || payload?.promptFeedback?.blockReason || "no_text").slice(0, 80)
+    });
+    return "";
+  }
+  report({ reason: "ok" });
   return text.slice(0, 30000);
 }
 
@@ -2213,12 +2247,16 @@ async function generateReply(env, messages, context, options = {}) {
   // Gemini is an independent provider and is attempted only when configured.
   let externalFallbackUsed = false;
   let externalFallbackFailureReason = null;
+  let externalFallbackDiagnostic = null;
   if (quotaExhausted) {
     if (!env.GEMINI_API_KEY) {
       externalFallbackFailureReason = "missing_api_key";
     } else {
       modelAttempts++;
-      const fallbackReply = await generateWithGeminiFallback(env, conversation, { voiceMode });
+      const fallbackReply = await generateWithGeminiFallback(env, conversation, {
+        voiceMode,
+        onDiagnostic: diagnostic => { externalFallbackDiagnostic = diagnostic; }
+      });
       const fallbackGuard = sanitizeUnexpectedOutput(fallbackReply, lastUserMessage?.content || "");
       if (fallbackGuard.text && !fallbackGuard.blocked) {
         reply = fallbackGuard.text;
@@ -2232,7 +2270,7 @@ async function generateReply(env, messages, context, options = {}) {
           durationMs: Date.now() - generationStartedAt
         });
       } else {
-        externalFallbackFailureReason = fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable";
+        externalFallbackFailureReason = externalFallbackDiagnostic?.reason || (fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable");
       }
     }
     if (!externalFallbackUsed) {
@@ -2241,7 +2279,11 @@ async function generateReply(env, messages, context, options = {}) {
         fromProvider: "cloudflare_workers_ai",
         toProvider: "google_gemini",
         configured: Boolean(env.GEMINI_API_KEY),
-        reason: externalFallbackFailureReason
+        reason: externalFallbackFailureReason,
+        httpStatus: externalFallbackDiagnostic?.status || null,
+        googleStatus: externalFallbackDiagnostic?.googleStatus || null,
+        googleMessage: externalFallbackDiagnostic?.googleMessage || null,
+        finishReason: externalFallbackDiagnostic?.finishReason || null
       });
     }
   }
@@ -2313,10 +2355,26 @@ async function generateReply(env, messages, context, options = {}) {
   }
 
   if (typeof reply !== "string" || !reply.trim()) {
+    const geminiDiagnostic = externalFallbackDiagnostic || {};
+    const geminiReasonMessage = geminiDiagnostic.reason === "http_error"
+      ? geminiDiagnostic.status === 401 || geminiDiagnostic.status === 403
+        ? "رفضت Google مفتاح Gemini أو صلاحية استخدام واجهة Gemini (HTTP " + geminiDiagnostic.status + ")."
+        : geminiDiagnostic.status === 429
+          ? "حصة Gemini أو معدل الطلبات وصل إلى الحد المتاح (HTTP 429)."
+          : geminiDiagnostic.status === 400
+            ? "Google رفضت صيغة طلب Gemini (HTTP 400). راجع تفاصيل الخطأ في سجلات Cloudflare."
+            : "خدمة Gemini أعادت خطأ HTTP " + geminiDiagnostic.status + ". راجع سجلات Cloudflare للتفاصيل."
+      : geminiDiagnostic.reason === "network_error"
+        ? "تعذر الاتصال بخدمة Gemini بسبب مشكلة شبكة أو مهلة اتصال."
+        : geminiDiagnostic.reason === "empty_candidate"
+          ? "Gemini استقبل الطلب لكنه لم يُرجع نصًا؛ سبب الإنهاء: " + (geminiDiagnostic.finishReason || "غير محدد") + "."
+          : geminiDiagnostic.reason === "invalid_turn_sequence"
+            ? "تعذر تجهيز سجل المحادثة بصيغة Gemini المطلوبة."
+            : "Gemini الاحتياطي غير متاح حاليًا.";
     const failure = quotaExhausted && externalFallbackFailureReason === "missing_api_key"
-      ? { code: "gemini_fallback_not_configured", status: 503, message: "انتهت حصة Cloudflare، ولم يُضبط مفتاح Gemini الاحتياطي على الخادم (GEMINI_API_KEY)." }
+      ? { code: "gemini_fallback_not_configured", status: 503, message: "انتهت حصة Cloudflare، ولم يُضبط مفتاح Gemini الاحتياطي على الخادم." }
       : quotaExhausted && externalFallbackFailureReason
-        ? { code: "gemini_fallback_unavailable", status: 503, message: "انتهت حصة Cloudflare، لكن Gemini الاحتياطي لم يُرجع ردًا. تحقق من صلاحية مفتاح Gemini وحصته المتاحة." }
+        ? { code: "gemini_fallback_unavailable", status: 503, message: "انتهت حصة Cloudflare. " + geminiReasonMessage }
         : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
     emitOperationalMetric("generation_failed", {
       requestId: options.requestId || null,
