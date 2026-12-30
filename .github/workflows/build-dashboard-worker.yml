@@ -84,6 +84,9 @@ jobs:
       - name: Test connected domain-hybrid system
         run: node scripts/test-domain-hybrid-system.mjs
 
+      - name: Test five response-humanization hybrids
+        run: node scripts/test-five-response-hybrids.mjs
+
       - name: Test brain orchestrator
         run: node scripts/test-brain-orchestrator.mjs
 
