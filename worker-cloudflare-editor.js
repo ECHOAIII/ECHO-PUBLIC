@@ -86,7 +86,7 @@ const MODEL_REGISTRY = [
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
   { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
   { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 },
-  { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it", role: "additional multilingual regional-language fallback", tags: ["general", "arabic", "research"], priority: 74 },
+  { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it", role: "additional regional-language and general-purpose fallback", tags: ["general", "research"], priority: 81 },
 ];
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
@@ -1771,7 +1771,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
       MODEL,
       REASONING_MODEL,
       "@cf/openai/gpt-oss-20b",
-      "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+      "@cf/aisingapore/gemma-sea-lion-v4-27b-it"
     ];
   }
 
