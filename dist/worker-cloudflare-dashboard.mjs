@@ -7767,7 +7767,7 @@ var worker_cloudflare_editor_default = {
             await saveConversationMessages(env, visitorId, conversationId, userText, identityReply);
             const encoder2 = new TextEncoder();
             const identityStream = new ReadableStream({ start(controller) {
-              const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\\ndata: " + JSON.stringify(data) + "\\n\\n"));
+              const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
               emit("delta", { text: identityReply });
               emit("done", { conversationId, memorySaveQueued: false });
               controller.close();
