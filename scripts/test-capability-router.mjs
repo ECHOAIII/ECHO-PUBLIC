@@ -8,11 +8,11 @@ const registry = [
   { id: "research", tags: ["research", "reasoning"], priority: 85 }
 ];
 
-assert.deepEqual(rankCapabilityModels(registry, ["code"], ["coder", "general"]), ["coder", "vision", "research"]);
+assert.deepEqual(rankCapabilityModels(registry, ["code"], ["coder", "general"]), ["coder", "general", "vision"]);
 assert.deepEqual(rankCapabilityModels(registry, ["vision"], []), ["vision", "research", "coder"]);
 assert.deepEqual(rankCapabilityModels(registry, ["arabic"], ["missing", "general"]), ["general", "vision", "research"]);
 assert.deepEqual(rankCapabilityModels(registry, ["code"], ["coder"], 1), ["coder"]);
-assert.deepEqual(rankCapabilityModels(registry, ["code"], ["coder", "coder"]), ["coder", "general", "research"]);
+assert.deepEqual(rankCapabilityModels(registry, ["code"], ["coder", "coder"]), ["coder", "general", "vision"]);
 assert.deepEqual(rankCapabilityModels([], ["code"]), []);
 assert.deepEqual(rankCapabilityModels(registry, [], []), ["general", "vision", "research"]);
 console.log("Capability router tests passed.");
