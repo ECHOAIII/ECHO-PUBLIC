@@ -7,7 +7,7 @@ assert.ok(arabicInstruction.includes("ممنوع إدخال أحرف أو كلم
 const englishInstruction = buildOutputLanguageIntegrityInstruction({ userText: "Explain this clearly" });
 assert.ok(englishInstruction.includes("أجب بلغة المستخدم الأساسية"));
 const sourceWithChinese = buildOutputLanguageIntegrityInstruction({ userText: "ترجم هذه الجملة 你好" });
-assert.ok(sourceWithChinese.includes("انقل بدقة"));
+assert.ok(sourceWithChinese.includes("فانقله بدقة"));
 
 const clean = sanitizeUnexpectedOutput("ده رد عربي واضح ومفهوم.", "اشرح بالمصري");
 assert.equal(clean.text, "ده رد عربي واضح ومفهوم.");
