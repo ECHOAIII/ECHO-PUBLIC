@@ -47,3 +47,4 @@ export function buildEgyptianCorrectionEightyInstruction(options={}){
  ].join("\n");
 }
 export const EGYPTIAN_CORRECTION_HYBRID_COUNT=ROLES.length;
+// [deploy-echo-api] Deploy eighty Egyptian Arabic response-correction hybrids.
