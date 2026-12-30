@@ -738,6 +738,26 @@ function buildCognitionInstruction(plan) {
   return lines.join("\n");
 }
 
+// src/brain/capability-router.js
+var MAX_CANDIDATES = 3;
+function safeTags(value) {
+  return [...new Set((Array.isArray(value) ? value : [...value || []]).filter((tag) => typeof tag === "string").map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
+}
+function rankCapabilityModels(registry, taskTags, preferredIds = [], limit = MAX_CANDIDATES) {
+  const tags = new Set(safeTags(taskTags));
+  const preferred = new Map((Array.isArray(preferredIds) ? preferredIds : []).filter((id) => typeof id === "string").map((id, index) => [id, index]));
+  const cap = Math.max(1, Math.min(MAX_CANDIDATES, Number(limit) || MAX_CANDIDATES));
+  const models = Array.isArray(registry) ? registry : [];
+  const ranked = models.filter((item) => item && typeof item.id === "string" && item.id && Array.isArray(item.tags)).map((item) => {
+    const matches = item.tags.filter((tag) => tags.has(String(tag).toLowerCase())).length;
+    const preferredIndex = preferred.has(item.id) ? preferred.get(item.id) : Infinity;
+    const preferredScore = Number.isFinite(preferredIndex) ? 1e3 - preferredIndex * 100 : 0;
+    const priority = Math.max(0, Math.min(1e3, Number(item.priority) || 0));
+    return { id: item.id, score: preferredScore + matches * 40 + priority / 100 };
+  }).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return ranked.slice(0, cap).map((item) => item.id);
+}
+
 // src/brain/evidence-trust.js
 var MAX_LEDGER_CHARS = 14e3;
 function clean(value, limit = 5e3) {
@@ -4508,13 +4528,13 @@ var MODEL = "@cf/zai-org/glm-4.7-flash";
 var REASONING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 var MODEL_ROUTER_VERSION = "2.2.0";
 var MODEL_REGISTRY = [
-  { id: MODEL, role: "fast multilingual default", tags: ["fast", "general", "arabic", "reasoning", "code"], priority: 100 },
-  { id: REASONING_MODEL, role: "deep reasoning and vision", tags: ["reasoning", "research", "vision", "general", "arabic"], priority: 96 },
-  { id: "@cf/openai/gpt-oss-120b", role: "advanced reasoning and agentic tasks", tags: ["reasoning", "research", "code", "agent"], priority: 92 },
-  { id: "@cf/qwen/qwen3.8-27b", role: "multimodal reasoning and long context", tags: ["reasoning", "research", "vision", "arabic", "general"], priority: 90 },
-  { id: "@cf/qwen/qwen2.5-coder-32b-instruct", role: "programming and code review", tags: ["code", "reasoning", "agent"], priority: 89 },
+  { id: MODEL, role: "fast multilingual default", tags: ["fast", "general", "arabic", "reasoning", "code", "translation", "teaching", "planning"], priority: 100 },
+  { id: REASONING_MODEL, role: "deep reasoning and vision", tags: ["reasoning", "research", "vision", "general", "arabic", "files", "data", "planning"], priority: 96 },
+  { id: "@cf/openai/gpt-oss-120b", role: "advanced reasoning and agentic tasks", tags: ["reasoning", "research", "code", "agent", "files", "data", "planning"], priority: 92 },
+  { id: "@cf/qwen/qwen3.8-27b", role: "multimodal reasoning and long context", tags: ["reasoning", "research", "vision", "arabic", "general", "files", "data", "teaching"], priority: 90 },
+  { id: "@cf/qwen/qwen2.5-coder-32b-instruct", role: "programming and code review", tags: ["code", "reasoning", "agent", "data"], priority: 89 },
   { id: "@cf/meta/llama-4-scout-17b-16e-instruct", role: "image understanding and multimodal tasks", tags: ["vision", "reasoning", "general"], priority: 86 },
-  { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", role: "multilingual and vision-capable general tasks", tags: ["arabic", "general", "vision", "research"], priority: 84 },
+  { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", role: "multilingual and vision-capable general tasks", tags: ["arabic", "general", "vision", "research", "translation", "teaching"], priority: 84 },
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
   { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
   { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 }
@@ -5737,6 +5757,11 @@ function classifyModelTask(userContent) {
   if (/(?:حلل|تحليل عميق|استدلال|برهن|أثبت|اشتق|رياضيات|معادلة|منطق|خطوة بخطوة|reasoning|proof|derive|deep analysis|complex)/i.test(text)) tags.add("reasoning");
   if (/(?:بحث|مصادر|دراسة|بحث علمي|مراجع|ورقة علمية|research|citations|literature review)/i.test(text)) tags.add("research");
   if (/(?:بسرعة|باختصار|سريع|quick|brief|short answer)/i.test(text)) tags.add("fast");
+  if (/(?:ملف|ملفات|مستند|مستندات|pdf|docx|xlsx|csv|spreadsheet|document)/i.test(text) || parts.some((part) => part?.type === "file" || part?.file)) tags.add("files");
+  if (/(?:ترجم|ترجمة|translate|translation|locali[sz]e)/i.test(text)) tags.add("translation");
+  if (/(?:علمني|علّم|اشرح|درس|تعليم|تدريب|teach|tutor|lesson|explain)/i.test(text)) tags.add("teaching");
+  if (/(?:خطط|خطة|جدول|رتب لي|plan|planning|roadmap|schedule)/i.test(text)) tags.add("planning");
+  if (/(?:بيانات|جدول بيانات|احصائيات|إحصائيات|statistics|dataset|data analysis|analyze data)/i.test(text)) tags.add("data");
   if (/[\u0600-\u06FF]/.test(text)) tags.add("arabic");
   return tags;
 }
@@ -5799,8 +5824,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
       "@cf/openai/gpt-oss-20b"
     ];
   }
-  const remainingIds = MODEL_REGISTRY.slice().sort((a, b) => b.priority - a.priority).map((model) => model.id);
-  const models = [.../* @__PURE__ */ new Set([...preferredIds, ...remainingIds])].slice(0, 3);
+  const models = rankCapabilityModels(MODEL_REGISTRY, taskTags, preferredIds, 3);
   return {
     primary: models[0] || MODEL,
     fallback: models[1] || REASONING_MODEL,
