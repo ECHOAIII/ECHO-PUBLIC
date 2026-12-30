@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
  getSimpleGreetingReply,
+ getSimpleConversationReply,
  repairAssistantText,
  assessAssistantOutput,
  buildAssistantOutputQualityInstruction
@@ -9,6 +10,18 @@ import {
 assert.equal(getSimpleGreetingReply("اهلا"), "أهلًا بيك! عامل إيه؟");
 assert.equal(getSimpleGreetingReply("السلام عليكم"), "وعليكم السلام ورحمة الله وبركاته. أهلًا بيك!");
 assert.equal(getSimpleGreetingReply("اهلا، ممكن تشرح البرمجة؟"), null);
+assert.equal(getSimpleConversationReply([
+ {role:"assistant",content:"أهلًا بيك! عامل إيه؟"},
+ {role:"user",content:"بخير"}
+]), "الحمد لله، دايمًا بخير! 😊 تحب نتكلم في إيه؟");
+assert.equal(getSimpleConversationReply([
+ {role:"assistant",content:"أهلًا بيك! عامل إيه؟"},
+ {role:"user",content:"محتاج مساعدة في البرمجة"}
+]), null);
+assert.equal(getSimpleConversationReply([
+ {role:"assistant",content:"أهلًا بيك!"},
+ {role:"user",content:"بخير"}
+]), null);
 
 const bad = "سعدت جداً بخالقالكلام بينا. UITextViewإذا كملت الأخيرحاجة انتجاهزأساعدكفيها، سواء طلب علمأوحاجة مهنية أوحتىدراستك ومشاكلك،قوليبردك..عادي.";
 const assessment = assessAssistantOutput(bad, "اهلا");
