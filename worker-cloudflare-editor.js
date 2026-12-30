@@ -1745,20 +1745,6 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
       "@cf/openai/gpt-oss-20b",
       "@cf/ibm-granite/granite-4.0-h-micro"
     ];
-  } else if (taskTags.has("research")) {
-    preferredIds = [
-      REASONING_MODEL,
-      "@cf/openai/gpt-oss-120b",
-      "@cf/qwen/qwen3.8-27b",
-      MODEL
-    ];
-  } else if (taskTags.has("reasoning")) {
-    preferredIds = [
-      REASONING_MODEL,
-      "@cf/openai/gpt-oss-120b",
-      "@cf/qwen/qwen3.8-27b",
-      MODEL
-    ];
   } else if (taskTags.has("files")) {
     preferredIds = [
       REASONING_MODEL,
@@ -1786,6 +1772,20 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
       "@cf/qwen/qwen3.8-27b"
     ];
   } else if (taskTags.has("planning")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-120b",
+      "@cf/qwen/qwen3.8-27b",
+      MODEL
+    ];
+  } else if (taskTags.has("research")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-120b",
+      "@cf/qwen/qwen3.8-27b",
+      MODEL
+    ];
+  } else if (taskTags.has("reasoning")) {
     preferredIds = [
       REASONING_MODEL,
       "@cf/openai/gpt-oss-120b",
