@@ -198,6 +198,39 @@ const failedGeminiFallback = await generateWithGeminiFallback(
   { fetchImpl: async () => new Response("{}", { status: 429 }) }
 );
 assert.equal(failedGeminiFallback, "", "Gemini quota or provider errors must fail safely without fabricated output.");
+let geminiDiagnostic = null;
+let normalizedGeminiBody = null;
+const normalizedGeminiReply = await generateWithGeminiFallback(
+  { GEMINI_API_KEY: "test-key" },
+  [
+    { role: "system", content: "Rules" },
+    { role: "user", content: "First user part" },
+    { role: "user", content: "Second user part" }
+  ],
+  {
+    onDiagnostic: value => { geminiDiagnostic = value; },
+    fetchImpl: async (_url, init) => {
+      normalizedGeminiBody = JSON.parse(init.body);
+      return Response.json({ candidates: [{ content: { parts: [{ text: "Normalized response" }] } }] });
+    }
+  }
+);
+assert.equal(normalizedGeminiReply, "Normalized response");
+assert.deepEqual(normalizedGeminiBody.contents.map(item => item.role), ["user"]);
+assert.match(normalizedGeminiBody.contents[0].parts[0].text, /First user part[\\s\\S]*Second user part/);
+assert.equal(geminiDiagnostic.reason, "ok");
+let rejectedGeminiDiagnostic = null;
+await generateWithGeminiFallback(
+  { GEMINI_API_KEY: "test-key" },
+  conversation,
+  {
+    onDiagnostic: value => { rejectedGeminiDiagnostic = value; },
+    fetchImpl: async () => Response.json({ error: { status: "PERMISSION_DENIED", message: "API key rejected" } }, { status: 403 })
+  }
+);
+assert.equal(rejectedGeminiDiagnostic.reason, "http_error");
+assert.equal(rejectedGeminiDiagnostic.status, 403);
+assert.equal(rejectedGeminiDiagnostic.googleStatus, "PERMISSION_DENIED");
 
 const workerSource = readFileSync(fileURLToPath(new URL("../worker-cloudflare-editor.js", import.meta.url)), "utf8");
 assert.ok(workerSource.includes('const automaticSpecialistReview = env.ECHO_ENABLE_SPECIALISTS === "true" && !voiceMode') && workerSource.includes('cognitionPlan.complexity === "high"'), "Specialist fan-out must be explicitly enabled to protect first-token latency.");
