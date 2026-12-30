@@ -100,7 +100,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.13";
+const VERSION = "12.14";
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -3324,6 +3324,14 @@ export default {
         imageAnalysisMode: "deep-multimodal-with-moondream-point-detect-specialist",
         imageAnalysisSpecialistModel: "@cf/moondream/moondream3.1-9B-A2B",
         imageGeneration: Boolean(env.GEMINI_API_KEY),
+        // Safe readiness diagnostics only; never expose credentials or probe billable endpoints.
+        freeInferenceProviders: {
+          cloudflareWorkersAI: { configured: Boolean(env.AI && typeof env.AI.run === "function"), role: "primary", dailyFreeAllowanceNeurons: 10000 },
+          googleGemini: { configured: Boolean(env.GEMINI_API_KEY), role: "fallback", model: GEMINI_MODEL, freeTierEligibility: "account_and_model_dependent" },
+          groq: { configured: Boolean(env.GROQ_API_KEY), role: "fallback", model: "openai/gpt-oss-120b", freeTierLimits: "organization_and_model_dependent" },
+          openRouter: { configured: Boolean(env.OPENROUTER_API_KEY), role: "last_resort_fallback", model: "openrouter/free", freeTierLimits: "provider_and_account_dependent" },
+          searchApiGoogleAiMode: { configured: Boolean(env.SEARCHAPI_API_KEY), role: "web_research", notAnInferenceProvider: true }
+        },
         webSearch: true,
         webSearchMode: "automatic-intent-gated-multi-engine-public-web",
         webSearchRequiresGemini: false,
