@@ -5799,9 +5799,77 @@ function extractPageLinks(html, baseUrl, limit = 4) {
 async function planResearchQueries(env, userText) {
   return buildSearchQueryVariants(userText, 2);
 }
-async function searchPublicWeb(env, userText) {
+async function searchGoogleAiMode(env, userText, conversationToken = "") {
+  if (!env.SEARCHAPI_API_KEY || typeof env.SEARCHAPI_API_KEY !== "string") return null;
+  const query = String(userText || "").trim().slice(0, 8e3);
+  if (!query) return null;
+  const startedAt = Date.now();
+  const request = async (token) => {
+    const params = new URLSearchParams({ engine: "google_ai_mode", q: query, gl: "eg", hl: "ar" });
+    if (token) params.set("conversation_token", token);
+    const response = await fetch("https://www.searchapi.io/api/v1/search?" + params.toString(), {
+      method: "GET",
+      headers: { Accept: "application/json", Authorization: "Bearer " + env.SEARCHAPI_API_KEY },
+      signal: AbortSignal.timeout(25e3)
+    });
+    const payload = await response.json().catch(() => ({}));
+    return { response, payload };
+  };
+  try {
+    let result = await request(typeof conversationToken === "string" ? conversationToken.slice(0, 12e3) : "");
+    if (!result.response.ok && conversationToken && result.response.status === 400) result = await request("");
+    if (!result.response.ok) {
+      console.warn("ECHO Google AI Mode provider HTTP " + result.response.status);
+      return null;
+    }
+    const payload = result.payload || {};
+    const references = Array.isArray(payload.reference_links) ? payload.reference_links : [];
+    const sources = references.map((item) => ({
+      title: String(item?.title || item?.source || "\u0645\u0635\u062F\u0631 \u0645\u0646 Google AI Mode").slice(0, 240),
+      url: normalizeWebUrl(String(item?.link || item?.url || "")),
+      ...item?.snippet ? { snippet: String(item.snippet).slice(0, 1200) } : {}
+    })).filter((item) => item.url).slice(0, 20);
+    let answer = typeof payload.markdown === "string" ? payload.markdown.trim() : "";
+    if (!answer && Array.isArray(payload.text_blocks)) {
+      answer = payload.text_blocks.map((block) => {
+        if (typeof block?.answer === "string") return block.answer;
+        if (Array.isArray(block?.items)) return block.items.map((item) => item?.answer || "").filter(Boolean).join("\n");
+        if (typeof block?.code === "string") return "```" + String(block.language || "") + "\n" + block.code + "\n```";
+        return "";
+      }).filter(Boolean).join("\n\n");
+    }
+    if (!answer) answer = typeof payload.answer === "string" ? payload.answer.trim() : "";
+    if (!answer) return null;
+    const sourceText = sources.map(
+      (item, index) => "[" + (index + 1) + "] " + item.title + "\n" + item.url + (item.snippet ? "\n" + item.snippet : "")
+    ).join("\n\n");
+    const nextToken = typeof payload?.pagination?.conversation_token === "string" ? payload.pagination.conversation_token.slice(0, 12e3) : "";
+    return {
+      text: "\u0625\u062C\u0627\u0628\u0629 Google AI Mode:\n" + answer.slice(0, 28e3) + (sourceText ? "\n\n\u0627\u0644\u0645\u0631\u0627\u062C\u0639 \u0627\u0644\u062A\u064A \u0623\u0639\u0627\u062F\u0647\u0627 Google AI Mode:\n" + sourceText : ""),
+      sources,
+      documents: sources.map((item) => ({
+        title: item.title,
+        url: item.url,
+        text: String(item.snippet || "").slice(0, 1500),
+        evidenceType: "google_ai_mode_reference"
+      })),
+      searchDiagnostics: [{ engine: "Google AI Mode (SearchApi)", ok: true, status: result.response.status, resultCount: sources.length, error: "" }],
+      evidenceMode: "google_ai_mode",
+      searchElapsedMs: Date.now() - startedAt,
+      aiModeConversationToken: nextToken,
+      provider: "google_ai_mode",
+      warning: sources.length ? "" : "\u0623\u0639\u0627\u062F Google AI Mode \u0625\u062C\u0627\u0628\u0629 \u062F\u0648\u0646 \u0642\u0627\u0626\u0645\u0629 \u0645\u0631\u0627\u062C\u0639 \u0645\u0646\u0641\u0635\u0644\u0629."
+    };
+  } catch (error) {
+    console.warn("ECHO Google AI Mode request failed:", String(error?.name || "request_error"));
+    return null;
+  }
+}
+async function searchPublicWeb(env, userText, aiModeConversationToken = "") {
   const startedAt = Date.now();
   try {
+    const googleAiMode = await searchGoogleAiMode(env, userText, aiModeConversationToken);
+    if (googleAiMode) return googleAiMode;
     const queries = await planResearchQueries(env, userText);
     if (!queries.length) return { text: "", sources: [], searchDiagnostics: [], warning: "\u0644\u0627 \u064A\u0648\u062C\u062F \u0646\u0635 \u0628\u062D\u062B." };
     const directUrls = [...String(userText || "").matchAll(/https?:\/\/[^\s<>"']+/gi)].map((match) => normalizeWebUrl(match[0].replace(/[),.!؟]+$/, ""))).filter(Boolean);
@@ -8010,7 +8078,7 @@ var worker_cloudflare_editor_default = {
             description: "",
             warning: images.length ? "\u062A\u0639\u0630\u0631 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631 \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627 \u0639\u0628\u0631 Cloudflare AI\u061B \u062A\u062D\u0642\u0642 \u0645\u0646 \u062A\u0648\u0641\u0631 \u0627\u0644\u0646\u0645\u0648\u0630\u062C \u0648\u0627\u0644\u062D\u0635\u0629." : ""
           }),
-          webSearchEnabled ? searchPublicWeb(env, userText) : Promise.resolve({ text: "", sources: [], warning: "" })
+          webSearchEnabled ? searchPublicWeb(env, userText, body.aiModeConversationToken) : Promise.resolve({ text: "", sources: [], warning: "" })
         ]);
         const priorResearch = memoryConsent ? await retrieveResearchKnowledge(env, visitorId, userText, 5).catch((error) => {
           console.warn("Research knowledge retrieval:", error?.message || error);
@@ -8448,6 +8516,8 @@ var worker_cloudflare_editor_default = {
           memorySaveQueued,
           webSearchEnabled,
           searchSources,
+          aiModeConversationToken: webSearch.aiModeConversationToken || null,
+          searchProvider: webSearch.provider || null,
           searchDiagnostics: webSearch.searchDiagnostics || [],
           searchEvidenceMode: webSearch.evidenceMode || (webSearch.text ? "full_pages" : "none"),
           searchElapsedMs: Number(webSearch.searchElapsedMs) || 0,
