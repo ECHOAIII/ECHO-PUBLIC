@@ -1780,7 +1780,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
     .sort((a, b) => b.priority - a.priority)
     .map(model => model.id);
   // Keep a small, predictable fallback chain. A long sequential model sweep increases tail latency and can consume shared quota.
-  const models = [...new Set([...preferredIds, ...remainingIds])].slice(0, 3);
+  const models = [...new Set([...preferredIds, ...remainingIds])].slice(0, 4);
   return {
     primary: models[0] || MODEL,
     fallback: models[1] || REASONING_MODEL,
