@@ -2118,41 +2118,58 @@ function buildResponseInstruction(plan = {}, options = {}) {
 // src/brain/output-language-integrity.js
 var CJK = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/gu;
 var CJK_ONE = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/u;
+var CJK_RUN = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]+/gu;
 var CORRUPTION = /[\uFFFD\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
-var CORRUPTION_ONE = /[\uFFFD\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/u;
+var DANGEROUS_BIDI = /[\u202A-\u202E\u2066-\u2069\uFEFF]/gu;
 var ARABIC2 = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u;
 var LATIN = /[A-Za-z\u00C0-\u024F]/u;
-function buildOutputLanguageIntegrityInstruction({ userText = "", voiceMode = false } = {}) {
+var CJK_REQUEST = /(?:بالصيني|بالصينية|باللغة الصينية|بالياباني|باليابانية|باللغة اليابانية|بالكوري|بالكورية|باللغة الكورية|in chinese|to chinese|in japanese|to japanese|in korean|to korean|中文|日本語|한국어)/iu;
+var PROTECTED = /\x60{3}[\s\S]*?\x60{3}|\x60[^\x60\n]*\x60|https?:\/\/[^\s)]+|\[[^\]]+\]\([^)]+\)/gu;
+var SAFE_FAILURE = "\u062A\u0639\u0630\u0631 \u062A\u0643\u0648\u064A\u0646 \u0631\u062F \u0648\u0627\u0636\u062D \u0628\u0633\u0628\u0628 \u062E\u0644\u0644 \u0641\u064A \u0627\u0644\u0646\u0635 \u0627\u0644\u0646\u0627\u062A\u062C. \u0623\u0639\u062F \u0625\u0631\u0633\u0627\u0644 \u0637\u0644\u0628\u0643 \u0644\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649.";
+function detectOutputLanguageIntent(userText = "") {
   const source = String(userText || "");
-  const sourceHasCjk = CJK_ONE.test(source);
-  const sourceHasArabic = ARABIC2.test(source);
-  const sourceHasLatin = LATIN.test(source);
-  const languageRule = sourceHasCjk ? "\u0625\u0630\u0627 \u0627\u062D\u062A\u062C\u062A \u0625\u0644\u0649 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0627\u0644\u0646\u0635 \u0627\u0644\u0635\u064A\u0646\u064A \u0623\u0648 \u0627\u0644\u064A\u0627\u0628\u0627\u0646\u064A \u0623\u0648 \u0627\u0644\u0643\u0648\u0631\u064A \u0627\u0644\u0645\u0648\u062C\u0648\u062F \u0641\u064A \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u060C \u0641\u0627\u0646\u0642\u0644\u0647 \u0628\u062F\u0642\u0629 \u0648\u0644\u0627 \u062A\u062E\u0644\u0637 \u0623\u0646\u0638\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629. \u0644\u0627 \u062A\u0636\u0641 \u0631\u0645\u0648\u0632\u0627\u064B \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F\u0629 \u0641\u064A \u0627\u0644\u0645\u0635\u062F\u0631." : sourceHasArabic ? "\u0627\u0643\u062A\u0628 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629\u060C \u0648\u0628\u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0635\u0631\u064A\u0629 \u0625\u0630\u0627 \u0643\u0627\u0646 \u0623\u0633\u0644\u0648\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0635\u0631\u064A\u0627\u064B. \u0645\u0645\u0646\u0648\u0639 \u0625\u062F\u062E\u0627\u0644 \u0623\u062D\u0631\u0641 \u0623\u0648 \u0643\u0644\u0645\u0627\u062A \u0635\u064A\u0646\u064A\u0629 \u0623\u0648 \u064A\u0627\u0628\u0627\u0646\u064A\u0629 \u0623\u0648 \u0643\u0648\u0631\u064A\u0629 \u0623\u0648 \u0623\u064A \u0646\u0638\u0627\u0645 \u0643\u062A\u0627\u0628\u0629 \u063A\u064A\u0631 \u0645\u0637\u0644\u0648\u0628. \u0644\u0627 \u062A\u062E\u0644\u0637 \u0627\u0644\u0644\u063A\u0627\u062A \u0623\u0648 \u0623\u0646\u0638\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u0639\u0634\u0648\u0627\u0626\u064A\u0627\u064B. \u0627\u062D\u062A\u0641\u0638 \u0628\u0627\u0644\u0645\u0635\u0637\u0644\u062D\u0627\u062A \u0627\u0644\u0623\u062C\u0646\u0628\u064A\u0629 \u0627\u0644\u0636\u0631\u0648\u0631\u064A\u0629 \u0641\u0642\u0637." : sourceHasLatin ? "\u0623\u062C\u0628 \u0628\u0644\u063A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0623\u0633\u0627\u0633\u064A\u0629. \u0644\u0627 \u062A\u064F\u062F\u062E\u0644 \u0623\u062D\u0631\u0641\u0627\u064B \u0623\u0648 \u0643\u0644\u0645\u0627\u062A \u0635\u064A\u0646\u064A\u0629 \u0623\u0648 \u064A\u0627\u0628\u0627\u0646\u064A\u0629 \u0623\u0648 \u0643\u0648\u0631\u064A\u0629 \u0623\u0648 \u0623\u0646\u0638\u0645\u0629 \u0643\u062A\u0627\u0628\u0629 \u063A\u064A\u0631 \u0645\u0637\u0644\u0648\u0628\u0629. \u0627\u062D\u062A\u0641\u0638 \u0628\u0627\u0644\u0645\u0635\u0637\u0644\u062D\u0627\u062A \u0627\u0644\u0623\u062C\u0646\u0628\u064A\u0629 \u0627\u0644\u0636\u0631\u0648\u0631\u064A\u0629 \u0641\u0642\u0637." : "\u0627\u062E\u062A\u0631 \u0644\u063A\u0629 \u0648\u0627\u0636\u062D\u0629 \u062A\u062A\u0641\u0642 \u0645\u0639 \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u060C \u0648\u0644\u0627 \u062A\u064F\u062F\u062E\u0644 \u0623\u0646\u0638\u0645\u0629 \u0643\u062A\u0627\u0628\u0629 \u063A\u064A\u0631 \u0645\u0637\u0644\u0648\u0628\u0629 \u0623\u0648 \u0631\u0645\u0648\u0632\u0627\u064B \u0639\u0634\u0648\u0627\u0626\u064A\u0629.";
-  return [
-    "ECHO OUTPUT LANGUAGE AND UNICODE INTEGRITY:",
-    languageRule,
-    "\u0644\u0627 \u062A\u062E\u0631\u062C \u0645\u062D\u0627\u0631\u0641 \u0628\u062F\u064A\u0644\u0629 \u062A\u0627\u0644\u0641\u0629 (\uFFFD) \u0623\u0648 \u0631\u0645\u0648\u0632\u0627\u064B \u0645\u0646 \u0645\u0646\u0627\u0637\u0642 Unicode \u0627\u0644\u062E\u0627\u0635\u0629 \u0623\u0648 \u0633\u0644\u0627\u0633\u0644 \u062D\u0631\u0648\u0641 \u063A\u064A\u0631 \u0645\u0641\u0647\u0648\u0645\u0629.",
-    "\u0644\u0627 \u062A\u062D\u0627\u0648\u0644 \u0625\u0638\u0647\u0627\u0631 \u0627\u0644\u062A\u0641\u0643\u064A\u0631 \u0627\u0644\u062F\u0627\u062E\u0644\u064A \u0623\u0648 \u0623\u0633\u0645\u0627\u0621 \u0623\u062F\u0648\u0627\u0631 \u0627\u0644\u0646\u0645\u0627\u0630\u062C \u0623\u0648 \u0634\u0630\u0631\u0627\u062A \u0645\u062E\u0631\u062C\u0627\u062A \u0648\u0633\u064A\u0637\u0629. \u0623\u0631\u0633\u0644 \u062C\u0648\u0627\u0628\u0627\u064B \u0646\u0647\u0627\u0626\u064A\u0627\u064B \u0645\u062A\u0631\u0627\u0628\u0637\u0627\u064B \u0641\u0642\u0637.",
-    "\u0625\u0630\u0627 \u062A\u0639\u0630\u0631 \u0641\u0647\u0645 \u062C\u0632\u0621 \u0645\u0646 \u0627\u0644\u0645\u0635\u062F\u0631 \u0623\u0648 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u0645\u0635\u0637\u0644\u062D\u060C \u0627\u0634\u0631\u062D \u0630\u0644\u0643 \u0628\u0644\u063A\u0629 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0628\u062F\u0644\u0627\u064B \u0645\u0646 \u062A\u062E\u0645\u064A\u0646 \u0631\u0645\u0648\u0632 \u0623\u0648 \u0643\u0644\u0645\u0627\u062A.",
-    voiceMode ? "\u0627\u062C\u0639\u0644 \u0627\u0644\u0646\u0635 \u0627\u0644\u0645\u0646\u0637\u0648\u0642 \u0648\u0627\u0644\u0646\u0635 \u0627\u0644\u0645\u0643\u062A\u0648\u0628 \u0628\u0627\u0644\u0644\u063A\u0629 \u0646\u0641\u0633\u0647\u0627\u060C \u0645\u0639 \u0646\u0637\u0642 \u0627\u0644\u0645\u0635\u0637\u0644\u062D\u0627\u062A \u0627\u0644\u0623\u062C\u0646\u0628\u064A\u0629 \u0627\u0644\u0636\u0631\u0648\u0631\u064A\u0629 \u0641\u0642\u0637." : "\u0631\u0627\u062C\u0639 \u0627\u062A\u0633\u0627\u0642 \u0644\u063A\u0629 \u0627\u0644\u0631\u062F \u0648\u0646\u0638\u0627\u0645 \u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u0642\u0628\u0644 \u0627\u0644\u0625\u0631\u0633\u0627\u0644."
-  ].join("\n");
+  return { primaryLanguage: ARABIC2.test(source) ? "ar" : LATIN.test(source) ? "latin" : "unknown", requestedCjk: CJK_REQUEST.test(source), sourceCjk: [...(source.match(CJK) || []).join("")] };
+}
+function buildOutputLanguageIntegrityInstruction({ userText = "", voiceMode = false } = {}) {
+  const intent = detectOutputLanguageIntent(userText);
+  const rule = intent.requestedCjk ? "\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0644\u063A\u0629 \u0627\u0644\u0635\u064A\u0646\u064A\u0629 \u0623\u0648 \u0627\u0644\u064A\u0627\u0628\u0627\u0646\u064A\u0629 \u0623\u0648 \u0627\u0644\u0643\u0648\u0631\u064A\u0629 \u0627\u0644\u062A\u064A \u0637\u0644\u0628\u0647\u0627 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0641\u0642\u0637\u060C \u0648\u0644\u0627 \u062A\u062E\u0644\u0637 \u0623\u0646\u0638\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629." : intent.primaryLanguage === "ar" ? "\u0627\u0643\u062A\u0628 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0648\u0628\u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0635\u0631\u064A\u0629 \u0639\u0646\u062F \u0645\u0644\u0627\u0621\u0645\u062A\u0647\u0627. \u0644\u0627 \u062A\u064F\u062F\u062E\u0644 \u062D\u0631\u0648\u0641\u0627\u064B \u0635\u064A\u0646\u064A\u0629 \u0623\u0648 \u064A\u0627\u0628\u0627\u0646\u064A\u0629 \u0623\u0648 \u0643\u0648\u0631\u064A\u0629 \u0625\u0644\u0627 \u0641\u064A \u0627\u0642\u062A\u0628\u0627\u0633 \u0645\u0642\u0635\u0648\u062F \u0623\u0648 \u0643\u0648\u062F \u0623\u0648 \u0631\u0627\u0628\u0637 \u0623\u0648 \u0627\u0633\u0645 \u0645\u0648\u062B\u0642." : intent.primaryLanguage === "latin" ? "\u0623\u062C\u0628 \u0628\u0644\u063A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0623\u0633\u0627\u0633\u064A\u0629 \u0648\u0644\u0627 \u062A\u064F\u062F\u062E\u0644 \u0623\u0646\u0638\u0645\u0629 \u0643\u062A\u0627\u0628\u0629 \u063A\u064A\u0631 \u0645\u0637\u0644\u0648\u0628\u0629." : "\u0627\u062E\u062A\u0631 \u0644\u063A\u0629 \u0648\u0627\u0636\u062D\u0629 \u062A\u062A\u0641\u0642 \u0645\u0639 \u0627\u0644\u0637\u0644\u0628 \u0648\u0644\u0627 \u062A\u062E\u0644\u0637 \u0623\u0646\u0638\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u0639\u0634\u0648\u0627\u0626\u064A\u0627\u064B.";
+  return ["ECHO OUTPUT LANGUAGE INTEGRITY:", rule, "\u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u0627\u0644\u0627\u0642\u062A\u0628\u0627\u0633\u0627\u062A \u0648\u0627\u0644\u0643\u0648\u062F \u0648\u0627\u0644\u0631\u0648\u0627\u0628\u0637 \u0648\u0627\u0644\u0623\u0633\u0645\u0627\u0621 \u0648\u0627\u0644\u0645\u0635\u0637\u0644\u062D\u0627\u062A \u0627\u0644\u0635\u062D\u064A\u062D\u0629.", "\u0644\u0627 \u062A\u064F\u062E\u0631\u062C \u0645\u062D\u0627\u0631\u0641 \u062A\u0627\u0644\u0641\u0629 \u0623\u0648 \u0645\u062D\u0627\u0631\u0641 \u062A\u062D\u0643\u0645 \u0623\u0648 \u0634\u0630\u0631\u0627\u062A \u0648\u0633\u064A\u0637\u0629.", "\u0625\u0630\u0627 \u0644\u0645 \u062A\u0641\u0647\u0645 \u0645\u0635\u0637\u0644\u062D\u0627\u064B\u060C \u0648\u0636\u0651\u062D \u0630\u0644\u0643 \u0628\u062F\u0644\u0627\u064B \u0645\u0646 \u0627\u062E\u062A\u0631\u0627\u0639 \u0631\u0645\u0648\u0632.", voiceMode ? "\u0627\u062C\u0639\u0644 \u0627\u0644\u0646\u0635 \u0627\u0644\u0645\u0646\u0637\u0648\u0642 \u0648\u0627\u0644\u0645\u0643\u062A\u0648\u0628 \u0628\u0627\u0644\u0644\u063A\u0629 \u0646\u0641\u0633\u0647\u0627." : "\u0631\u0627\u062C\u0639 \u0627\u062A\u0633\u0627\u0642 \u0627\u0644\u0644\u063A\u0629 \u0642\u0628\u0644 \u0627\u0644\u0625\u0631\u0633\u0627\u0644."].join("\n");
+}
+function cleanUnicode(value) {
+  const before = String(value ?? "");
+  const cleaned = before.normalize("NFC").replace(CORRUPTION, "").replace(DANGEROUS_BIDI, "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0080-\u009F]/g, "");
+  return { text: cleaned, changed: cleaned !== before };
+}
+function sanitizeOutputChunk(text, userText = "") {
+  const value = cleanUnicode(text).text;
+  const intent = detectOutputLanguageIntent(userText);
+  if (intent.requestedCjk) return value;
+  const allowed = new Set(intent.sourceCjk);
+  return [...value].filter((ch) => !CJK_ONE.test(ch) || allowed.has(ch)).join("");
 }
 function sanitizeUnexpectedOutput(text, userText = "") {
-  const value = String(text ?? "");
-  if (CJK_ONE.test(String(userText || ""))) {
-    return { text: value.replace(CORRUPTION, ""), changed: CORRUPTION_ONE.test(value), blocked: false, removed: 0 };
-  }
-  const cjkMatches = value.match(CJK) || [];
-  const corruptionMatches = value.match(CORRUPTION) || [];
-  const removed = cjkMatches.length + corruptionMatches.length;
-  const cleaned = value.replace(CJK, " ").replace(CORRUPTION, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").trim();
-  const severe = removed >= 12 || value.length >= 30 && removed / value.length > 0.12;
-  return {
-    text: severe ? "\u062A\u0639\u0630\u0631 \u062A\u0643\u0648\u064A\u0646 \u0631\u062F \u0648\u0627\u0636\u062D \u0628\u0633\u0628\u0628 \u062E\u0644\u0644 \u0641\u064A \u0627\u0644\u0646\u0635 \u0627\u0644\u0646\u0627\u062A\u062C. \u0623\u0639\u062F \u0625\u0631\u0633\u0627\u0644 \u0637\u0644\u0628\u0643 \u0644\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649." : cleaned,
-    changed: removed > 0,
-    blocked: severe,
-    removed
-  };
+  const original = String(text ?? "");
+  const unicode = cleanUnicode(original);
+  const intent = detectOutputLanguageIntent(userText);
+  if (intent.requestedCjk) return { text: unicode.text, cleanedText: unicode.text, changed: unicode.changed, blocked: false, removed: 0 };
+  const allowed = new Set(intent.sourceCjk);
+  const spans = [];
+  let masked = unicode.text.replace(PROTECTED, (span) => {
+    const key = "ECHOPROTECTED" + spans.length + "TOKEN";
+    spans.push([key, span]);
+    return key;
+  });
+  let removed = 0;
+  masked = masked.replace(CJK_RUN, (run) => [...run].filter((ch) => {
+    if (allowed.has(ch)) return true;
+    removed++;
+    return false;
+  }).join(""));
+  for (const [key, span] of spans) masked = masked.split(key).join(span);
+  const cleaned = masked.replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const severe = removed >= 8 || removed >= 4 && original.length >= 24 && removed / original.length > 0.18;
+  const changed = unicode.changed || removed > 0 || cleaned !== original;
+  return { text: severe ? SAFE_FAILURE : cleaned, cleanedText: cleaned, changed, blocked: severe, removed, reason: severe ? "unexpected_script_contamination" : changed ? "unicode_cleanup" : null };
 }
 
 // src/brain/personality.js
@@ -6054,6 +6071,7 @@ async function generateReply(env, messages, context, options = {}) {
     }
   }
   let reply = "";
+  let severeOutputContamination = false;
   for (let index = 0; index < candidates.length; index++) {
     const model = candidates[index];
     modelAttempts++;
@@ -6068,7 +6086,12 @@ async function generateReply(env, messages, context, options = {}) {
         console.warn("ECHO output integrity guard detected script contamination; switching to the next eligible model.");
         continue;
       }
-      reply = outputGuard.text;
+      if (outputGuard.blocked) {
+        severeOutputContamination = true;
+        reply = outputGuard.cleanedText;
+      } else {
+        reply = outputGuard.text;
+      }
       if (typeof reply === "string" && reply.trim()) {
         selectedModel = model;
         if ((options.enableQualityReview === true || cognitionPlan.qualityReviewRequired === true) && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
@@ -6135,6 +6158,39 @@ async function generateReply(env, messages, context, options = {}) {
         502
       );
     }
+  }
+  const finalOutputGuard = sanitizeUnexpectedOutput(reply, lastUserMessage?.content || "");
+  if (severeOutputContamination || finalOutputGuard.blocked) {
+    const repairModel = candidates.find((candidate) => candidate !== selectedModel) || selectedModel;
+    let repairedSuccessfully = false;
+    if (repairModel) {
+      try {
+        modelAttempts++;
+        const repairConversation = conversation.map((message) => ({ ...message }));
+        repairConversation[0].content += "\n\n\u0625\u0635\u0644\u0627\u062D \u0625\u0644\u0632\u0627\u0645\u064A \u0644\u062C\u0648\u062F\u0629 \u0627\u0644\u0646\u0635: \u0623\u0639\u062F \u0635\u064A\u0627\u063A\u0629 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0643\u0627\u0645\u0644\u0629 \u0628\u0644\u063A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629 \u0641\u0642\u0637. \u0644\u0627 \u062A\u0636\u0641 \u0623\u062D\u0631\u0641\u0627\u064B \u0635\u064A\u0646\u064A\u0629 \u0623\u0648 \u064A\u0627\u0628\u0627\u0646\u064A\u0629 \u0623\u0648 \u0643\u0648\u0631\u064A\u0629 \u0625\u0644\u0627 \u0625\u0630\u0627 \u0637\u0644\u0628\u0647\u0627 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0623\u0648 \u0643\u0627\u0646\u062A \u062C\u0632\u0621\u0627\u064B \u0636\u0631\u0648\u0631\u064A\u0627\u064B \u0645\u0646 \u0643\u0648\u062F/\u0631\u0627\u0628\u0637/\u0627\u0642\u062A\u0628\u0627\u0633 \u0635\u062D\u064A\u062D. \u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u0627\u0644\u0645\u0639\u0646\u0649 \u0648\u0627\u0644\u062D\u0642\u0627\u0626\u0642 \u0648\u0627\u0644\u062A\u0646\u0633\u064A\u0642\u060C \u0648\u0644\u0627 \u062A\u0630\u0643\u0631 \u0645\u062D\u0627\u0648\u0644\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D.";
+        const repairResult = await env.AI.run(
+          repairModel,
+          getModelRequestOptions(repairModel, repairConversation, route.reasoningEffort, voiceMode)
+        );
+        const repaired = sanitizeUnexpectedOutput(extractModelReply(repairResult), lastUserMessage?.content || "");
+        if (repaired.text && !repaired.blocked) {
+          reply = repaired.text;
+          selectedModel = repairModel;
+          repairedSuccessfully = true;
+        }
+      } catch (repairError) {
+        console.warn("ECHO final output integrity repair unavailable.");
+      }
+    }
+    if (!repairedSuccessfully) reply = finalOutputGuard.text;
+    emitOperationalMetric("output_integrity_repair", {
+      requestId: options.requestId || null,
+      attempted: Boolean(repairModel),
+      succeeded: repairedSuccessfully,
+      reason: finalOutputGuard.reason || "severe_output_contamination"
+    });
+  } else {
+    reply = finalOutputGuard.text;
   }
   if (typeof reply !== "string" || !reply.trim()) {
     emitOperationalMetric("generation_failed", {
@@ -7598,7 +7654,7 @@ var worker_cloudflare_editor_default = {
                   const streamStartedAt = Date.now(), reader = provider.getReader(), decoder = new TextDecoder();
                   let buffer = "", full = "", firstTokenMs = null, firstTokenEndToEndMs = null;
                   const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
-                  let unexpectedScriptRemoved = 0, streamGuardBlocked = false;
+                  let unexpectedScriptRemoved = 0, streamRawChars = 0, streamGuardBlocked = false, streamCodeFenceOpen = false;
                   const sourceUserText = lastUser?.content || "";
                   const line = (raw) => {
                     const s = raw.trim();
@@ -7612,18 +7668,14 @@ var worker_cloudflare_editor_default = {
                           firstTokenMs = Date.now() - streamStartedAt;
                           firstTokenEndToEndMs = Date.now() - requestStartedAt;
                         }
-                        const guarded = sanitizeUnexpectedOutput(t, sourceUserText);
-                        unexpectedScriptRemoved += guarded.removed || 0;
-                        const aggregateLength = full.length + t.length;
-                        const aggregateBlocked = unexpectedScriptRemoved >= 12 || aggregateLength >= 30 && unexpectedScriptRemoved / aggregateLength > 0.12;
-                        if (guarded.blocked || aggregateBlocked) {
-                          streamGuardBlocked = true;
-                          full = "\u062A\u0639\u0630\u0631 \u062A\u0643\u0648\u064A\u0646 \u0631\u062F \u0648\u0627\u0636\u062D \u0628\u0633\u0628\u0628 \u062E\u0644\u0644 \u0641\u064A \u0627\u0644\u0646\u0635 \u0627\u0644\u0646\u0627\u062A\u062C. \u0623\u0639\u062F \u0625\u0631\u0633\u0627\u0644 \u0637\u0644\u0628\u0643 \u0644\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649.";
-                          emit("replace", { text: full });
-                        } else if (guarded.text) {
-                          full += guarded.text;
-                          emit("delta", { text: guarded.text });
-                        }
+                        const fenceCount = t.split("```").length - 1;
+                        const preserveCode = streamCodeFenceOpen || fenceCount > 0 || t.includes("`");
+                        const safeChunk = preserveCode ? t : sanitizeOutputChunk(t, sourceUserText);
+                        if (fenceCount % 2 === 1) streamCodeFenceOpen = !streamCodeFenceOpen;
+                        unexpectedScriptRemoved += Math.max(0, [...t].length - [...safeChunk].length);
+                        streamRawChars += [...t].length;
+                        full += safeChunk;
+                        if (safeChunk) emit("delta", { text: safeChunk });
                       }
                     } catch {
                     }
@@ -7639,20 +7691,34 @@ var worker_cloudflare_editor_default = {
                     }
                     buffer += decoder.decode();
                     if (buffer.trim()) line(buffer);
-                    if (streamGuardBlocked && route.models[1]) {
+                    const finalGuard = sanitizeUnexpectedOutput(full, sourceUserText);
+                    if (finalGuard.changed) {
+                      full = finalGuard.text;
+                      emit("replace", { text: full });
+                    }
+                    const severeStreamContamination = unexpectedScriptRemoved >= 8 || unexpectedScriptRemoved >= 4 && streamRawChars >= 24 && unexpectedScriptRemoved / streamRawChars > 0.18;
+                    if ((finalGuard.blocked || severeStreamContamination) && route.models.find((candidate) => candidate !== model)) {
                       try {
+                        const repairModel = route.models.find((candidate) => candidate !== model);
                         const repairMessages = streamMessages.map((m) => ({ ...m }));
-                        repairMessages[0].content += "\\n\\n\u0625\u0639\u0627\u062F\u0629 \u062A\u0648\u0644\u064A\u062F \u0625\u0644\u0632\u0627\u0645\u064A\u0629: \u0627\u0644\u0645\u062E\u0631\u062C \u0627\u0644\u0633\u0627\u0628\u0642 \u0627\u062D\u062A\u0648\u0649 \u0639\u0644\u0649 \u0645\u062D\u0627\u0631\u0641 \u0645\u0646 \u0623\u0646\u0638\u0645\u0629 \u0643\u062A\u0627\u0628\u0629 \u063A\u064A\u0631 \u0645\u0637\u0644\u0648\u0628\u0629. \u0623\u0639\u062F \u0643\u062A\u0627\u0628\u0629 \u0625\u062C\u0627\u0628\u0629 \u0643\u0627\u0645\u0644\u0629 \u0648\u0648\u0627\u0636\u062D\u0629 \u0628\u0644\u063A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0641\u0642\u0637\u060C \u062F\u0648\u0646 \u0623\u064A \u0631\u0645\u0648\u0632 \u0635\u064A\u0646\u064A\u0629 \u0623\u0648 \u064A\u0627\u0628\u0627\u0646\u064A\u0629 \u0623\u0648 \u0643\u0648\u0631\u064A\u0629 \u063A\u064A\u0631 \u0645\u0637\u0644\u0648\u0628\u0629. \u0644\u0627 \u062A\u0630\u0643\u0631 \u0645\u062D\u0627\u0648\u0644\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D.";
-                        const repairResult = await env.AI.run(route.models[1], getModelRequestOptions(route.models[1], repairMessages, route.reasoningEffort, streamVoiceMode));
+                        repairMessages[0].content += "\n\n\u0625\u0639\u0627\u062F\u0629 \u062A\u0648\u0644\u064A\u062F \u0625\u0644\u0632\u0627\u0645\u064A\u0629: \u0623\u0639\u062F \u0643\u062A\u0627\u0628\u0629 \u0625\u062C\u0627\u0628\u0629 \u0643\u0627\u0645\u0644\u0629 \u0648\u0648\u0627\u0636\u062D\u0629 \u0628\u0644\u063A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629 \u0641\u0642\u0637. \u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u0627\u0644\u0627\u0642\u062A\u0628\u0627\u0633\u0627\u062A \u0648\u0627\u0644\u0643\u0648\u062F \u0648\u0627\u0644\u0645\u0635\u0637\u0644\u062D\u0627\u062A \u0627\u0644\u0635\u062D\u064A\u062D\u0629\u060C \u0648\u0644\u0627 \u062A\u0636\u0641 \u0623\u064A \u0623\u062D\u0631\u0641 \u0645\u0646 \u0623\u0646\u0638\u0645\u0629 \u0643\u062A\u0627\u0628\u0629 \u063A\u064A\u0631 \u0645\u0637\u0644\u0648\u0628\u0629. \u0644\u0627 \u062A\u0630\u0643\u0631 \u0645\u062D\u0627\u0648\u0644\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D.";
+                        const repairResult = await env.AI.run(repairModel, getModelRequestOptions(repairModel, repairMessages, route.reasoningEffort, streamVoiceMode));
                         const repaired = sanitizeUnexpectedOutput(extractModelReply(repairResult), sourceUserText);
                         if (repaired.text && !repaired.blocked) {
                           full = repaired.text;
-                          streamGuardBlocked = false;
+                          emit("replace", { text: full });
+                        } else {
+                          full = repaired.text;
                           emit("replace", { text: full });
                         }
                       } catch (repairError) {
                         console.warn("ECHO output integrity fallback unavailable; returning safe retry message.");
+                        full = finalGuard.text;
+                        emit("replace", { text: full });
                       }
+                    } else if (finalGuard.blocked) {
+                      full = finalGuard.text;
+                      emit("replace", { text: full });
                     }
                     if (!full.trim()) throw Error("Empty stream");
                     await saveConversationMessages(env, visitorId, conversationId, userText, full.trim());
