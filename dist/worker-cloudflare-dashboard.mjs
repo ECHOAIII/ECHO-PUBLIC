@@ -6142,13 +6142,36 @@ function extractModelReply(result) {
   return result?.choices?.[0]?.message?.content || result?.response || result?.result || "";
 }
 async function generateWithGeminiFallback(env, conversation, options = {}) {
-  if (!env?.GEMINI_API_KEY || !Array.isArray(conversation)) return "";
+  const report = (value) => {
+    if (typeof options.onDiagnostic === "function") {
+      try {
+        options.onDiagnostic(value);
+      } catch {
+      }
+    }
+  };
+  if (!env?.GEMINI_API_KEY) {
+    report({ reason: "missing_api_key" });
+    return "";
+  }
+  if (!Array.isArray(conversation)) {
+    report({ reason: "invalid_conversation" });
+    return "";
+  }
   const systemText = conversation.find((message) => message?.role === "system")?.content;
-  const contents = conversation.filter((message) => message && message.role !== "system" && (message.role === "user" || message.role === "assistant") && typeof message.content === "string" && message.content.trim()).map((message) => ({
-    role: message.role === "assistant" ? "model" : "user",
-    parts: [{ text: message.content.slice(0, 3e4) }]
-  }));
-  if (!contents.length || !contents.some((message) => message.role === "user")) return "";
+  const contents = [];
+  for (const message of conversation) {
+    if (!message || message.role === "system" || !["user", "assistant"].includes(message.role) || typeof message.content !== "string" || !message.content.trim()) continue;
+    const role = message.role === "assistant" ? "model" : "user";
+    const content = message.content.slice(0, 3e4);
+    const previous = contents[contents.length - 1];
+    if (previous?.role === role) previous.parts[0].text += "\n\n" + content;
+    else contents.push({ role, parts: [{ text: content }] });
+  }
+  if (!contents.length || !contents.some((message) => message.role === "user") || contents[contents.length - 1]?.role !== "user") {
+    report({ reason: "invalid_turn_sequence" });
+    return "";
+  }
   const fetchImpl = options.fetchImpl || fetch;
   let response;
   try {
@@ -6172,15 +6195,28 @@ async function generateWithGeminiFallback(env, conversation, options = {}) {
       }
     );
   } catch (error) {
-    console.warn("ECHO independent Gemini fallback network request failed.");
+    console.warn("ECHO Gemini fallback network request failed:", String(error?.name || "network_error"));
+    report({ reason: "network_error" });
     return "";
   }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    console.warn("ECHO independent Gemini fallback returned HTTP " + response.status + ".");
+    const googleStatus = String(payload?.error?.status || "").slice(0, 80);
+    const googleMessage = String(payload?.error?.message || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 220);
+    console.warn("ECHO Gemini fallback HTTP " + response.status + " " + googleStatus + ": " + googleMessage);
+    report({ reason: "http_error", status: response.status, googleStatus, googleMessage });
     return "";
   }
-  const text = (payload?.candidates?.[0]?.content?.parts || []).map((part) => typeof part?.text === "string" ? part.text : "").join("").trim();
+  const candidate = payload?.candidates?.[0];
+  const text = (candidate?.content?.parts || []).map((part) => typeof part?.text === "string" ? part.text : "").join("").trim();
+  if (!text) {
+    report({
+      reason: "empty_candidate",
+      finishReason: String(candidate?.finishReason || payload?.promptFeedback?.blockReason || "no_text").slice(0, 80)
+    });
+    return "";
+  }
+  report({ reason: "ok" });
   return text.slice(0, 3e4);
 }
 async function generateReply(env, messages, context, options = {}) {
@@ -6343,12 +6379,18 @@ async function generateReply(env, messages, context, options = {}) {
   }
   let externalFallbackUsed = false;
   let externalFallbackFailureReason = null;
+  let externalFallbackDiagnostic = null;
   if (quotaExhausted) {
     if (!env.GEMINI_API_KEY) {
       externalFallbackFailureReason = "missing_api_key";
     } else {
       modelAttempts++;
-      const fallbackReply = await generateWithGeminiFallback(env, conversation, { voiceMode });
+      const fallbackReply = await generateWithGeminiFallback(env, conversation, {
+        voiceMode,
+        onDiagnostic: (diagnostic) => {
+          externalFallbackDiagnostic = diagnostic;
+        }
+      });
       const fallbackGuard = sanitizeUnexpectedOutput(fallbackReply, lastUserMessage?.content || "");
       if (fallbackGuard.text && !fallbackGuard.blocked) {
         reply = fallbackGuard.text;
@@ -6362,7 +6404,7 @@ async function generateReply(env, messages, context, options = {}) {
           durationMs: Date.now() - generationStartedAt
         });
       } else {
-        externalFallbackFailureReason = fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable";
+        externalFallbackFailureReason = externalFallbackDiagnostic?.reason || (fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable");
       }
     }
     if (!externalFallbackUsed) {
@@ -6371,7 +6413,11 @@ async function generateReply(env, messages, context, options = {}) {
         fromProvider: "cloudflare_workers_ai",
         toProvider: "google_gemini",
         configured: Boolean(env.GEMINI_API_KEY),
-        reason: externalFallbackFailureReason
+        reason: externalFallbackFailureReason,
+        httpStatus: externalFallbackDiagnostic?.status || null,
+        googleStatus: externalFallbackDiagnostic?.googleStatus || null,
+        googleMessage: externalFallbackDiagnostic?.googleMessage || null,
+        finishReason: externalFallbackDiagnostic?.finishReason || null
       });
     }
   }
@@ -6440,7 +6486,9 @@ async function generateReply(env, messages, context, options = {}) {
     reply = repairAssistantText(reply, lastUserMessage?.content || "").text;
   }
   if (typeof reply !== "string" || !reply.trim()) {
-    const failure = quotaExhausted && externalFallbackFailureReason === "missing_api_key" ? { code: "gemini_fallback_not_configured", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare\u060C \u0648\u0644\u0645 \u064A\u064F\u0636\u0628\u0637 \u0645\u0641\u062A\u0627\u062D Gemini \u0627\u0644\u0627\u062D\u062A\u064A\u0627\u0637\u064A \u0639\u0644\u0649 \u0627\u0644\u062E\u0627\u062F\u0645 (GEMINI_API_KEY)." } : quotaExhausted && externalFallbackFailureReason ? { code: "gemini_fallback_unavailable", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare\u060C \u0644\u0643\u0646 Gemini \u0627\u0644\u0627\u062D\u062A\u064A\u0627\u0637\u064A \u0644\u0645 \u064A\u064F\u0631\u062C\u0639 \u0631\u062F\u064B\u0627. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0635\u0644\u0627\u062D\u064A\u0629 \u0645\u0641\u062A\u0627\u062D Gemini \u0648\u062D\u0635\u062A\u0647 \u0627\u0644\u0645\u062A\u0627\u062D\u0629." } : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
+    const geminiDiagnostic = externalFallbackDiagnostic || {};
+    const geminiReasonMessage = geminiDiagnostic.reason === "http_error" ? geminiDiagnostic.status === 401 || geminiDiagnostic.status === 403 ? "\u0631\u0641\u0636\u062A Google \u0645\u0641\u062A\u0627\u062D Gemini \u0623\u0648 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0648\u0627\u062C\u0647\u0629 Gemini (HTTP " + geminiDiagnostic.status + ")." : geminiDiagnostic.status === 429 ? "\u062D\u0635\u0629 Gemini \u0623\u0648 \u0645\u0639\u062F\u0644 \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0648\u0635\u0644 \u0625\u0644\u0649 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u062A\u0627\u062D (HTTP 429)." : geminiDiagnostic.status === 400 ? "Google \u0631\u0641\u0636\u062A \u0635\u064A\u063A\u0629 \u0637\u0644\u0628 Gemini (HTTP 400). \u0631\u0627\u062C\u0639 \u062A\u0641\u0627\u0635\u064A\u0644 \u0627\u0644\u062E\u0637\u0623 \u0641\u064A \u0633\u062C\u0644\u0627\u062A Cloudflare." : "\u062E\u062F\u0645\u0629 Gemini \u0623\u0639\u0627\u062F\u062A \u062E\u0637\u0623 HTTP " + geminiDiagnostic.status + ". \u0631\u0627\u062C\u0639 \u0633\u062C\u0644\u0627\u062A Cloudflare \u0644\u0644\u062A\u0641\u0627\u0635\u064A\u0644." : geminiDiagnostic.reason === "network_error" ? "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u062F\u0645\u0629 Gemini \u0628\u0633\u0628\u0628 \u0645\u0634\u0643\u0644\u0629 \u0634\u0628\u0643\u0629 \u0623\u0648 \u0645\u0647\u0644\u0629 \u0627\u062A\u0635\u0627\u0644." : geminiDiagnostic.reason === "empty_candidate" ? "Gemini \u0627\u0633\u062A\u0642\u0628\u0644 \u0627\u0644\u0637\u0644\u0628 \u0644\u0643\u0646\u0647 \u0644\u0645 \u064A\u064F\u0631\u062C\u0639 \u0646\u0635\u064B\u0627\u061B \u0633\u0628\u0628 \u0627\u0644\u0625\u0646\u0647\u0627\u0621: " + (geminiDiagnostic.finishReason || "\u063A\u064A\u0631 \u0645\u062D\u062F\u062F") + "." : geminiDiagnostic.reason === "invalid_turn_sequence" ? "\u062A\u0639\u0630\u0631 \u062A\u062C\u0647\u064A\u0632 \u0633\u062C\u0644 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629 \u0628\u0635\u064A\u063A\u0629 Gemini \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629." : "Gemini \u0627\u0644\u0627\u062D\u062A\u064A\u0627\u0637\u064A \u063A\u064A\u0631 \u0645\u062A\u0627\u062D \u062D\u0627\u0644\u064A\u064B\u0627.";
+    const failure = quotaExhausted && externalFallbackFailureReason === "missing_api_key" ? { code: "gemini_fallback_not_configured", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare\u060C \u0648\u0644\u0645 \u064A\u064F\u0636\u0628\u0637 \u0645\u0641\u062A\u0627\u062D Gemini \u0627\u0644\u0627\u062D\u062A\u064A\u0627\u0637\u064A \u0639\u0644\u0649 \u0627\u0644\u062E\u0627\u062F\u0645." } : quotaExhausted && externalFallbackFailureReason ? { code: "gemini_fallback_unavailable", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare. " + geminiReasonMessage } : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
     emitOperationalMetric("generation_failed", {
       requestId: options.requestId || null,
       intent: cognitionPlan.intent,
