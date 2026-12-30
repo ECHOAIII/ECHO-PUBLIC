@@ -3880,8 +3880,34 @@ async function requestReply(prepared){
    }catch(error){
     if(voiceStreaming)resetVoiceStreamSpeech(true);
     streamError=error;
+    try{await reader.cancel()}catch{}
     if(target.messages[target.messages.length-1]===msg)target.messages.pop();
-    save();renderAll();throw error;
+    save();renderAll();
+    if(error?.name==="AbortError")throw error;
+    console.warn("ECHO stream interrupted; retrying once without streaming:",String(error?.message||error).slice(0,140));
+    resetTurnstile();
+    const retryToken=await waitForTurnstile();
+    if(!retryToken)throw Error("انقطع الاتصال أثناء الرد، وتعذر إكمال إعادة المحاولة الأمنية. اضغط إرسال مرة أخرى.");
+    body.stream=false;
+    body.turnstileToken=retryToken;
+    showTyping();
+    const retryResponse=await fetch(API_URL+"/chat",{
+     method:"POST",
+     headers:{"Content-Type":"application/json"},
+     signal:controller.signal,
+     body:JSON.stringify(body)
+    });
+    const retryData=await retryResponse.json().catch(()=>({}));
+    $("typing")?.remove();
+    if(!retryResponse.ok)throw Error(retryData.error||retryData.message||"تعذرت إعادة المحاولة دون بث.");
+    if(retryData.sessionToken)saveSession(retryData.sessionToken);
+    if(retryData.conversationId)target.conversationId=String(retryData.conversationId);
+    const retryReply=retryData.reply||retryData.response||retryData.message;
+    if(typeof retryReply!=="string"||!retryReply.trim())throw Error("لم يصل رد مكتمل من ECHO بعد إعادة المحاولة.");
+    target.messages.push({role:"assistant",content:retryReply,taskPlan:retryData.cognition?.taskPlan||null,calculation:retryData.calculation||null,research:{diagnostics:Array.isArray(retryData.searchDiagnostics)?retryData.searchDiagnostics:[],pagesRead:Array.isArray(retryData.searchSources)?retryData.searchSources.length:0,elapsedMs:Number(retryData.searchElapsedMs)||0,knowledgeRetrieved:Number(retryData.researchKnowledgeRetrieved)||0,evidenceMode:String(retryData.searchEvidenceMode||"none")}});
+    save();renderAll();
+    if(retryData.memorySaveQueued&&body.memoryConsent)void pollPendingMemorySuggestions();
+    return retryReply;
    }finally{
     if(repaintFrame)cancelAnimationFrame(repaintFrame);
     try{reader.releaseLock()}catch{}
