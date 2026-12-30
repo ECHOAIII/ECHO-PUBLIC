@@ -2458,25 +2458,28 @@ async function generateReply(env, messages, context, options = {}) {
 
   if (typeof reply !== "string" || !reply.trim()) {
     const geminiDiagnostic = externalFallbackDiagnostic || {};
-    const geminiReasonMessage = geminiDiagnostic.reason === "http_error"
-      ? geminiDiagnostic.status === 401 || geminiDiagnostic.status === 403
-        ? "رفضت Google مفتاح Gemini أو صلاحية استخدام واجهة Gemini (HTTP " + geminiDiagnostic.status + ")."
-        : geminiDiagnostic.status === 429
-          ? "حصة Gemini أو معدل الطلبات وصل إلى الحد المتاح (HTTP 429)."
-          : geminiDiagnostic.status === 400
-            ? "Google رفضت صيغة طلب Gemini (HTTP 400). راجع تفاصيل الخطأ في سجلات Cloudflare."
-            : "خدمة Gemini أعادت خطأ HTTP " + geminiDiagnostic.status + ". راجع سجلات Cloudflare للتفاصيل."
-      : geminiDiagnostic.reason === "network_error"
-        ? "تعذر الاتصال بخدمة Gemini بسبب مشكلة شبكة أو مهلة اتصال."
-        : geminiDiagnostic.reason === "empty_candidate"
-          ? "Gemini استقبل الطلب لكنه لم يُرجع نصًا؛ سبب الإنهاء: " + (geminiDiagnostic.finishReason || "غير محدد") + "."
-          : geminiDiagnostic.reason === "invalid_turn_sequence"
-            ? "تعذر تجهيز سجل المحادثة بصيغة Gemini المطلوبة."
-            : "Gemini الاحتياطي غير متاح حاليًا.";
-    const failure = quotaExhausted && externalFallbackFailureReason === "missing_api_key"
-      ? { code: "gemini_fallback_not_configured", status: 503, message: "انتهت حصة Cloudflare، ولم يُضبط مفتاح Gemini الاحتياطي على الخادم." }
+    const groqDiagnostic = groqFallbackDiagnostic || {};
+    const providerReasonMessage = groqDiagnostic.reason === "http_error"
+      ? groqDiagnostic.status === 401 || groqDiagnostic.status === 403
+        ? "Groq رفض مفتاح API أو صلاحية الاستخدام (HTTP " + groqDiagnostic.status + ")."
+        : groqDiagnostic.status === 429
+          ? "وصل Groq إلى حد الطلبات أو الحصة المتاحة (HTTP 429)."
+          : "خدمة Groq أعادت خطأ HTTP " + groqDiagnostic.status + "."
+      : groqDiagnostic.reason === "network_error"
+        ? "تعذر الاتصال بخدمة Groq بسبب مشكلة شبكة أو مهلة اتصال."
+        : geminiDiagnostic.reason === "http_error"
+          ? geminiDiagnostic.status === 401 || geminiDiagnostic.status === 403
+            ? "رفضت Google مفتاح Gemini أو صلاحية استخدام واجهة Gemini (HTTP " + geminiDiagnostic.status + ")."
+            : geminiDiagnostic.status === 429
+              ? "حصة Gemini أو معدل الطلبات وصل إلى الحد المتاح (HTTP 429)."
+              : "خدمة Gemini أعادت خطأ HTTP " + geminiDiagnostic.status + "."
+          : geminiDiagnostic.reason === "network_error"
+            ? "تعذر الاتصال بخدمة Gemini بسبب مشكلة شبكة أو مهلة اتصال."
+            : "لم يتمكن أي مزود احتياطي من إكمال الطلب.";
+    const failure = quotaExhausted && externalFallbackFailureReason === "missing_all_external_api_keys"
+      ? { code: "external_fallbacks_not_configured", status: 503, message: "انتهت حصة Cloudflare، ولم يتم ضبط مفاتيح Gemini أو Groq الاحتياطية على الخادم." }
       : quotaExhausted && externalFallbackFailureReason
-        ? { code: "gemini_fallback_unavailable", status: 503, message: "انتهت حصة Cloudflare. " + geminiReasonMessage }
+        ? { code: "external_fallbacks_unavailable", status: 503, message: "انتهت حصة Cloudflare. " + providerReasonMessage }
         : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
     emitOperationalMetric("generation_failed", {
       requestId: options.requestId || null,
