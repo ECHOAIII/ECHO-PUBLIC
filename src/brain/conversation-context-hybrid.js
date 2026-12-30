@@ -1,5 +1,5 @@
 // Layer 1: conversational context and reference continuity.
-const clean = value => String(value ?? "").replace(/\\s+/g, " ").trim().slice(0, 1200);
+const clean = value => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 1200);
 export function buildConversationContextHybrid({ text = "", conversation = [] } = {}) {
   const turns = Array.isArray(conversation) ? conversation.slice(-7) : [];
   const lastAssistant = [...turns].reverse().find(turn => turn?.role === "assistant");
@@ -10,5 +10,5 @@ export function buildConversationContextHybrid({ text = "", conversation = [] } 
     "الرسالة الحالية: " + clean(text),
     lastUser ? "آخر طلب سابق ذي صلة: " + clean(lastUser.content) : "",
     lastAssistant ? "آخر رد سابق: " + clean(lastAssistant.content) : ""
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
 }
