@@ -1,11 +1,12 @@
 // Output-language integrity guard for accidental script contamination.
 // Prompt guidance is always applied; deterministic cleanup only targets clearly
 // unexpected CJK/private-use/replacement characters when the user did not supply CJK.
-const CJK = /[\\u3040-\\u30FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uAC00-\\uD7AF]/gu;
-const CJK_ONE = /[\\u3040-\\u30FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uAC00-\\uD7AF]/u;
-const CORRUPTION = /[\\uFFFD\\uE000-\\uF8FF\\u{F0000}-\\u{FFFFD}\\u{100000}-\\u{10FFFD}]/gu;\nconst CORRUPTION_ONE = /[\\uFFFD\\uE000-\\uF8FF\\u{F0000}-\\u{FFFFD}\\u{100000}-\\u{10FFFD}]/u;
-const ARABIC = /[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]/u;
-const LATIN = /[A-Za-z\\u00C0-\\u024F]/u;
+const CJK = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/gu;
+const CJK_ONE = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/u;
+const CORRUPTION = /[\uFFFD\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
+const CORRUPTION_ONE = /[\uFFFD\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/u;
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u;
+const LATIN = /[A-Za-z\u00C0-\u024F]/u;
 
 export function buildOutputLanguageIntegrityInstruction({ userText = "", voiceMode = false } = {}) {
   const source = String(userText || "");
@@ -26,7 +27,7 @@ export function buildOutputLanguageIntegrityInstruction({ userText = "", voiceMo
     "لا تحاول إظهار التفكير الداخلي أو أسماء أدوار النماذج أو شذرات مخرجات وسيطة. أرسل جواباً نهائياً مترابطاً فقط.",
     "إذا تعذر فهم جزء من المصدر أو التحقق من مصطلح، اشرح ذلك بلغة الإجابة بدلاً من تخمين رموز أو كلمات.",
     voiceMode ? "اجعل النص المنطوق والنص المكتوب باللغة نفسها، مع نطق المصطلحات الأجنبية الضرورية فقط." : "راجع اتساق لغة الرد ونظام الكتابة قبل الإرسال."
-  ].join("\\n");
+  ].join("\n");
 }
 
 export function sanitizeUnexpectedOutput(text, userText = "") {
@@ -37,7 +38,7 @@ export function sanitizeUnexpectedOutput(text, userText = "") {
   const cjkMatches = value.match(CJK) || [];
   const corruptionMatches = value.match(CORRUPTION) || [];
   const removed = cjkMatches.length + corruptionMatches.length;
-  const cleaned = value.replace(CJK, " ").replace(CORRUPTION, "").replace(/[ \\t]{2,}/g, " ").replace(/ *\\n */g, "\\n").trim();
+  const cleaned = value.replace(CJK, " ").replace(CORRUPTION, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").trim();
   const severe = removed >= 12 || (value.length >= 30 && removed / value.length > 0.12);
   return {
     text: severe ? "تعذر تكوين رد واضح بسبب خلل في النص الناتج. أعد إرسال طلبك للمحاولة مرة أخرى." : cleaned,
