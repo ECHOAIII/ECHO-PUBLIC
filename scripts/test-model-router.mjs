@@ -14,7 +14,8 @@ import {
   extractModelReply,
   resolveCentralModelRoute,
   generateWithGeminiFallback,
-  generateWithGroqFallback
+  generateWithGroqFallback,
+  generateWithOpenRouterFallback
 } from "../worker-cloudflare-editor.js";
 
 assert.equal(getReasoningEffort("ما عاصمة مصر؟"), "medium");
@@ -291,6 +292,46 @@ const failedGroqReply = await generateWithGroqFallback(
 assert.equal(failedGroqReply, "", "Groq quota errors must fail safely without fabricated output.");
 assert.equal(failedGroqDiagnostic.reason, "http_error");
 assert.equal(failedGroqDiagnostic.status, 429);
+
+
+assert.equal(await generateWithOpenRouterFallback({}, conversation), "", "OpenRouter fallback must remain inactive without its API key.");
+let openRouterRequest = null;
+let openRouterDiagnostic = null;
+const openRouterReply = await generateWithOpenRouterFallback(
+  { OPENROUTER_API_KEY: "test-openrouter-key" },
+  [
+    { role: "system", content: "System rules" },
+    { role: "user", content: "مرحبا" },
+    { role: "assistant", content: "أهلاً" },
+    { role: "user", content: "كيف حالك؟" }
+  ],
+  {
+    onDiagnostic: value => { openRouterDiagnostic = value; },
+    fetchImpl: async (url, init) => {
+      openRouterRequest = { url, init, body: JSON.parse(init.body) };
+      return Response.json({ choices: [{ message: { content: "أنا بخير." } }] });
+    }
+  }
+);
+assert.equal(openRouterReply, "أنا بخير.");
+assert.equal(openRouterRequest.url, "https://openrouter.ai/api/v1/chat/completions");
+assert.equal(openRouterRequest.init.headers.Authorization, "Bearer test-openrouter-key");
+assert.equal(openRouterRequest.body.model, "openrouter/free");
+assert.equal(openRouterRequest.body.provider.allow_fallbacks, false, "OpenRouter must not route this free fallback to paid providers.");
+assert.deepEqual(openRouterRequest.body.messages.map(item => item.role), ["system", "user", "assistant", "user"]);
+assert.equal(openRouterDiagnostic.reason, "ok");
+let failedOpenRouterDiagnostic = null;
+const failedOpenRouterReply = await generateWithOpenRouterFallback(
+  { OPENROUTER_API_KEY: "test-openrouter-key" },
+  conversation,
+  {
+    onDiagnostic: value => { failedOpenRouterDiagnostic = value; },
+    fetchImpl: async () => Response.json({ error: { code: 429, message: "rate limit" } }, { status: 429 })
+  }
+);
+assert.equal(failedOpenRouterReply, "");
+assert.equal(failedOpenRouterDiagnostic.reason, "http_error");
+assert.equal(failedOpenRouterDiagnostic.status, 429);
 
 const workerSource = readFileSync(fileURLToPath(new URL("../worker-cloudflare-editor.js", import.meta.url)), "utf8");
 assert.ok(workerSource.includes('const automaticSpecialistReview = env.ECHO_ENABLE_SPECIALISTS === "true" && !voiceMode') && workerSource.includes('cognitionPlan.complexity === "high"'), "Specialist fan-out must be explicitly enabled to protect first-token latency.");
