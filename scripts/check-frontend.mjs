@@ -64,22 +64,10 @@ for (const [name, start, end] of authenticatedFlows) {
   }
 }
 if (!html.includes("const fileBuffer=await file.arrayBuffer()") || html.includes("const dataUrl=await dataUrl(file)")) {
-  throw new Error("Cloud uploads must encode file bytes without a shadowed dataUrl binding.");
+  throw new Error("Cloud uploads must encode file bytes without a shadowed or missing data URL helper.");
 }
-if (html.includes("حتى 5MB لكل ملف")) {
-  throw new Error("The obsolete per-file size note must not appear in the composer.");
-}
-for (const localProcessor of ["createEchoOcrWorker", "ocrImageSourceDetailed", "extractFile(file)", "tesseract_local_ar_en", "browser_parser"]) {
-  if (html.includes(localProcessor)) throw new Error("Local file analysis code must not be used: " + localProcessor);
-}
-if (!html.includes('cloudPost("/files/analyze-images"') || !html.includes('cloudPost("/files/extract-text"')) {
-  throw new Error("Image batches and documents must be analyzed by ECHO cloud endpoints only.");
-}
-if (!html.includes("visual.ocrText") || !html.includes("النص المستخرج والتحقق البصري السحابي")) {
-  throw new Error("Image attachments must include cloud OCR output when text is detected.");
-}
-if (!html.includes("echoNotify(visual.ocrWarning)")) {
-  throw new Error("Cloud OCR quota warning must be shown directly to the user.");
+if (!html.includes('cloudPost("/files/upload"') || !html.includes("if(file.size>5*1024*1024)")) {
+  throw new Error("Cloud file upload must use the authenticated endpoint and enforce its documented size limit.");
 }
 if (!html.includes("function echoConfirm(") || !html.includes("function echoPrompt(")) {
   throw new Error("ECHO in-app confirmation and prompt dialogs are missing.");
