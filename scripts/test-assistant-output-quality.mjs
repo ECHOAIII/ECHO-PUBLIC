@@ -26,6 +26,7 @@ assert.ok(repaired.text.includes("قولي براحتك"));
 
 const code = "مثال: \x60UITextView\x60 و\x60\x60\x60swift\nlet label = \"UILabel()\";\n\x60\x60\x60";
 assert.equal(repairAssistantText(code, "اشرح UITextView").text, code);
+assert.equal(repairAssistantText("استخدم UITextView لعرض النص.", "اشرح لي واجهة iOS").text, "استخدم UITextView لعرض النص.");
 assert.equal(assessAssistantOutput("رد عربي واضح.", "اهلا").needsRepair, false);
 assert.ok(buildAssistantOutputQualityInstruction({userText:"اهلا"}).includes("لا تدمج كلمتين"));
 console.log("ECHO assistant output quality tests passed.");
