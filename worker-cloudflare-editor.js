@@ -4423,3 +4423,5 @@ export {
 // [deploy-echo-api] Publish context-aware deterministic conversational follow-up handling.
 // [deploy-echo-api] Publish deterministic ECHO identity response
 // [deploy-echo-api] Publish SSE heartbeat and interrupted-stream recovery
+
+// [deploy-echo-api] Publish authenticated-session no-repeat Turnstile flow and streaming fallback.
