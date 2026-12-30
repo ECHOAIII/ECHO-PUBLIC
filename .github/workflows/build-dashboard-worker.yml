@@ -66,6 +66,9 @@ jobs:
       - name: Test streaming and cloud voice frontend contracts
         run: node scripts/test-streaming-voice-contract.mjs
 
+      - name: Test 100 hybrid voice response correction
+        run: node scripts/test-voice-response-correction-hundred.mjs
+
       - name: Test authenticated Evolution repair status bridge
         run: node scripts/test-evolution-repair-status.mjs
 
