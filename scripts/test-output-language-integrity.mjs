@@ -26,6 +26,8 @@ const sourceCjk="اشرح معنى 你好 بالمصري";
 const sourcePreserved=sanitizeUnexpectedOutput("كلمة 你好 معناها مرحباً، والرمز こんにちは غير مطلوب.",sourceCjk);
 assert.ok(sourcePreserved.text.includes("你好"));
 assert.ok(!sourcePreserved.text.includes("こんにちは"));
+const repeatedSourceCharacter=sanitizeUnexpectedOutput("النص 你你你 غير مطلوب.", "اشرح معنى 你");
+assert.ok(!repeatedSourceCharacter.text.includes("你你你"));
 
 const explicitChinese="اكتب الرد بالصيني: مرحباً";
 assert.equal(detectOutputLanguageIntent(explicitChinese).requestedCjk,true);
