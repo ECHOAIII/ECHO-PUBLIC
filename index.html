@@ -3853,6 +3853,9 @@ async function requestReply(prepared){
     if(ev==="delta"&&typeof data.text==="string"){
      msg.content+=data.text;repaint();
      if(voiceStreaming)queueVoiceStreamSpeech(data.text,false);
+    }else if(ev==="replace"&&typeof data.text==="string"){
+     msg.content=data.text;repaint();
+     if(voiceStreaming){resetVoiceStreamSpeech(true);queueVoiceStreamSpeech(data.text,true);}
     }else if(ev==="done"){
      doneData=data;
      if(voiceStreaming)queueVoiceStreamSpeech("",true);
