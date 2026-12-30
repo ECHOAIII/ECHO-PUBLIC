@@ -13,7 +13,8 @@ import {
   classifyModelGenerationFailure,
   extractModelReply,
   resolveCentralModelRoute,
-  generateWithGeminiFallback
+  generateWithGeminiFallback,
+  generateWithGroqFallback
 } from "../worker-cloudflare-editor.js";
 
 assert.equal(getReasoningEffort("ما عاصمة مصر؟"), "medium");
@@ -231,6 +232,45 @@ await generateWithGeminiFallback(
 assert.equal(rejectedGeminiDiagnostic.reason, "http_error");
 assert.equal(rejectedGeminiDiagnostic.status, 403);
 assert.equal(rejectedGeminiDiagnostic.googleStatus, "PERMISSION_DENIED");
+
+
+assert.equal(await generateWithGroqFallback({}, conversation), "", "Groq fallback must remain inactive without its API key.");
+let groqRequest = null;
+let groqDiagnostic = null;
+const groqFallbackReply = await generateWithGroqFallback(
+  { GROQ_API_KEY: "test-groq-key" },
+  [
+    { role: "system", content: "System rules" },
+    { role: "user", content: "مرحبا" },
+    { role: "assistant", content: "أهلاً" },
+    { role: "user", content: "كيف حالك؟" }
+  ],
+  {
+    onDiagnostic: value => { groqDiagnostic = value; },
+    fetchImpl: async (url, init) => {
+      groqRequest = { url, init, body: JSON.parse(init.body) };
+      return Response.json({ choices: [{ message: { content: "أنا بخير، شكرًا لك." } }] });
+    }
+  }
+);
+assert.equal(groqFallbackReply, "أنا بخير، شكرًا لك.");
+assert.equal(groqRequest.url, "https://api.groq.com/openai/v1/chat/completions");
+assert.equal(groqRequest.init.headers.Authorization, "Bearer test-groq-key");
+assert.equal(groqRequest.body.model, "openai/gpt-oss-120b");
+assert.deepEqual(groqRequest.body.messages.map(item => item.role), ["system", "user", "assistant", "user"]);
+assert.equal(groqDiagnostic.reason, "ok");
+let failedGroqDiagnostic = null;
+const failedGroqReply = await generateWithGroqFallback(
+  { GROQ_API_KEY: "test-groq-key" },
+  conversation,
+  {
+    onDiagnostic: value => { failedGroqDiagnostic = value; },
+    fetchImpl: async () => Response.json({ error: { code: "rate_limit_exceeded" } }, { status: 429 })
+  }
+);
+assert.equal(failedGroqReply, "", "Groq quota errors must fail safely without fabricated output.");
+assert.equal(failedGroqDiagnostic.reason, "http_error");
+assert.equal(failedGroqDiagnostic.status, 429);
 
 const workerSource = readFileSync(fileURLToPath(new URL("../worker-cloudflare-editor.js", import.meta.url)), "utf8");
 assert.ok(workerSource.includes('const automaticSpecialistReview = env.ECHO_ENABLE_SPECIALISTS === "true" && !voiceMode') && workerSource.includes('cognitionPlan.complexity === "high"'), "Specialist fan-out must be explicitly enabled to protect first-token latency.");
