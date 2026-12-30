@@ -1759,6 +1759,39 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
       "@cf/qwen/qwen3.8-27b",
       MODEL
     ];
+  } else if (taskTags.has("files")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-120b",
+      "@cf/qwen/qwen3.8-27b",
+      MODEL
+    ];
+  } else if (taskTags.has("data")) {
+    preferredIds = [
+      "@cf/qwen/qwen2.5-coder-32b-instruct",
+      "@cf/openai/gpt-oss-120b",
+      REASONING_MODEL,
+      MODEL
+    ];
+  } else if (taskTags.has("teaching")) {
+    preferredIds = [
+      MODEL,
+      "@cf/qwen/qwen3.8-27b",
+      "@cf/mistralai/mistral-small-3.1-24b-instruct"
+    ];
+  } else if (taskTags.has("translation")) {
+    preferredIds = [
+      MODEL,
+      "@cf/mistralai/mistral-small-3.1-24b-instruct",
+      "@cf/qwen/qwen3.8-27b"
+    ];
+  } else if (taskTags.has("planning")) {
+    preferredIds = [
+      REASONING_MODEL,
+      "@cf/openai/gpt-oss-120b",
+      "@cf/qwen/qwen3.8-27b",
+      MODEL
+    ];
   } else if (taskTags.has("fast")) {
     preferredIds = [
       MODEL,
