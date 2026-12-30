@@ -3786,7 +3786,7 @@ async function requestReply(prepared){
    sessionToken,
    memoryConsent:true, // Automatic memory retrieval and background extraction; sensitive candidates remain filtered server-side.
 
-   stream:(prepared.attachments||[]).length===0&&!(prepared.images||[]).length
+   stream:false
   };
   if(voiceMode){body.voiceMode=true;if(voiceLastLanguage!=="und"){body.voiceLanguage=voiceLastLanguage;body.voiceDialect=voiceLastDialect;}}
   if(chat.conversationId)body.conversationId=chat.conversationId;
