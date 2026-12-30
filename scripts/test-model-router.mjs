@@ -5,6 +5,7 @@ import {
   getReasoningEffort,
   getModelRoutingText,
   classifyModelTask,
+  getCentralRouteTask,
   selectModelRoute,
   getModelRequestOptions,
   isGlobalQuotaError,
@@ -36,6 +37,12 @@ const planningTags = classifyModelTask("ضع خطة وجدول للمشروع");
 assert.equal(planningTags.has("planning"), true);
 const dataTags = classifyModelTask("حلل بيانات وإحصائيات المبيعات");
 assert.equal(dataTags.has("data"), true);
+
+assert.equal(getCentralRouteTask("استخرج محتويات ملف PDF"), "files");
+assert.equal(getCentralRouteTask("حلل بيانات وإحصائيات المبيعات"), "data");
+assert.equal(getCentralRouteTask("علمني Java خطوة بخطوة"), "teaching");
+assert.equal(getCentralRouteTask("ترجم هذا النص إلى الإنجليزية"), "translation");
+assert.equal(getCentralRouteTask("ضع خطة وجدول للمشروع"), "planning");
 
 const fileRoute = selectModelRoute("استخرج محتويات ملف PDF وملف Excel");
 assert.equal(fileRoute.primary, "@cf/google/gemma-4-26b-a4b-it");
