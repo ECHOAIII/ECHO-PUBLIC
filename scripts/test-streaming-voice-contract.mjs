@@ -9,6 +9,9 @@ assert.ok(worker.includes("getModelRequestOptions(model,streamMessages,route.rea
 assert.ok(worker.includes('if(!streamVoiceMode && env.ECHO_ENABLE_SPECIALISTS === "true"'));
 assert.ok(worker.includes("streamSpecialistRoles"));
 assert.ok(worker.includes("stream:true"));
+assert.ok(worker.includes("const heartbeat=setInterval("));
+assert.ok(worker.includes("clearInterval(heartbeat)"));
+assert.ok(frontend.includes("if(target.messages[target.messages.length-1]===msg)target.messages.pop();"));
 assert.ok(frontend.includes('fetch(API_URL+"/voice/synthesize"'));
 assert.ok(frontend.includes('stream:(prepared.attachments||[]).length===0&&!(prepared.images||[]).length'));
 assert.ok(frontend.includes("queueVoiceStreamSpeech(data.text,false)"));
