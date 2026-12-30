@@ -2438,6 +2438,7 @@ async function generateReply(env, messages, context, options = {}) {
   let externalFallbackFailureReason = null;
   let externalFallbackDiagnostic = null;
   let groqFallbackDiagnostic = null;
+  let openRouterFallbackDiagnostic = null;
   if (quotaExhausted) {
     if (env.GEMINI_API_KEY) {
       modelAttempts++;
@@ -2508,11 +2509,10 @@ async function generateReply(env, messages, context, options = {}) {
     }
 
     if (!externalFallbackUsed && env.OPENROUTER_API_KEY) {
-      let openRouterDiagnostic = null;
       modelAttempts++;
       const openRouterReply = await generateWithOpenRouterFallback(env, conversation, {
         voiceMode,
-        onDiagnostic: diagnostic => { openRouterDiagnostic = diagnostic; }
+        onDiagnostic: diagnostic => { openRouterFallbackDiagnostic = diagnostic; }
       });
       const openRouterGuard = sanitizeUnexpectedOutput(openRouterReply, lastUserMessage?.content || "");
       if (openRouterGuard.text && !openRouterGuard.blocked) {
@@ -2527,15 +2527,15 @@ async function generateReply(env, messages, context, options = {}) {
           durationMs: Date.now() - generationStartedAt
         });
       } else {
-        externalFallbackFailureReason = openRouterDiagnostic?.reason || "provider_unavailable";
+        externalFallbackFailureReason = openRouterFallbackDiagnostic?.reason || "provider_unavailable";
         emitOperationalMetric("provider_fallback_failed", {
           requestId: options.requestId || null,
           fromProvider: env.GROQ_API_KEY ? "groq" : (env.GEMINI_API_KEY ? "google_gemini" : "cloudflare_workers_ai"),
           toProvider: "openrouter_free",
           configured: true,
           reason: externalFallbackFailureReason,
-          httpStatus: openRouterDiagnostic?.status || null,
-          providerCode: openRouterDiagnostic?.providerCode || null
+          httpStatus: openRouterFallbackDiagnostic?.status || null,
+          providerCode: openRouterFallbackDiagnostic?.providerCode || null
         });
       }
     } else if (!externalFallbackUsed && !env.OPENROUTER_API_KEY) {
