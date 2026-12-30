@@ -12,10 +12,10 @@ const ROLES=Object.freeze([
 "Academic and professional register switch","Sensitive topic tact and restraint","Religious expression without assumptions","Regional vocabulary alternatives when ambiguous","Meaning preservation during dialect conversion",
 "Consistency across long conversations","Egyptian spelling readability","Arabic grammar and proofreading coordination","Final naturalness and clarity review","Truthfulness and no invented personal experience"
 ]);
-const RX=/(?:[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF])/u;
+const RX=/(?:[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF])/u;
 const FORMAL=/(?:بحث علمي|صياغة رسمية|خطاب رسمي|عقد|مذكرة قانونية|ورقة أكاديمية|academic paper|formal letter|legal memo)/iu;
 const EGYPTIAN=/(?:إزاي|ازاي|عايز|عاوز|عاوزة|عايزة|مش|مفيش|ليه|كده|دلوقتي|لسه|أوي|قوي|بص|طب|تمام|ماشي|خلينا|احنا|إحنا|بتاع|بتاعة|هعمل|هنعمل|هتعمل|كلام مصري|بالعامية|مصري|egyptian arabic|masri)/iu;
-const clean=v=>String(v??"").replace(/[\\u0000-\\u001f]/g," ").replace(/\\s+/g," ").trim().slice(0,5000);
+const clean=v=>String(v??"").replace(/[\u0000-\u001f]/g," ").replace(/\\s+/g," ").trim().slice(0,5000);
 export function detectEgyptianConversationMode(text=""){
  const value=clean(text);
  if(!RX.test(value))return {enabled:false,mode:"other"};
