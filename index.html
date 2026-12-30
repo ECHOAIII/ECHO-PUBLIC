@@ -3225,17 +3225,13 @@ function formatCloudSize(value){
  return n<1024*1024?(n/1024).toFixed(1)+" KB":(n/1024/1024).toFixed(2)+" MB";
 }
 async function cloudPost(path,payload){
- const token=await waitForTurnstile();
- if(!token)throw Error("أكمل التحقق الأمني أولًا.");
- try{
-  const response=await fetch(API_URL+path,{
-   method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({...payload,sessionToken,turnstileToken:token})
-  });
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw Error(data.error||"فشل طلب التخزين السحابي.");
-  return data;
- }finally{resetTurnstile()}
+ const response=await fetch(API_URL+path,{
+  method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},
+  body:JSON.stringify({...payload,sessionToken})
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw Error(data.error||"فشل طلب التخزين السحابي.");
+ return data;
 }
 async function uploadFileToCloud(file){
  if(file.size>5*1024*1024)throw Error("الملف "+file.name+" أكبر من 5 ميجابايت.");
@@ -3679,11 +3675,9 @@ async function requestImageGeneration(prepared, prompt){
  const chat=current();if(!chat)throw Error("المحادثة غير موجودة");
  showTyping();
  try{
-  const token=await waitForTurnstile();
-  if(!token)throw Error("أكمل التحقق الأمني من Cloudflare ثم حاول مجددًا.");
   const response=await fetch(API_URL+"/images/generate",{
-   method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({prompt,images:prepared.images||[],imageGenerationConsent:true,turnstileToken:token,sessionToken,aspectRatio:"1:1"})
+   method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},
+   body:JSON.stringify({prompt,images:prepared.images||[],imageGenerationConsent:true,sessionToken,aspectRatio:"1:1"})
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||"تعذر إنشاء الصورة.");
@@ -3693,7 +3687,6 @@ async function requestImageGeneration(prepared, prompt){
   save();renderAll();
   return data.description||"تم إنشاء الصورة.";
  }catch(error){$("typing")?.remove();throw error}
- finally{resetTurnstile()}
 }
 
 async function sendMessage(){
@@ -3779,9 +3772,6 @@ async function requestReply(prepared){
  showTyping();
 
  try{
-  const token=await waitForTurnstile();
-  if(!token)throw Error("أكمل التحقق الأمني من Cloudflare ثم حاول مجددًا.");
-
   const messages=chat.messages.slice(-20).map(m=>({
    role:m.role==="assistant"?"assistant":"user",
    content:m.content||""
@@ -3793,7 +3783,6 @@ async function requestReply(prepared){
    attachments:prepared.attachments||[],
    images:prepared.images||[],
    imageAnalysisConsent:true, // Use configured Cloudflare Workers AI vision automatically; no paid-provider fallback.
-   turnstileToken:token,
    sessionToken,
    memoryConsent:true, // Automatic memory retrieval and background extraction; sensitive candidates remain filtered server-side.
 
@@ -3885,11 +3874,7 @@ async function requestReply(prepared){
     save();renderAll();
     if(error?.name==="AbortError")throw error;
     console.warn("ECHO stream interrupted; retrying once without streaming:",String(error?.message||error).slice(0,140));
-    resetTurnstile();
-    const retryToken=await waitForTurnstile();
-    if(!retryToken)throw Error("انقطع الاتصال أثناء الرد، وتعذر إكمال إعادة المحاولة الأمنية. اضغط إرسال مرة أخرى.");
     body.stream=false;
-    body.turnstileToken=retryToken;
     showTyping();
     const retryResponse=await fetch(API_URL+"/chat",{
      method:"POST",
@@ -3974,13 +3959,9 @@ let liveAuth="",liveInteraction="",liveConversationId=null,liveClosing=false;
 let liveStreams=new Map(),pendingUserTranscript="",liveReconnects=0;
 let activeVoiceAudio=null,activeVoiceObjectUrl="";
 let speechOutputToken=0;
-async function liveApi(path,data,secure=false){
- let challenge="";
- if(secure){challenge=await waitForTurnstile();if(!challenge)throw Error("أكمل التحقق الأمني أولًا")}
- try{
-  const r=await fetch(API_URL+path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify({...data,...(secure?{turnstileToken:challenge}:{})})});
-  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر الاتصال بخدمة الصوت");return d;
- }finally{if(secure)resetTurnstile()}
+async function liveApi(path,data){
+ const r=await fetch(API_URL+path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+sessionToken},body:JSON.stringify(data)});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر الاتصال بخدمة الصوت");return d;
 }
 async function loadVoiceProviders(){
  if(voiceProviders)return voiceProviders;
@@ -4730,17 +4711,7 @@ load();
 setupVoice();
 initializeEchoAccount();
 
-/* TURNSTILE LOAD */
-const turnstileInitTimer=setInterval(()=>{
- if(window.turnstile){
-  initTurnstile();
-  if(widgetId!==null)clearInterval(turnstileInitTimer);
- }
-},400);
-setTimeout(()=>{
- clearInterval(turnstileInitTimer);
- if(widgetId===null)setTurnstileHelp("لم يتم تحميل Cloudflare Turnstile. تحقق من الاتصال.");
-},30000);
+/* Turnstile loads only when creating or recovering an account. */
 </script>
 </body>
 </html>
