@@ -2188,6 +2188,7 @@ var ARABIC_GLUE_PATTERNS = [
   /(?:قول|قولي|قوليلي|ابعت|ابعث|اكتب|احكي)(?:لي|لنا|بردك|براحتك|التفاصيل)/u,
   /(?:مش|ما|لا)(?:عارف|فاهم|محتاج|تقدر|ينفع|عندك)/u
 ];
+var TECHNICAL_REQUEST = /(?:برمج|كود|شفرة|تطبيق|واجهة|iOS|Swift|UIKit|React|JavaScript|Python|API|مكوّن|مكون)/iu;
 var GREETING = /^(?:(?:السلام\s+عليكم(?:\s+ورحمة\s+الله(?:\s+وبركاته)?)?)|(?:أهلا|اهلا|أهلًا|اهلًا|مرحبا|مرحبًا|هاي|هلا|صباح\s+الخير|مساء\s+الخير|hello|hi|hey|good\s+morning|good\s+evening))(?:\s*[!.،؟]*)$/iu;
 function maskProtected(value) {
   const spans = [];
@@ -2216,7 +2217,7 @@ function repairAssistantText(value, userText = "") {
   const masked = maskProtected(original);
   let text = masked.text.normalize("NFC").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n");
   const userSource = String(userText ?? "");
-  if (!/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource)) {
+  if (!/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource) && !TECHNICAL_REQUEST.test(userSource)) {
     text = text.replace(UI_TOKEN, "");
   }
   const safeArabicCorrections = [
@@ -2242,7 +2243,7 @@ function assessAssistantOutput(value, userText = "") {
   const prose = masked.text;
   const userSource = String(userText ?? "");
   const uiPattern = /\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/gu;
-  const uiLeaks = uiPattern.test(prose) && !/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource);
+  const uiLeaks = uiPattern.test(prose) && !/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource) && !TECHNICAL_REQUEST.test(userSource);
   let glueCount = 0;
   for (const pattern of ARABIC_GLUE_PATTERNS) if (pattern.test(prose)) glueCount++;
   const punctuationRuns = (prose.match(/[،؛:!?؟][^\s\n]/gu) || []).length;
