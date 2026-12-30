@@ -2156,6 +2156,95 @@ export async function generateWithGroqFallback(env, conversation, options = {}) 
   return text.trim().slice(0, 30000);
 }
 
+
+/**
+ * OpenRouter's free-model router is the last optional text fallback.
+ * The request is pinned to free routing; it is never called on normal success.
+ */
+export async function generateWithOpenRouterFallback(env, conversation, options = {}) {
+  const report = value => {
+    if (typeof options.onDiagnostic === "function") {
+      try { options.onDiagnostic(value); } catch {}
+    }
+  };
+  if (!env?.OPENROUTER_API_KEY) {
+    report({ reason: "missing_api_key" });
+    return "";
+  }
+  if (!Array.isArray(conversation)) {
+    report({ reason: "invalid_conversation" });
+    return "";
+  }
+  const messages = [];
+  for (const message of conversation) {
+    if (!message || !["system", "user", "assistant"].includes(message.role) ||
+        typeof message.content !== "string" || !message.content.trim()) continue;
+    const content = message.content.slice(0, 24000);
+    const previous = messages[messages.length - 1];
+    if (previous?.role === message.role) previous.content += "\n\n" + content;
+    else messages.push({ role: message.role, content });
+  }
+  if (!messages.some(message => message.role === "user") ||
+      messages[messages.length - 1]?.role !== "user") {
+    report({ reason: "invalid_turn_sequence" });
+    return "";
+  }
+  const encoder = new TextEncoder();
+  const system = messages.find(message => message.role === "system");
+  const latestUser = { ...messages[messages.length - 1], content: messages[messages.length - 1].content.slice(-16000) };
+  const history = messages.filter(message => message.role !== "system").slice(0, -1)
+    .slice(-8).map(message => ({ role: message.role, content: message.content.slice(-4000) }));
+  const buildBody = () => ({
+    model: "openrouter/free",
+    messages: [...(system ? [{ role: "system", content: system.content.slice(0, 12000) }] : []), ...history, latestUser],
+    temperature: 0.7,
+    max_tokens: options.voiceMode === true ? 1024 : 4096,
+    provider: { allow_fallbacks: false }
+  });
+  let requestBody = buildBody();
+  while (encoder.encode(JSON.stringify(requestBody)).byteLength > 96 * 1024 && history.length) {
+    history.shift();
+    requestBody = buildBody();
+  }
+  if (encoder.encode(JSON.stringify(requestBody)).byteLength > 96 * 1024) {
+    report({ reason: "request_too_large" });
+    return "";
+  }
+  const fetchImpl = options.fetchImpl || fetch;
+  let response;
+  try {
+    response = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + env.OPENROUTER_API_KEY,
+        "HTTP-Referer": "https://echoaiii.github.io/ECHO-PUBLIC/",
+        "X-Title": "ECHO AI"
+      },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(45000)
+    });
+  } catch (error) {
+    console.warn("ECHO OpenRouter fallback network request failed:", String(error?.name || "network_error"));
+    report({ reason: "network_error" });
+    return "";
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const providerCode = String(payload?.error?.code || payload?.error?.metadata?.provider_name || "").slice(0, 80);
+    report({ reason: "http_error", status: response.status, providerCode });
+    console.warn("ECHO OpenRouter fallback HTTP " + response.status + (providerCode ? " " + providerCode : ""));
+    return "";
+  }
+  const text = extractModelReply(payload);
+  if (typeof text !== "string" || !text.trim()) {
+    report({ reason: "empty_candidate" });
+    return "";
+  }
+  report({ reason: "ok" });
+  return text.trim().slice(0, 30000);
+}
+
 async function generateReply(env, messages, context, options = {}) {
   const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find(message => message.role === "user");
@@ -2342,8 +2431,8 @@ async function generateReply(env, messages, context, options = {}) {
     }
   }
 
-  // Workers AI models share one daily allowance. After a confirmed quota
-  // exhaustion, try independent providers in order: Gemini, then Groq.
+  // Workers AI models share one daily allowance. On confirmed exhaustion,
+  // try independent providers in order: Gemini, Groq, then OpenRouter free.
   // No external provider is called on the normal Workers AI success path.
   let externalFallbackUsed = false;
   let externalFallbackFailureReason = null;
@@ -2415,6 +2504,41 @@ async function generateReply(env, messages, context, options = {}) {
         });
       }
     } else if (!externalFallbackUsed && !env.GROQ_API_KEY) {
+      externalFallbackFailureReason = externalFallbackFailureReason || "missing_all_external_api_keys";
+    }
+
+    if (!externalFallbackUsed && env.OPENROUTER_API_KEY) {
+      let openRouterDiagnostic = null;
+      modelAttempts++;
+      const openRouterReply = await generateWithOpenRouterFallback(env, conversation, {
+        voiceMode,
+        onDiagnostic: diagnostic => { openRouterDiagnostic = diagnostic; }
+      });
+      const openRouterGuard = sanitizeUnexpectedOutput(openRouterReply, lastUserMessage?.content || "");
+      if (openRouterGuard.text && !openRouterGuard.blocked) {
+        reply = openRouterGuard.text;
+        selectedModel = "openrouter:free";
+        externalFallbackUsed = true;
+        emitOperationalMetric("provider_fallback_completed", {
+          requestId: options.requestId || null,
+          fromProvider: env.GROQ_API_KEY ? "groq" : (env.GEMINI_API_KEY ? "google_gemini" : "cloudflare_workers_ai"),
+          toProvider: "openrouter_free",
+          voiceMode,
+          durationMs: Date.now() - generationStartedAt
+        });
+      } else {
+        externalFallbackFailureReason = openRouterDiagnostic?.reason || "provider_unavailable";
+        emitOperationalMetric("provider_fallback_failed", {
+          requestId: options.requestId || null,
+          fromProvider: env.GROQ_API_KEY ? "groq" : (env.GEMINI_API_KEY ? "google_gemini" : "cloudflare_workers_ai"),
+          toProvider: "openrouter_free",
+          configured: true,
+          reason: externalFallbackFailureReason,
+          httpStatus: openRouterDiagnostic?.status || null,
+          providerCode: openRouterDiagnostic?.providerCode || null
+        });
+      }
+    } else if (!externalFallbackUsed && !env.OPENROUTER_API_KEY) {
       externalFallbackFailureReason = externalFallbackFailureReason || "missing_all_external_api_keys";
     }
   }
@@ -2506,7 +2630,7 @@ async function generateReply(env, messages, context, options = {}) {
             ? "تعذر الاتصال بخدمة Gemini بسبب مشكلة شبكة أو مهلة اتصال."
             : "لم يتمكن أي مزود احتياطي من إكمال الطلب.";
     const failure = quotaExhausted && externalFallbackFailureReason === "missing_all_external_api_keys"
-      ? { code: "external_fallbacks_not_configured", status: 503, message: "انتهت حصة Cloudflare، ولم يتم ضبط مفاتيح Gemini أو Groq الاحتياطية على الخادم." }
+      ? { code: "external_fallbacks_not_configured", status: 503, message: "انتهت حصة Cloudflare، ولم يتم ضبط أي مفتاح لمزوّد احتياطي (Gemini أو Groq أو OpenRouter) على الخادم." }
       : quotaExhausted && externalFallbackFailureReason
         ? { code: "external_fallbacks_unavailable", status: 503, message: "انتهت حصة Cloudflare. " + providerReasonMessage }
         : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
