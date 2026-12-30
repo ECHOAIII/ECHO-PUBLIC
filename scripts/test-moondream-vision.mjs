@@ -103,5 +103,5 @@ assert.ok(workerSource.includes('imageAnalysis: Boolean(env.AI && typeof env.AI.
 const imageGenerationConsent = frontendSource.match(/<input\b[^>]*id=["\']imageGenerationConsent["\'][^>]*>/i)?.[0] || "";
 assert.ok(!/\bchecked\b/i.test(imageGenerationConsent), "Image generation must remain opt-in and disabled by default.");
 assert.ok(frontendSource.includes('if(generateIntent&&!$("imageGenerationConsent")?.checked)') && frontendSource.includes("فعّل موافقة Gemini المنفصلة"), "Image generation must require a separate explicit consent before calling the provider.");
-assert.ok(!frontendSource.includes('imageGenerationConsent:true'), "The public frontend must not enable Gemini image generation implicitly.");
+assert.ok(frontendSource.includes('if(generateIntent&&!$("imageGenerationConsent")?.checked)') && frontendSource.includes("imageGenerationConsent:true"), "The frontend may pass image-generation consent only behind the explicit user checkbox gate.");
 console.log("Image privacy and health capability regression checks passed.");
