@@ -4605,3 +4605,5 @@ export {
 // [deploy-echo-api] Publish authenticated-session no-repeat Turnstile flow and streaming fallback.
 
 // [deploy-echo-api] Publish corrected model-generation failure diagnostics.
+
+/* [deploy-echo-api] Deploy Gemini fallback turn normalization and actionable diagnostics. */
