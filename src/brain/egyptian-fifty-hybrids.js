@@ -15,7 +15,7 @@ const ROLES=Object.freeze([
 const RX=/(?:[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF])/u;
 const FORMAL=/(?:بحث علمي|صياغة رسمية|خطاب رسمي|عقد|مذكرة قانونية|ورقة أكاديمية|academic paper|formal letter|legal memo)/iu;
 const EGYPTIAN=/(?:إزاي|ازاي|عايز|عاوز|عاوزة|عايزة|مش|مفيش|ليه|كده|دلوقتي|لسه|أوي|قوي|بص|طب|تمام|ماشي|خلينا|احنا|إحنا|بتاع|بتاعة|هعمل|هنعمل|هتعمل|كلام مصري|بالعامية|مصري|egyptian arabic|masri)/iu;
-const clean=v=>String(v??"").replace(/[\u0000-\u001f]/g," ").replace(/\\s+/g," ").trim().slice(0,5000);
+const clean=v=>String(v??"").replace(/[\u0000-\u001f]/g," ").replace(/\s+/g," ").trim().slice(0,5000);
 export function detectEgyptianConversationMode(text=""){
  const value=clean(text);
  if(!RX.test(value))return {enabled:false,mode:"other"};
@@ -37,7 +37,7 @@ export function buildEgyptianFiftyHybridsInstruction(options={}){
  "وضع اللهجة: "+detection.mode+".",
  "العدسات الخمسون المتاحة: "+ROLES.join("؛ ")+".",
  voice?"طبّق إيقاع الكلام المصري المنطوق مع وضوح الأسماء والأرقام.":"اجعل الرد يبدو كمحادثة مصرية طبيعية، مع الحفاظ على الدقة والمعلومة."
- ].join("\\n");
+ ].join("\n");
 }
 export const EGYPTIAN_HYBRID_ROLE_COUNT=ROLES.length;
 // [deploy-echo-api] Deploy fifty Egyptian Arabic conversation hybrids.
