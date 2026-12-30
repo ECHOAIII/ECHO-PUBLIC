@@ -3793,7 +3793,7 @@ async function requestReply(prepared){
 
   const response=await fetch(API_URL+"/chat",{
    method:"POST",
-   headers:{"Content-Type":"application/json"},
+   headers:{"Content-Type":"application/json","Accept":"application/json"},
    signal:controller.signal,
    body:JSON.stringify(body)
   });
@@ -3935,7 +3935,6 @@ async function requestReply(prepared){
   }
  }finally{
   controller=null;
-  resetTurnstile();
  }
 }
 
