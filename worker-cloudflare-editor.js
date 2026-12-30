@@ -4100,7 +4100,7 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
   await saveConversationMessages(env,visitorId,conversationId,userText,identityReply);
   const encoder=new TextEncoder();
   const identityStream=new ReadableStream({start(controller){
-   const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\\ndata: "+JSON.stringify(data)+"\\n\\n"));
+   const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
    emit("delta",{text:identityReply});
    emit("done",{conversationId,memorySaveQueued:false});
    controller.close();
