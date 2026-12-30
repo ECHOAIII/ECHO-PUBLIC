@@ -7,6 +7,7 @@ const ARABIC_GLUE_PATTERNS = [
   /(?:قول|قولي|قوليلي|ابعت|ابعث|اكتب|احكي)(?:لي|لنا|بردك|براحتك|التفاصيل)/u,
   /(?:مش|ما|لا)(?:عارف|فاهم|محتاج|تقدر|ينفع|عندك)/u
 ];
+const TECHNICAL_REQUEST = /(?:برمج|كود|شفرة|تطبيق|واجهة|iOS|Swift|UIKit|React|JavaScript|Python|API|مكوّن|مكون)/iu;
 const GREETING = /^(?:(?:السلام\s+عليكم(?:\s+ورحمة\s+الله(?:\s+وبركاته)?)?)|(?:أهلا|اهلا|أهلًا|اهلًا|مرحبا|مرحبًا|هاي|هلا|صباح\s+الخير|مساء\s+الخير|hello|hi|hey|good\s+morning|good\s+evening))(?:\s*[!.،؟]*)$/iu;
 
 function maskProtected(value) {
@@ -41,7 +42,7 @@ export function repairAssistantText(value, userText = "") {
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n");
   const userSource = String(userText ?? "");
-  if (!/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource)) {
+  if (!/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource) && !TECHNICAL_REQUEST.test(userSource)) {
     text = text.replace(UI_TOKEN, "");
   }
   const safeArabicCorrections = [
@@ -73,7 +74,7 @@ export function assessAssistantOutput(value, userText = "") {
   const prose = masked.text;
   const userSource = String(userText ?? "");
   const uiPattern = /\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/gu;
-  const uiLeaks = uiPattern.test(prose) && !/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource);
+  const uiLeaks = uiPattern.test(prose) && !/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource) && !TECHNICAL_REQUEST.test(userSource);
   let glueCount = 0;
   for (const pattern of ARABIC_GLUE_PATTERNS) if (pattern.test(prose)) glueCount++;
   const punctuationRuns = (prose.match(/[،؛:!?؟][^\s\n]/gu) || []).length;
