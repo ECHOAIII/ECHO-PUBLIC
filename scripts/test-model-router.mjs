@@ -121,7 +121,7 @@ const workerSource = readFileSync(fileURLToPath(new URL("../worker-cloudflare-ed
 assert.ok(workerSource.includes('const automaticSpecialistReview = env.ECHO_ENABLE_SPECIALISTS === "true" && !voiceMode') && workerSource.includes('cognitionPlan.complexity === "high"'), "Specialist fan-out must be explicitly enabled to protect first-token latency.");
 assert.ok(workerSource.includes('env.ECHO_ENABLE_SPECIALISTS === "true" && streamSpecialistRoles.length'), "Streaming specialist fan-out must be opt-in.");
 assert.ok(workerSource.includes("options.enableQualityReview === true"), "Second-pass quality review must be opt-in.");
-assert.ok(workerSource.includes("[...new Set([...preferredIds, ...remainingIds])].slice(0, 3)"), "Fallback chain must be capped at three models.");
+assert.ok(workerSource.includes("rankCapabilityModels(MODEL_REGISTRY, taskTags, preferredIds, 3)"), "Capability-aware routing must keep a bounded three-model fallback chain.");
 
 // Operational telemetry must remain content-free and expose end-to-end timings.
 assert.ok(workerSource.includes('function emitOperationalMetric(event, fields = {})'), "Structured operational telemetry helper is required.");
