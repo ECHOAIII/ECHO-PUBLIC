@@ -15,6 +15,7 @@ import { buildResponseInstruction } from "./src/brain/response-policy.js";
 import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multilingual-proofreading-fifty.js";
 import { buildEgyptianCorrectionEightyInstruction } from "./src/brain/egyptian-correction-eighty.js";
 import { buildOutputLanguageIntegrityInstruction, sanitizeOutputChunk, sanitizeUnexpectedOutput } from "./src/brain/output-language-integrity.js";
+import { getSimpleGreetingReply, buildAssistantOutputQualityInstruction, assessAssistantOutput, repairAssistantText } from "./src/brain/assistant-output-quality.js";
 import { buildEchoPersonalityInstruction } from "./src/brain/personality.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
@@ -1947,6 +1948,8 @@ function extractModelReply(result) {
 async function generateReply(env, messages, context, options = {}) {
   const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find(message => message.role === "user");
+  const simpleGreeting = getSimpleGreetingReply(lastUserMessage?.content || "");
+  if (simpleGreeting) return simpleGreeting;
   const cognitionPlan = options.cognitionPlan || planCognition({ text: lastUserMessage?.content || "", voiceMode });
   const agentPlan = options.agentPlan || planAgentTeam(cognitionPlan);
   const route = await resolveCentralModelRoute(env, lastUserMessage?.content || "", voiceMode, cognitionPlan);
@@ -1956,7 +1959,7 @@ async function generateReply(env, messages, context, options = {}) {
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildAdaptiveHybridStackInstruction({ text: lastUserMessage?.content || "", conversation: messages, cognitionPlan, voiceMode, memoryConsent: options.memoryConsent === true, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildMultilingualProofreadingFiftyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildEgyptianCorrectionEightyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildOutputLanguageIntegrityInstruction({ userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
+      content: SYSTEM_PROMPT + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildAdaptiveHybridStackInstruction({ text: lastUserMessage?.content || "", conversation: messages, cognitionPlan, voiceMode, memoryConsent: options.memoryConsent === true, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildMultilingualProofreadingFiftyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildEgyptianCorrectionEightyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildOutputLanguageIntegrityInstruction({ userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAssistantOutputQualityInstruction({ userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
     },
 
     ...messages.map(message => ({
@@ -2154,6 +2157,38 @@ async function generateReply(env, messages, context, options = {}) {
     });
   } else {
     reply = finalOutputGuard.text;
+  }
+
+  const qualityAssessment = assessAssistantOutput(reply, lastUserMessage?.content || "");
+  if (qualityAssessment.needsRepair) {
+    const repairModel = candidates.find(candidate => candidate !== selectedModel);
+    let repaired = false;
+    if (repairModel) {
+      try {
+        modelAttempts++;
+        const repairConversation = conversation.map(message => ({ ...message }));
+        repairConversation[0].content += "\n\nمراجعة نهائية إلزامية: أعد كتابة الإجابة كاملة بالعربية السليمة مع مسافات طبيعية بين الكلمات. احذف أي اسم مكوّن واجهة أو كلمة تصحيح برمجية تسربت إلى كلام عادي. لا تضف معلومات جديدة ولا تغيّر المعنى. أخرج الإجابة فقط.";
+        const repairResult = await env.AI.run(repairModel, getModelRequestOptions(repairModel, repairConversation, route.reasoningEffort, voiceMode));
+        const languageSafe = sanitizeUnexpectedOutput(extractModelReply(repairResult), lastUserMessage?.content || "");
+        const repairedQuality = assessAssistantOutput(languageSafe.text, lastUserMessage?.content || "");
+        if (languageSafe.text && !languageSafe.blocked && !repairedQuality.needsRepair) {
+          reply = languageSafe.text;
+          selectedModel = repairModel;
+          repaired = true;
+        }
+      } catch (repairError) {
+        console.warn("ECHO output quality fallback unavailable.");
+      }
+    }
+    if (!repaired) reply = repairAssistantText(reply, lastUserMessage?.content || "").text;
+    emitOperationalMetric("output_quality_repair", {
+      requestId: options.requestId || null,
+      issues: qualityAssessment.issues,
+      attempted: Boolean(repairModel),
+      succeeded: repaired
+    });
+  } else {
+    reply = repairAssistantText(reply, lastUserMessage?.content || "").text;
   }
 
   if (typeof reply !== "string" || !reply.trim()) {
@@ -4055,13 +4090,25 @@ evidenceLedger = buildEvidenceLedger({
 // SSE fast path: only uncomplicated text chats, with the regular JSON route as fallback.
 if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!taskPlan&&!cognitionPlan.qualityReviewRequired){
  const lastUser=[...trustedMessages].reverse().find(m=>m.role==="user");
+ const simpleGreeting=getSimpleGreetingReply(lastUser?.content||"");
+ if(simpleGreeting){
+  await saveConversationMessages(env,visitorId,conversationId,userText,simpleGreeting);
+  const encoder=new TextEncoder();
+  const greetingStream=new ReadableStream({start(controller){
+   const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
+   emit("delta",{text:simpleGreeting});
+   emit("done",{conversationId,memorySaveQueued:false});
+   controller.close();
+  }});
+  return new Response(greetingStream,{headers:{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no",...cors(origin)}});
+ }
  const streamVoiceMode=body.voiceMode===true;
   const route=await resolveCentralModelRoute(env,lastUser?.content||"",streamVoiceMode,cognitionPlan),model=route.models[0];
  if(model){
   const voiceLanguage=typeof body.voiceLanguage==="string"&&/^[a-z]{2,3}$/i.test(body.voiceLanguage)?body.voiceLanguage.toLowerCase():"";
   const voiceDialect=typeof body.voiceDialect==="string"&&/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect)?body.voiceDialect:"";
   const voiceStreamInstruction=streamVoiceMode?"\n\nهذه إجابة محادثة صوتية متدفقة. استخدم لغة المستخدم ولهجته المحددة إن توفرت، وابدأ مباشرة، واجعل الجمل طبيعية وسهلة النطق، ولا تضع جداول أو تنسيق Markdown معقدًا. لا تختصر الفكرة اختصارًا مخلًا."+(voiceLanguage?"\nلغة الكلام المكتشفة: "+voiceLanguage+".":"")+(voiceDialect?"\nاللهجة المكتشفة: "+voiceDialect+".":""):"";
-  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildEchoPersonalityInstruction({voiceMode:streamVoiceMode})+"\n\n"+buildAdaptiveHybridStackInstruction({text:lastUser?.content||"",conversation:trustedMessages,cognitionPlan,voiceMode:streamVoiceMode,memoryConsent,sources:evidenceLedger?.sources||[]})+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildResponseInstruction(cognitionPlan,{userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildMultilingualProofreadingFiftyInstruction({text:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildEgyptianCorrectionEightyInstruction({text:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildOutputLanguageIntegrityInstruction({userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)+voiceStreamInstruction},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
+  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildEchoPersonalityInstruction({voiceMode:streamVoiceMode})+"\n\n"+buildAdaptiveHybridStackInstruction({text:lastUser?.content||"",conversation:trustedMessages,cognitionPlan,voiceMode:streamVoiceMode,memoryConsent,sources:evidenceLedger?.sources||[]})+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildResponseInstruction(cognitionPlan,{userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildMultilingualProofreadingFiftyInstruction({text:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildEgyptianCorrectionEightyInstruction({text:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildOutputLanguageIntegrityInstruction({userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildAssistantOutputQualityInstruction({userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)+voiceStreamInstruction},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
   if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
   let streamSpecialists={used:false,roles:[],findings:[]};
   const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:streamVoiceMode,cognitionPlan,agentPlan});
@@ -4096,7 +4143,7 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
      const streamStartedAt=Date.now(),reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="",firstTokenMs=null,firstTokenEndToEndMs=null;
      const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
      let unexpectedScriptRemoved=0,streamRawChars=0,streamGuardBlocked=false,streamCodeFenceOpen=false,streamBacktickRun=0;const sourceUserText=lastUser?.content||"";const line=raw=>{const s=raw.trim();if(!s.startsWith("data:"))return;const v=s.slice(5).trim();if(!v||v==="[DONE]")return;try{const x=JSON.parse(v),t=typeof x.response==="string"?x.response:typeof x.choices?.[0]?.delta?.content==="string"?x.choices[0].delta.content:typeof x.choices?.[0]?.message?.content==="string"?x.choices[0].message.content:"";if(t&&!streamGuardBlocked){if(firstTokenMs===null){firstTokenMs=Date.now()-streamStartedAt;firstTokenEndToEndMs=Date.now()-requestStartedAt;}const wasInsideCode=streamCodeFenceOpen;for(const character of t){if(character.charCodeAt(0)===96){streamBacktickRun++;if(streamBacktickRun===3){streamCodeFenceOpen=!streamCodeFenceOpen;streamBacktickRun=0}}else streamBacktickRun=0}const preserveCode=wasInsideCode||streamCodeFenceOpen||t.includes("\x60");const safeChunk=preserveCode?t:sanitizeOutputChunk(t,sourceUserText);unexpectedScriptRemoved+=Math.max(0,[...t].length-[...safeChunk].length);streamRawChars+=[...t].length;full+=safeChunk;if(safeChunk)emit("delta",{text:safeChunk})}}catch{}};
-     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);const finalGuard=sanitizeUnexpectedOutput(full,sourceUserText);if(finalGuard.changed){full=finalGuard.text;emit("replace",{text:full})}const severeStreamContamination=unexpectedScriptRemoved>=8||(unexpectedScriptRemoved>=4&&streamRawChars>=24&&unexpectedScriptRemoved/streamRawChars>0.18);if((finalGuard.blocked||severeStreamContamination)&&route.models.find(candidate=>candidate!==model)){try{const repairModel=route.models.find(candidate=>candidate!==model);const repairMessages=streamMessages.map(m=>({...m}));repairMessages[0].content+="\n\nإعادة توليد إلزامية: أعد كتابة إجابة كاملة وواضحة بلغة المستخدم المطلوبة فقط. حافظ على الاقتباسات والكود والمصطلحات الصحيحة، ولا تضف أي أحرف من أنظمة كتابة غير مطلوبة. لا تذكر محاولة الإصلاح.";const repairResult=await env.AI.run(repairModel,getModelRequestOptions(repairModel,repairMessages,route.reasoningEffort,streamVoiceMode));const repaired=sanitizeUnexpectedOutput(extractModelReply(repairResult),sourceUserText);if(repaired.text&&!repaired.blocked){full=repaired.text;emit("replace",{text:full})}else{full=repaired.text;emit("replace",{text:full})}}catch(repairError){console.warn("ECHO output integrity fallback unavailable; returning safe retry message.");full=finalGuard.text;emit("replace",{text:full})}}else if(finalGuard.blocked){full=finalGuard.text;emit("replace",{text:full})}if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());const streamTotalMs=Date.now()-streamStartedAt;const requestTotalMs=Date.now()-requestStartedAt;console.info("ECHO stream latency:",JSON.stringify({firstTokenMs,totalMs:streamTotalMs,contextMs:streamStartedAt-requestStartedAt}));emitOperationalMetric("stream_completed",{requestId,intent:cognitionPlan.intent,complexity:cognitionPlan.complexity,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs,firstTokenMs,firstTokenEndToEndMs,totalMs:streamTotalMs,requestTotalMs,outputCharacters:full.length});emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
+     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);const finalGuard=sanitizeUnexpectedOutput(full,sourceUserText);if(finalGuard.changed){full=finalGuard.text;emit("replace",{text:full})}const severeStreamContamination=unexpectedScriptRemoved>=8||(unexpectedScriptRemoved>=4&&streamRawChars>=24&&unexpectedScriptRemoved/streamRawChars>0.18);if((finalGuard.blocked||severeStreamContamination)&&route.models.find(candidate=>candidate!==model)){try{const repairModel=route.models.find(candidate=>candidate!==model);const repairMessages=streamMessages.map(m=>({...m}));repairMessages[0].content+="\n\nإعادة توليد إلزامية: أعد كتابة إجابة كاملة وواضحة بلغة المستخدم المطلوبة فقط. حافظ على الاقتباسات والكود والمصطلحات الصحيحة، ولا تضف أي أحرف من أنظمة كتابة غير مطلوبة. لا تذكر محاولة الإصلاح.";const repairResult=await env.AI.run(repairModel,getModelRequestOptions(repairModel,repairMessages,route.reasoningEffort,streamVoiceMode));const repaired=sanitizeUnexpectedOutput(extractModelReply(repairResult),sourceUserText);if(repaired.text&&!repaired.blocked){full=repaired.text;emit("replace",{text:full})}else{full=repaired.text;emit("replace",{text:full})}}catch(repairError){console.warn("ECHO output integrity fallback unavailable; returning safe retry message.");full=finalGuard.text;emit("replace",{text:full})}}else if(finalGuard.blocked){full=finalGuard.text;emit("replace",{text:full})}const streamQuality=assessAssistantOutput(full,sourceUserText);if(streamQuality.needsRepair){const repairModel=route.models.find(candidate=>candidate!==model);let repaired=false;if(repairModel){try{const repairMessages=streamMessages.map(m=>({...m}));repairMessages[0].content+="\n\nمراجعة نهائية إلزامية: أعد كتابة الإجابة كاملة بالعربية السليمة مع مسافات طبيعية بين الكلمات. احذف أي اسم مكوّن واجهة أو كلمة تصحيح برمجية تسربت إلى كلام عادي. لا تضف معلومات جديدة ولا تغيّر المعنى. أخرج الإجابة فقط.";const repairResult=await env.AI.run(repairModel,getModelRequestOptions(repairModel,repairMessages,route.reasoningEffort,streamVoiceMode));const languageSafe=sanitizeUnexpectedOutput(extractModelReply(repairResult),sourceUserText);const repairedQuality=assessAssistantOutput(languageSafe.text,sourceUserText);if(languageSafe.text&&!languageSafe.blocked&&!repairedQuality.needsRepair){full=languageSafe.text;repaired=true}}catch(repairError){console.warn("ECHO streaming output quality fallback unavailable.")}}if(!repaired)full=repairAssistantText(full,sourceUserText).text;emit("replace",{text:full});emitOperationalMetric("stream_output_quality_repair",{requestId,issues:streamQuality.issues,attempted:Boolean(repairModel),succeeded:repaired})}else{const cleaned=repairAssistantText(full,sourceUserText);if(cleaned.changed){full=cleaned.text;emit("replace",{text:full})}}if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());const streamTotalMs=Date.now()-streamStartedAt;const requestTotalMs=Date.now()-requestStartedAt;console.info("ECHO stream latency:",JSON.stringify({firstTokenMs,totalMs:streamTotalMs,contextMs:streamStartedAt-requestStartedAt}));emitOperationalMetric("stream_completed",{requestId,intent:cognitionPlan.intent,complexity:cognitionPlan.complexity,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs,firstTokenMs,firstTokenEndToEndMs,totalMs:streamTotalMs,requestTotalMs,outputCharacters:full.length});emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
      catch(e){console.error("ECHO stream failed:",String(e?.message||e).slice(0,160));emitOperationalMetric("stream_failed",{requestId,intent:cognitionPlan.intent,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs,firstTokenEndToEndMs,totalMs:Date.now()-requestStartedAt,errorType:e?.name||"Error"});emit("error",{error:"انقطع توليد الرد أو تعذر إكماله. يمكنك إعادة المحاولة."})}
      finally{try{reader.releaseLock()}catch{}controller.close()}
     }});
