@@ -43,3 +43,5 @@ export function buildEchoPersonalityInstruction(options = {}) {
   );
   return lines.join("\n");
 }
+
+// Production release trigger: personality policy expansion, 2026-12-30.
