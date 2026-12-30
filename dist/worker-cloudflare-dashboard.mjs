@@ -6094,7 +6094,7 @@ async function generateReply(env, messages, context, options = {}) {
       }
       if (typeof reply === "string" && reply.trim()) {
         selectedModel = model;
-        if ((options.enableQualityReview === true || cognitionPlan.qualityReviewRequired === true) && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
+        if (!severeOutputContamination && (options.enableQualityReview === true || cognitionPlan.qualityReviewRequired === true) && !specialistTeam.used && shouldRunAgentReview({ voiceMode, cognitionPlan, agentPlan })) {
           const reviewModel = candidates.find((candidate) => candidate !== model) || model;
           try {
             const reviewResult = await runBoundedAgentReview({
@@ -7654,7 +7654,7 @@ var worker_cloudflare_editor_default = {
                   const streamStartedAt = Date.now(), reader = provider.getReader(), decoder = new TextDecoder();
                   let buffer = "", full = "", firstTokenMs = null, firstTokenEndToEndMs = null;
                   const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
-                  let unexpectedScriptRemoved = 0, streamRawChars = 0, streamGuardBlocked = false, streamCodeFenceOpen = false;
+                  let unexpectedScriptRemoved = 0, streamRawChars = 0, streamGuardBlocked = false, streamCodeFenceOpen = false, streamBacktickRun = 0;
                   const sourceUserText = lastUser?.content || "";
                   const line = (raw) => {
                     const s = raw.trim();
@@ -7668,10 +7668,18 @@ var worker_cloudflare_editor_default = {
                           firstTokenMs = Date.now() - streamStartedAt;
                           firstTokenEndToEndMs = Date.now() - requestStartedAt;
                         }
-                        const fenceCount = t.split("```").length - 1;
-                        const preserveCode = streamCodeFenceOpen || fenceCount > 0 || t.includes("`");
+                        const wasInsideCode = streamCodeFenceOpen;
+                        for (const character of t) {
+                          if (character.charCodeAt(0) === 96) {
+                            streamBacktickRun++;
+                            if (streamBacktickRun === 3) {
+                              streamCodeFenceOpen = !streamCodeFenceOpen;
+                              streamBacktickRun = 0;
+                            }
+                          } else streamBacktickRun = 0;
+                        }
+                        const preserveCode = wasInsideCode || streamCodeFenceOpen || t.includes("`");
                         const safeChunk = preserveCode ? t : sanitizeOutputChunk(t, sourceUserText);
-                        if (fenceCount % 2 === 1) streamCodeFenceOpen = !streamCodeFenceOpen;
                         unexpectedScriptRemoved += Math.max(0, [...t].length - [...safeChunk].length);
                         streamRawChars += [...t].length;
                         full += safeChunk;
