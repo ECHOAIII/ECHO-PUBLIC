@@ -78,13 +78,13 @@ const MODEL_ROUTER_VERSION = "2.2.0";
 // Curated open-weight chat models not listed by Cloudflare as requiring paid billing.
 // Workers AI's free daily Neuron allowance is shared across all models.
 const MODEL_REGISTRY = [
-  { id: MODEL, role: "fast multilingual default", tags: ["fast", "general", "arabic", "reasoning", "code"], priority: 100 },
-  { id: REASONING_MODEL, role: "deep reasoning and vision", tags: ["reasoning", "research", "vision", "general", "arabic"], priority: 96 },
-  { id: "@cf/openai/gpt-oss-120b", role: "advanced reasoning and agentic tasks", tags: ["reasoning", "research", "code", "agent"], priority: 92 },
-  { id: "@cf/qwen/qwen3.8-27b", role: "multimodal reasoning and long context", tags: ["reasoning", "research", "vision", "arabic", "general"], priority: 90 },
-  { id: "@cf/qwen/qwen2.5-coder-32b-instruct", role: "programming and code review", tags: ["code", "reasoning", "agent"], priority: 89 },
+  { id: MODEL, role: "fast multilingual default", tags: ["fast", "general", "arabic", "reasoning", "code", "translation", "teaching", "planning"], priority: 100 },
+  { id: REASONING_MODEL, role: "deep reasoning and vision", tags: ["reasoning", "research", "vision", "general", "arabic", "files", "data", "planning"], priority: 96 },
+  { id: "@cf/openai/gpt-oss-120b", role: "advanced reasoning and agentic tasks", tags: ["reasoning", "research", "code", "agent", "files", "data", "planning"], priority: 92 },
+  { id: "@cf/qwen/qwen3.8-27b", role: "multimodal reasoning and long context", tags: ["reasoning", "research", "vision", "arabic", "general", "files", "data", "teaching"], priority: 90 },
+  { id: "@cf/qwen/qwen2.5-coder-32b-instruct", role: "programming and code review", tags: ["code", "reasoning", "agent", "data"], priority: 89 },
   { id: "@cf/meta/llama-4-scout-17b-16e-instruct", role: "image understanding and multimodal tasks", tags: ["vision", "reasoning", "general"], priority: 86 },
-  { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", role: "multilingual and vision-capable general tasks", tags: ["arabic", "general", "vision", "research"], priority: 84 },
+  { id: "@cf/mistralai/mistral-small-3.1-24b-instruct", role: "multilingual and vision-capable general tasks", tags: ["arabic", "general", "vision", "research", "translation", "teaching"], priority: 84 },
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
   { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
   { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 },
@@ -1709,6 +1709,11 @@ function classifyModelTask(userContent) {
   if (/(?:حلل|تحليل عميق|استدلال|برهن|أثبت|اشتق|رياضيات|معادلة|منطق|خطوة بخطوة|reasoning|proof|derive|deep analysis|complex)/i.test(text)) tags.add("reasoning");
   if (/(?:بحث|مصادر|دراسة|بحث علمي|مراجع|ورقة علمية|research|citations|literature review)/i.test(text)) tags.add("research");
   if (/(?:بسرعة|باختصار|سريع|quick|brief|short answer)/i.test(text)) tags.add("fast");
+  if (/(?:ملف|ملفات|مستند|مستندات|pdf|docx|xlsx|csv|spreadsheet|document)/i.test(text) || parts.some(part => part?.type === "file" || part?.file)) tags.add("files");
+  if (/(?:ترجم|ترجمة|translate|translation|locali[sz]e)/i.test(text)) tags.add("translation");
+  if (/(?:علمني|علّم|اشرح|درس|تعليم|تدريب|teach|tutor|lesson|explain)/i.test(text)) tags.add("teaching");
+  if (/(?:خطط|خطة|جدول|رتب لي|plan|planning|roadmap|schedule)/i.test(text)) tags.add("planning");
+  if (/(?:بيانات|جدول بيانات|احصائيات|إحصائيات|statistics|dataset|data analysis|analyze data)/i.test(text)) tags.add("data");
   if (/[\u0600-\u06FF]/.test(text)) tags.add("arabic");
   return tags;
 }
