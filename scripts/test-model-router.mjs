@@ -38,7 +38,7 @@ const dataTags = classifyModelTask("حلل بيانات وإحصائيات ال�
 assert.equal(dataTags.has("data"), true);
 
 const fileRoute = selectModelRoute("استخرج محتويات ملف PDF وملف Excel");
-assert.equal(fileRoute.primary, "@cf/qwen/qwen3.8-27b");
+assert.equal(fileRoute.primary, "@cf/google/gemma-4-26b-a4b-it");
 const dataRoute = selectModelRoute("حلل بيانات وإحصائيات المبيعات");
 assert.equal(dataRoute.primary, "@cf/qwen/qwen2.5-coder-32b-instruct");
 const teachingRoute = selectModelRoute("علمني Java خطوة بخطوة");
@@ -46,7 +46,7 @@ assert.equal(teachingRoute.primary, "@cf/zai-org/glm-4.7-flash");
 const translationRoute = selectModelRoute("ترجم هذا النص إلى الإنجليزية");
 assert.equal(translationRoute.primary, "@cf/zai-org/glm-4.7-flash");
 const planningRoute = selectModelRoute("ضع خطة وجدول للمشروع");
-assert.equal(planningRoute.primary, "@cf/qwen/qwen3.8-27b");
+assert.equal(planningRoute.primary, "@cf/google/gemma-4-26b-a4b-it");
 
 const codeRoute = selectModelRoute("اكتب كود JavaScript");
 assert.equal(codeRoute.task.includes("code"), true);
