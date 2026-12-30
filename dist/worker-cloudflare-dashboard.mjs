@@ -7842,6 +7842,12 @@ var worker_cloudflare_editor_default = {
                   const streamStartedAt = Date.now(), reader = provider.getReader(), decoder = new TextDecoder();
                   let buffer = "", full = "", firstTokenMs = null, firstTokenEndToEndMs = null;
                   const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
+                  const heartbeat = setInterval(() => {
+                    try {
+                      controller.enqueue(encoder2.encode(": keep-alive\n\n"));
+                    } catch {
+                    }
+                  }, 15e3);
                   let unexpectedScriptRemoved = 0, streamRawChars = 0, streamGuardBlocked = false, streamCodeFenceOpen = false, streamBacktickRun = 0;
                   const sourceUserText = lastUser?.content || "";
                   const line = (raw) => {
@@ -7957,11 +7963,15 @@ var worker_cloudflare_editor_default = {
                     emitOperationalMetric("stream_failed", { requestId, intent: cognitionPlan.intent, voiceMode: streamVoiceMode, model, providerSetupMs, contextMs, firstTokenEndToEndMs, totalMs: Date.now() - requestStartedAt, errorType: e?.name || "Error" });
                     emit("error", { error: "\u0627\u0646\u0642\u0637\u0639 \u062A\u0648\u0644\u064A\u062F \u0627\u0644\u0631\u062F \u0623\u0648 \u062A\u0639\u0630\u0631 \u0625\u0643\u0645\u0627\u0644\u0647. \u064A\u0645\u0643\u0646\u0643 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629." });
                   } finally {
+                    clearInterval(heartbeat);
                     try {
                       reader.releaseLock();
                     } catch {
                     }
-                    controller.close();
+                    try {
+                      controller.close();
+                    } catch {
+                    }
                   }
                 } });
                 if (memoryConsent && userText.trim() && ctx?.waitUntil) ctx.waitUntil(saveExtractedMemories(env, visitorId, userText).catch((e) => {
