@@ -4,7 +4,7 @@ import {
  repairAssistantText,
  assessAssistantOutput,
  buildAssistantOutputQualityInstruction
-} from "../src/brain/assistant-output-quality.js";
+} from "../src/brain/assistant-output-quality.mjs";
 
 assert.equal(getSimpleGreetingReply("اهلا"), "أهلًا بيك! عامل إيه؟");
 assert.equal(getSimpleGreetingReply("السلام عليكم"), "وعليكم السلام ورحمة الله وبركاته. أهلًا بيك!");
