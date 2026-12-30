@@ -4295,3 +4295,5 @@ export {
 
 /* [deploy-echo-api] Force production publish of adaptive reasoning v3 after bundle generation. */
 // [deploy-echo-api] Deploy strict Filebase routing and runtime configuration diagnostics.
+
+// [deploy-echo-api] Explicit production release trigger for adaptive hybrid latency routing.
