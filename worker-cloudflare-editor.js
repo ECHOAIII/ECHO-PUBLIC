@@ -1853,6 +1853,11 @@ function getCentralRouteTask(userContent, voiceMode = false, cognitionPlan = nul
   ]);
   if (tags.has("vision")) return "vision";
   if (tags.has("code")) return "code";
+  if (tags.has("files")) return "files";
+  if (tags.has("data")) return "data";
+  if (tags.has("teaching")) return "teaching";
+  if (tags.has("translation")) return "translation";
+  if (tags.has("planning")) return "planning";
   if (tags.has("research")) return "research";
   if (tags.has("reasoning")) return "reasoning";
   if (tags.has("fast")) return "fast";
@@ -4297,6 +4302,7 @@ export {
   getReasoningEffort,
   getModelRoutingText,
   classifyModelTask,
+  getCentralRouteTask,
   selectModelRoute,
   getModelRequestOptions,
   isGlobalQuotaError,
