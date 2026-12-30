@@ -2178,6 +2178,95 @@ function sanitizeUnexpectedOutput(text, userText = "") {
   return { text: severe ? SAFE_FAILURE : cleaned, cleanedText: cleaned, changed, blocked: severe, removed, reason: severe ? "unexpected_script_contamination" : changed ? "unicode_cleanup" : null };
 }
 
+// src/brain/assistant-output-quality.mjs
+var PROTECTED2 = /\x60{3}[\s\S]*?\x60{3}|\x60[^\x60\n]*\x60|https?:\/\/[^\s)]+|\[[^\]]+\]\([^)]+\)/gu;
+var UI_TOKEN = /\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/gu;
+var ARABIC_GLUE_PATTERNS = [
+  /(?:أنت|انت|أنا|انا|إحنا|احنا|هو|هي)(?:جاهز|محتاج|تقدر|ممكن|عايز|عاوز|بتقدر|هتقدر)/u,
+  /(?:أساعدك|اساعدك|ساعدك|أقدر|اقدر|تقدر|ممكن)(?:فيها|في|مع|علي|على|بها|من)/u,
+  /(?:أو|او|حتى|لكن|بس|عشان|لأن|لان)(?:حاجة|شيء|أي|اي|حتى|تقدر|ممكن|تعمل)/u,
+  /(?:قول|قولي|قوليلي|ابعت|ابعث|اكتب|احكي)(?:لي|لنا|بردك|براحتك|التفاصيل)/u,
+  /(?:مش|ما|لا)(?:عارف|فاهم|محتاج|تقدر|ينفع|عندك)/u
+];
+var GREETING = /^(?:(?:السلام\s+عليكم(?:\s+ورحمة\s+الله(?:\s+وبركاته)?)?)|(?:أهلا|اهلا|أهلًا|اهلًا|مرحبا|مرحبًا|هاي|هلا|صباح\s+الخير|مساء\s+الخير|hello|hi|hey|good\s+morning|good\s+evening))(?:\s*[!.،؟]*)$/iu;
+function maskProtected(value) {
+  const spans = [];
+  const text = String(value ?? "").replace(PROTECTED2, (span) => {
+    const token = "ECHOPROTECTED" + spans.length + "TOKEN";
+    spans.push([token, span]);
+    return token;
+  });
+  return { text, spans };
+}
+function restoreProtected(value, spans) {
+  let result = value;
+  for (const [token, span] of spans) result = result.split(token).join(span);
+  return result;
+}
+function getSimpleGreetingReply(userText = "") {
+  const source = String(userText ?? "").normalize("NFC").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+  if (!GREETING.test(source)) return null;
+  if (/^(?:السلام\s+عليكم)/iu.test(source)) return "\u0648\u0639\u0644\u064A\u0643\u0645 \u0627\u0644\u0633\u0644\u0627\u0645 \u0648\u0631\u062D\u0645\u0629 \u0627\u0644\u0644\u0647 \u0648\u0628\u0631\u0643\u0627\u062A\u0647. \u0623\u0647\u0644\u064B\u0627 \u0628\u064A\u0643!";
+  if (/^(?:صباح\s+الخير)/iu.test(source)) return "\u0635\u0628\u0627\u062D \u0627\u0644\u0646\u0648\u0631! \u0623\u0647\u0644\u064B\u0627 \u0628\u064A\u0643.";
+  if (/^(?:مساء\s+الخير)/iu.test(source)) return "\u0645\u0633\u0627\u0621 \u0627\u0644\u0646\u0648\u0631! \u0623\u0647\u0644\u064B\u0627 \u0628\u064A\u0643.";
+  return "\u0623\u0647\u0644\u064B\u0627 \u0628\u064A\u0643! \u0639\u0627\u0645\u0644 \u0625\u064A\u0647\u061F";
+}
+function repairAssistantText(value, userText = "") {
+  const original = String(value ?? "");
+  const masked = maskProtected(original);
+  let text = masked.text.normalize("NFC").replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n");
+  const userSource = String(userText ?? "");
+  if (!/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource)) {
+    text = text.replace(UI_TOKEN, "");
+  }
+  const safeArabicCorrections = [
+    [/(^|[\s،؛.!؟])(?:انت|أنت)جاهز/gu, "$1\u0623\u0646\u062A \u062C\u0627\u0647\u0632"],
+    [/(^|[\s،؛.!؟])(?:انت|أنت)محتاج/gu, "$1\u0623\u0646\u062A \u0645\u062D\u062A\u0627\u062C"],
+    [/أساعدكفيها/gu, "\u0623\u0633\u0627\u0639\u062F\u0643 \u0641\u064A\u0647\u0627"],
+    [/اساعدكفيها/gu, "\u0623\u0633\u0627\u0639\u062F\u0643 \u0641\u064A\u0647\u0627"],
+    [/أوحاجة/gu, "\u0623\u0648 \u062D\u0627\u062C\u0629"],
+    [/اوحاجة/gu, "\u0623\u0648 \u062D\u0627\u062C\u0629"],
+    [/أوحتى/gu, "\u0623\u0648 \u062D\u062A\u0649"],
+    [/اوحتى/gu, "\u0623\u0648 \u062D\u062A\u0649"],
+    [/قوليبردك/gu, "\u0642\u0648\u0644\u064A \u0628\u0631\u0627\u062D\u062A\u0643"],
+    [/قوليليبردك/gu, "\u0642\u0648\u0644\u064A\u0644\u064A \u0628\u0631\u0627\u062D\u062A\u0643"]
+  ];
+  for (const [pattern, replacement] of safeArabicCorrections) text = text.replace(pattern, replacement);
+  text = text.replace(/[ \t]+([،؛:!?؟])/g, "$1").replace(/([،؛:!?؟])(?=\S)/g, "$1 ").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  text = restoreProtected(text, masked.spans);
+  return { text, changed: text !== original };
+}
+function assessAssistantOutput(value, userText = "") {
+  const original = String(value ?? "");
+  const masked = maskProtected(original);
+  const prose = masked.text;
+  const userSource = String(userText ?? "");
+  const uiPattern = /\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/gu;
+  const uiLeaks = uiPattern.test(prose) && !/\b(?:UITextView|UIView|UIButton|UILabel|UITableView|UICollectionView|NSLog|console\.log|TypeError|ReferenceError|SyntaxError|StackTrace)\b/i.test(userSource);
+  let glueCount = 0;
+  for (const pattern of ARABIC_GLUE_PATTERNS) if (pattern.test(prose)) glueCount++;
+  const punctuationRuns = (prose.match(/[،؛:!?؟][^\s\n]/gu) || []).length;
+  const emptyOrTiny = original.trim().length > 0 && original.trim().length < 2;
+  const issues = [];
+  if (uiLeaks) issues.push("ui_or_debug_token_leak");
+  if (glueCount) issues.push("joined_arabic_words");
+  if (punctuationRuns >= 2) issues.push("missing_punctuation_spacing");
+  if (emptyOrTiny) issues.push("incomplete_output");
+  return { ok: issues.length === 0, needsRepair: uiLeaks || glueCount >= 2 || punctuationRuns >= 3 || emptyOrTiny, issues, glueCount, uiLeaks };
+}
+function buildAssistantOutputQualityInstruction({ userText = "", voiceMode = false } = {}) {
+  return [
+    "ECHO FINAL OUTPUT QUALITY GATE:",
+    "\u0627\u0643\u062A\u0628 \u0627\u0644\u0643\u0644\u0645\u0627\u062A \u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0645\u0646\u0641\u0635\u0644\u0629 \u0628\u0645\u0633\u0627\u0641\u0627\u062A \u0637\u0628\u064A\u0639\u064A\u0629\u061B \u0644\u0627 \u062A\u062F\u0645\u062C \u0643\u0644\u0645\u062A\u064A\u0646 \u0645\u0633\u062A\u0642\u0644\u062A\u064A\u0646.",
+    "\u0644\u0627 \u062A\u064F\u0638\u0647\u0631 \u0623\u0633\u0645\u0627\u0621 \u0645\u0643\u0648\u0646\u0627\u062A \u0627\u0644\u0648\u0627\u062C\u0647\u0629 \u0623\u0648 \u0645\u062A\u063A\u064A\u0631\u0627\u062A \u0627\u0644\u0628\u0631\u0645\u062C\u0629 \u0623\u0648 \u0631\u0633\u0627\u0626\u0644 \u0627\u0644\u062A\u0635\u062D\u064A\u062D \u062F\u0627\u062E\u0644 \u0625\u062C\u0627\u0628\u0629 \u0639\u0627\u062F\u064A\u0629 \u0625\u0644\u0627 \u0625\u0630\u0627 \u0633\u0623\u0644 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0639\u0646\u0647\u0627.",
+    "\u0644\u0627 \u062A\u0643\u0631\u0631 \u0646\u0635\u0648\u0635 \u0627\u0644\u0623\u0632\u0631\u0627\u0631 \u0623\u0648 \u0639\u0646\u0627\u0635\u0631 \u0627\u0644\u0648\u0627\u062C\u0647\u0629 \u0641\u064A \u0627\u0644\u0631\u062F.",
+    "\u0631\u0627\u062C\u0639 \u0627\u0644\u0625\u0645\u0644\u0627\u0621 \u0648\u0627\u0644\u0646\u062D\u0648 \u0648\u0639\u0644\u0627\u0645\u0627\u062A \u0627\u0644\u062A\u0631\u0642\u064A\u0645 \u0645\u0639 \u0627\u0644\u062D\u0641\u0627\u0638 \u0639\u0644\u0649 \u0627\u0644\u0645\u0639\u0646\u0649 \u0648\u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0642\u0635\u0648\u062F\u0629.",
+    "\u0644\u0627 \u062A\u063A\u064A\u0651\u0631 \u0623\u0633\u0645\u0627\u0621 \u0623\u0648 \u0623\u0631\u0642\u0627\u0645 \u0623\u0648 \u0627\u0642\u062A\u0628\u0627\u0633\u0627\u062A \u0623\u0648 \u0634\u064A\u0641\u0631\u0627\u062A \u0635\u062D\u064A\u062D\u0629.",
+    voiceMode ? "\u0627\u062C\u0639\u0644 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0637\u0628\u064A\u0639\u064A\u0629 \u0639\u0646\u062F \u0627\u0644\u0646\u0637\u0642\u060C \u0628\u062C\u0645\u0644 \u0642\u0635\u064A\u0631\u0629 \u0648\u0627\u0636\u062D\u0629." : "\u0627\u062C\u0639\u0644 \u0627\u0644\u0631\u062F \u0627\u0644\u0646\u0647\u0627\u0626\u064A \u0648\u0627\u0636\u062D\u0627\u064B \u0648\u0645\u0628\u0627\u0634\u0631\u0627\u064B \u0648\u0633\u0647\u0644 \u0627\u0644\u0642\u0631\u0627\u0621\u0629.",
+    "\u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u0637\u0644\u0628 \u062A\u062D\u064A\u0629 \u0641\u0642\u0637\u060C \u0623\u062C\u0628 \u0628\u062A\u062D\u064A\u0629 \u0642\u0635\u064A\u0631\u0629 \u0637\u0628\u064A\u0639\u064A\u0629."
+  ].join("\n");
+}
+
 // src/brain/personality.js
 function buildEchoPersonalityInstruction(options = {}) {
   const voiceMode = options.voiceMode === true;
@@ -6018,6 +6107,8 @@ function extractModelReply(result) {
 async function generateReply(env, messages, context, options = {}) {
   const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
+  const simpleGreeting = getSimpleGreetingReply(lastUserMessage?.content || "");
+  if (simpleGreeting) return simpleGreeting;
   const cognitionPlan = options.cognitionPlan || planCognition({ text: lastUserMessage?.content || "", voiceMode });
   const agentPlan = options.agentPlan || planAgentTeam(cognitionPlan);
   const route = await resolveCentralModelRoute(env, lastUserMessage?.content || "", voiceMode, cognitionPlan);
@@ -6027,7 +6118,7 @@ async function generateReply(env, messages, context, options = {}) {
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT2 + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildAdaptiveHybridStackInstruction({ text: lastUserMessage?.content || "", conversation: messages, cognitionPlan, voiceMode, memoryConsent: options.memoryConsent === true, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildMultilingualProofreadingFiftyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildEgyptianCorrectionEightyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildOutputLanguageIntegrityInstruction({ userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
+      content: SYSTEM_PROMPT2 + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildAdaptiveHybridStackInstruction({ text: lastUserMessage?.content || "", conversation: messages, cognitionPlan, voiceMode, memoryConsent: options.memoryConsent === true, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildMultilingualProofreadingFiftyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildEgyptianCorrectionEightyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildOutputLanguageIntegrityInstruction({ userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAssistantOutputQualityInstruction({ userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
     },
     ...messages.map((message) => ({
       role: message.role,
@@ -6197,6 +6288,37 @@ async function generateReply(env, messages, context, options = {}) {
     });
   } else {
     reply = finalOutputGuard.text;
+  }
+  const qualityAssessment = assessAssistantOutput(reply, lastUserMessage?.content || "");
+  if (qualityAssessment.needsRepair) {
+    const repairModel = candidates.find((candidate) => candidate !== selectedModel);
+    let repaired = false;
+    if (repairModel) {
+      try {
+        modelAttempts++;
+        const repairConversation = conversation.map((message) => ({ ...message }));
+        repairConversation[0].content += "\n\n\u0645\u0631\u0627\u062C\u0639\u0629 \u0646\u0647\u0627\u0626\u064A\u0629 \u0625\u0644\u0632\u0627\u0645\u064A\u0629: \u0623\u0639\u062F \u0643\u062A\u0627\u0628\u0629 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0643\u0627\u0645\u0644\u0629 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0627\u0644\u0633\u0644\u064A\u0645\u0629 \u0645\u0639 \u0645\u0633\u0627\u0641\u0627\u062A \u0637\u0628\u064A\u0639\u064A\u0629 \u0628\u064A\u0646 \u0627\u0644\u0643\u0644\u0645\u0627\u062A. \u0627\u062D\u0630\u0641 \u0623\u064A \u0627\u0633\u0645 \u0645\u0643\u0648\u0651\u0646 \u0648\u0627\u062C\u0647\u0629 \u0623\u0648 \u0643\u0644\u0645\u0629 \u062A\u0635\u062D\u064A\u062D \u0628\u0631\u0645\u062C\u064A\u0629 \u062A\u0633\u0631\u0628\u062A \u0625\u0644\u0649 \u0643\u0644\u0627\u0645 \u0639\u0627\u062F\u064A. \u0644\u0627 \u062A\u0636\u0641 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u062C\u062F\u064A\u062F\u0629 \u0648\u0644\u0627 \u062A\u063A\u064A\u0651\u0631 \u0627\u0644\u0645\u0639\u0646\u0649. \u0623\u062E\u0631\u062C \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0641\u0642\u0637.";
+        const repairResult = await env.AI.run(repairModel, getModelRequestOptions(repairModel, repairConversation, route.reasoningEffort, voiceMode));
+        const languageSafe = sanitizeUnexpectedOutput(extractModelReply(repairResult), lastUserMessage?.content || "");
+        const repairedQuality = assessAssistantOutput(languageSafe.text, lastUserMessage?.content || "");
+        if (languageSafe.text && !languageSafe.blocked && !repairedQuality.needsRepair) {
+          reply = languageSafe.text;
+          selectedModel = repairModel;
+          repaired = true;
+        }
+      } catch (repairError) {
+        console.warn("ECHO output quality fallback unavailable.");
+      }
+    }
+    if (!repaired) reply = repairAssistantText(reply, lastUserMessage?.content || "").text;
+    emitOperationalMetric("output_quality_repair", {
+      requestId: options.requestId || null,
+      issues: qualityAssessment.issues,
+      attempted: Boolean(repairModel),
+      succeeded: repaired
+    });
+  } else {
+    reply = repairAssistantText(reply, lastUserMessage?.content || "").text;
   }
   if (typeof reply !== "string" || !reply.trim()) {
     emitOperationalMetric("generation_failed", {
@@ -7616,13 +7738,25 @@ var worker_cloudflare_editor_default = {
         });
         if (body.stream === true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan && !cognitionPlan.qualityReviewRequired) {
           const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
+          const simpleGreeting = getSimpleGreetingReply(lastUser?.content || "");
+          if (simpleGreeting) {
+            await saveConversationMessages(env, visitorId, conversationId, userText, simpleGreeting);
+            const encoder2 = new TextEncoder();
+            const greetingStream = new ReadableStream({ start(controller) {
+              const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
+              emit("delta", { text: simpleGreeting });
+              emit("done", { conversationId, memorySaveQueued: false });
+              controller.close();
+            } });
+            return new Response(greetingStream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", ...cors(origin) } });
+          }
           const streamVoiceMode = body.voiceMode === true;
           const route = await resolveCentralModelRoute(env, lastUser?.content || "", streamVoiceMode, cognitionPlan), model = route.models[0];
           if (model) {
             const voiceLanguage = typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage) ? body.voiceLanguage.toLowerCase() : "";
             const voiceDialect = typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "";
             const voiceStreamInstruction = streamVoiceMode ? "\n\n\u0647\u0630\u0647 \u0625\u062C\u0627\u0628\u0629 \u0645\u062D\u0627\u062F\u062B\u0629 \u0635\u0648\u062A\u064A\u0629 \u0645\u062A\u062F\u0641\u0642\u0629. \u0627\u0633\u062A\u062E\u062F\u0645 \u0644\u063A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0648\u0644\u0647\u062C\u062A\u0647 \u0627\u0644\u0645\u062D\u062F\u062F\u0629 \u0625\u0646 \u062A\u0648\u0641\u0631\u062A\u060C \u0648\u0627\u0628\u062F\u0623 \u0645\u0628\u0627\u0634\u0631\u0629\u060C \u0648\u0627\u062C\u0639\u0644 \u0627\u0644\u062C\u0645\u0644 \u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0633\u0647\u0644\u0629 \u0627\u0644\u0646\u0637\u0642\u060C \u0648\u0644\u0627 \u062A\u0636\u0639 \u062C\u062F\u0627\u0648\u0644 \u0623\u0648 \u062A\u0646\u0633\u064A\u0642 Markdown \u0645\u0639\u0642\u062F\u064B\u0627. \u0644\u0627 \u062A\u062E\u062A\u0635\u0631 \u0627\u0644\u0641\u0643\u0631\u0629 \u0627\u062E\u062A\u0635\u0627\u0631\u064B\u0627 \u0645\u062E\u0644\u064B\u0627." + (voiceLanguage ? "\n\u0644\u063A\u0629 \u0627\u0644\u0643\u0644\u0627\u0645 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629: " + voiceLanguage + "." : "") + (voiceDialect ? "\n\u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629: " + voiceDialect + "." : "") : "";
-            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT2 + "\n\n" + buildEchoPersonalityInstruction({ voiceMode: streamVoiceMode }) + "\n\n" + buildAdaptiveHybridStackInstruction({ text: lastUser?.content || "", conversation: trustedMessages, cognitionPlan, voiceMode: streamVoiceMode, memoryConsent, sources: evidenceLedger?.sources || [] }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildMultilingualProofreadingFiftyInstruction({ text: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildEgyptianCorrectionEightyInstruction({ text: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildOutputLanguageIntegrityInstruction({ userText: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(evidenceLedger) + voiceStreamInstruction }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
+            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT2 + "\n\n" + buildEchoPersonalityInstruction({ voiceMode: streamVoiceMode }) + "\n\n" + buildAdaptiveHybridStackInstruction({ text: lastUser?.content || "", conversation: trustedMessages, cognitionPlan, voiceMode: streamVoiceMode, memoryConsent, sources: evidenceLedger?.sources || [] }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildMultilingualProofreadingFiftyInstruction({ text: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildEgyptianCorrectionEightyInstruction({ text: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildOutputLanguageIntegrityInstruction({ userText: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildAssistantOutputQualityInstruction({ userText: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(evidenceLedger) + voiceStreamInstruction }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
             if (context) {
               const ix = streamMessages.map((m) => m.role).lastIndexOf("user");
               if (ix >= 0) streamMessages[ix].content += "\n\n\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0637\u0644\u0628\u0643:\n" + context + "\n\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0648\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u062D\u062A\u0648\u0649 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F.";
@@ -7733,6 +7867,35 @@ var worker_cloudflare_editor_default = {
                     } else if (finalGuard.blocked) {
                       full = finalGuard.text;
                       emit("replace", { text: full });
+                    }
+                    const streamQuality = assessAssistantOutput(full, sourceUserText);
+                    if (streamQuality.needsRepair) {
+                      const repairModel = route.models.find((candidate) => candidate !== model);
+                      let repaired = false;
+                      if (repairModel) {
+                        try {
+                          const repairMessages = streamMessages.map((m) => ({ ...m }));
+                          repairMessages[0].content += "\n\n\u0645\u0631\u0627\u062C\u0639\u0629 \u0646\u0647\u0627\u0626\u064A\u0629 \u0625\u0644\u0632\u0627\u0645\u064A\u0629: \u0623\u0639\u062F \u0643\u062A\u0627\u0628\u0629 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0643\u0627\u0645\u0644\u0629 \u0628\u0627\u0644\u0639\u0631\u0628\u064A\u0629 \u0627\u0644\u0633\u0644\u064A\u0645\u0629 \u0645\u0639 \u0645\u0633\u0627\u0641\u0627\u062A \u0637\u0628\u064A\u0639\u064A\u0629 \u0628\u064A\u0646 \u0627\u0644\u0643\u0644\u0645\u0627\u062A. \u0627\u062D\u0630\u0641 \u0623\u064A \u0627\u0633\u0645 \u0645\u0643\u0648\u0651\u0646 \u0648\u0627\u062C\u0647\u0629 \u0623\u0648 \u0643\u0644\u0645\u0629 \u062A\u0635\u062D\u064A\u062D \u0628\u0631\u0645\u062C\u064A\u0629 \u062A\u0633\u0631\u0628\u062A \u0625\u0644\u0649 \u0643\u0644\u0627\u0645 \u0639\u0627\u062F\u064A. \u0644\u0627 \u062A\u0636\u0641 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u062C\u062F\u064A\u062F\u0629 \u0648\u0644\u0627 \u062A\u063A\u064A\u0651\u0631 \u0627\u0644\u0645\u0639\u0646\u0649. \u0623\u062E\u0631\u062C \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0641\u0642\u0637.";
+                          const repairResult = await env.AI.run(repairModel, getModelRequestOptions(repairModel, repairMessages, route.reasoningEffort, streamVoiceMode));
+                          const languageSafe = sanitizeUnexpectedOutput(extractModelReply(repairResult), sourceUserText);
+                          const repairedQuality = assessAssistantOutput(languageSafe.text, sourceUserText);
+                          if (languageSafe.text && !languageSafe.blocked && !repairedQuality.needsRepair) {
+                            full = languageSafe.text;
+                            repaired = true;
+                          }
+                        } catch (repairError) {
+                          console.warn("ECHO streaming output quality fallback unavailable.");
+                        }
+                      }
+                      if (!repaired) full = repairAssistantText(full, sourceUserText).text;
+                      emit("replace", { text: full });
+                      emitOperationalMetric("stream_output_quality_repair", { requestId, issues: streamQuality.issues, attempted: Boolean(repairModel), succeeded: repaired });
+                    } else {
+                      const cleaned = repairAssistantText(full, sourceUserText);
+                      if (cleaned.changed) {
+                        full = cleaned.text;
+                        emit("replace", { text: full });
+                      }
                     }
                     if (!full.trim()) throw Error("Empty stream");
                     await saveConversationMessages(env, visitorId, conversationId, userText, full.trim());
