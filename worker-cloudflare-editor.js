@@ -86,6 +86,7 @@ const MODEL_REGISTRY = [
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
   { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
   { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 },
+  { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it", role: "additional multilingual regional-language fallback", tags: ["general", "arabic", "research"], priority: 74 },
 ];
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
@@ -1803,7 +1804,8 @@ const CENTRAL_FREE_MODEL_IDS = new Set([
   "@cf/mistralai/mistral-small-3.1-24b-instruct",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/openai/gpt-oss-20b",
-  "@cf/ibm-granite/granite-4.0-h-micro"
+  "@cf/ibm-granite/granite-4.0-h-micro",
+  "@cf/aisingapore/gemma-sea-lion-v4-27b-it"
 ]);
 const CENTRAL_ROUTE_CACHE = new Map();
 const CENTRAL_ROUTE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -1826,7 +1828,7 @@ function getCentralRouteTask(userContent, voiceMode = false, cognitionPlan = nul
 function constrainRouteToFreeModels(route) {
   const selected = [...new Set(
     (Array.isArray(route?.models) ? route.models : []).filter(id => CENTRAL_FREE_MODEL_IDS.has(id))
-  )].slice(0, 3);
+  )].slice(0, 4);
   const models = selected.length ? selected : [MODEL];
   return { ...route, primary: models[0], fallback: models[1] || null, models };
 }
@@ -1865,8 +1867,11 @@ export async function resolveCentralModelRoute(env, userContent, voiceMode = fal
     ) throw new Error("central_route_contract_invalid");
     // Drop stale/deprecated or non-free entries individually instead of
     // discarding an otherwise useful central route in its entirety.
-    const models = [...new Set(plannedModels.filter(id => CENTRAL_FREE_MODEL_IDS.has(id)))];
-    if (!models.length) throw new Error("central_route_contains_no_eligible_free_models");
+    const centralModels = [...new Set(plannedModels.filter(id => CENTRAL_FREE_MODEL_IDS.has(id)))];
+    if (!centralModels.length) throw new Error("central_route_contains_no_eligible_free_models");
+    // Preserve centrally preferred models, then append local free fallbacks that the
+    // control-plane catalog has not learned about yet. Extra candidates run only on failure.
+    const models = [...new Set([...centralModels, ...localRoute.models.filter(id => CENTRAL_FREE_MODEL_IDS.has(id))])].slice(0, 4);
     const centralRoute = {
       primary: models[0], fallback: models[1] || null, models,
       task: plan.task, tier: localRoute.tier, reasoningEffort: localRoute.reasoningEffort
