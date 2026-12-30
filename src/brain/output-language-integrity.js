@@ -3,7 +3,7 @@
 // unexpected CJK/private-use/replacement characters when the user did not supply CJK.
 const CJK = /[\\u3040-\\u30FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uAC00-\\uD7AF]/gu;
 const CJK_ONE = /[\\u3040-\\u30FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uAC00-\\uD7AF]/u;
-const CORRUPTION = /[\\uFFFD\\uE000-\\uF8FF\\u{F0000}-\\u{FFFFD}\\u{100000}-\\u{10FFFD}]/gu;
+const CORRUPTION = /[\\uFFFD\\uE000-\\uF8FF\\u{F0000}-\\u{FFFFD}\\u{100000}-\\u{10FFFD}]/gu;\nconst CORRUPTION_ONE = /[\\uFFFD\\uE000-\\uF8FF\\u{F0000}-\\u{FFFFD}\\u{100000}-\\u{10FFFD}]/u;
 const ARABIC = /[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]/u;
 const LATIN = /[A-Za-z\\u00C0-\\u024F]/u;
 
@@ -32,7 +32,7 @@ export function buildOutputLanguageIntegrityInstruction({ userText = "", voiceMo
 export function sanitizeUnexpectedOutput(text, userText = "") {
   const value = String(text ?? "");
   if (CJK_ONE.test(String(userText || ""))) {
-    return { text: value.replace(CORRUPTION, ""), changed: CORRUPTION.test(value), blocked: false, removed: 0 };
+    return { text: value.replace(CORRUPTION, ""), changed: CORRUPTION_ONE.test(value), blocked: false, removed: 0 };
   }
   const cjkMatches = value.match(CJK) || [];
   const corruptionMatches = value.match(CORRUPTION) || [];
