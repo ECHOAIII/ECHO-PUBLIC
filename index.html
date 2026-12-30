@@ -4334,8 +4334,7 @@ function playVoiceStreamSpeechQueue(){
  if(!next){if(voiceStreamFinished&&!voiceStreamBuffer.trim())scheduleVoiceStreamResume(token);return;}
  if(!window.speechSynthesis){voiceStreamQueue=[];if(voiceStreamFinished)scheduleVoiceStreamResume(token);return;}
  voiceStreamSpeaking=true;
- const utterance=new SpeechSynthesisUtterance(next);
- utterance.lang=getVoiceRecognitionLanguage();utterance.rate=1;utterance.pitch=1;
+ const utterance=configureNaturalVoiceUtterance(new SpeechSynthesisUtterance(next));
  utterance.onstart=()=>{if(token===voiceStreamGeneration&&voiceMode)setVoiceState("ECHO يتحدث الآن","يتم تشغيل الرد أثناء وصول النص.","speaking")};
  const advance=()=>{if(token!==voiceStreamGeneration)return;voiceStreamSpeaking=false;playVoiceStreamSpeechQueue()};
  utterance.onend=advance;utterance.onerror=advance;
@@ -4345,7 +4344,7 @@ function queueVoiceStreamSpeech(delta="",final=false){
  if(!voiceMode)return;
  if(typeof delta==="string"&&delta)voiceStreamBuffer+=delta;
  while(voiceStreamBuffer.length>0){
-  const limit=260;let cut=-1;
+  const limit=220;let cut=-1;
   const punctuation=/[.!?؟؛\n]/g;let match;
   while((match=punctuation.exec(voiceStreamBuffer))){if(match.index>=45&&match.index<=limit){cut=match.index+1;break;}}
   if(cut<0&&voiceStreamBuffer.length>limit){cut=voiceStreamBuffer.lastIndexOf(" ",limit);if(cut<120)cut=limit;}
