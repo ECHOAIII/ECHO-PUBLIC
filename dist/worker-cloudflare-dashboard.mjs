@@ -6248,6 +6248,31 @@ async function generateWithGroqFallback(env, conversation, options = {}) {
     report({ reason: "invalid_turn_sequence" });
     return "";
   }
+  const encoder2 = new TextEncoder();
+  const systemMessages = messages.filter((message) => message.role === "system").slice(0, 1).map((message) => ({ role: "system", content: message.content.slice(0, 18e3) }));
+  const latestUser = { ...messages[messages.length - 1], content: messages[messages.length - 1].content.slice(0, 24e3) };
+  const history = messages.filter((message) => message.role !== "system").slice(0, -1).slice(-10).map((message) => ({ role: message.role, content: message.content.slice(-6e3) }));
+  const maxBodyBytes = 96 * 1024;
+  const buildBody = () => ({
+    model: "openai/gpt-oss-120b",
+    messages: [...systemMessages, ...history, latestUser],
+    temperature: 0.7,
+    max_completion_tokens: options.voiceMode === true ? 1024 : 4096
+  });
+  let requestBody = buildBody();
+  while (encoder2.encode(JSON.stringify(requestBody)).byteLength > maxBodyBytes && history.length) {
+    history.shift();
+    requestBody = buildBody();
+  }
+  if (encoder2.encode(JSON.stringify(requestBody)).byteLength > maxBodyBytes) {
+    latestUser.content = latestUser.content.slice(-12e3);
+    if (systemMessages.length) systemMessages[0].content = systemMessages[0].content.slice(0, 12e3);
+    requestBody = buildBody();
+  }
+  if (encoder2.encode(JSON.stringify(requestBody)).byteLength > maxBodyBytes) {
+    report({ reason: "request_too_large" });
+    return "";
+  }
   const fetchImpl = options.fetchImpl || fetch;
   let response;
   try {
@@ -6257,12 +6282,7 @@ async function generateWithGroqFallback(env, conversation, options = {}) {
         "Content-Type": "application/json",
         "Authorization": "Bearer " + env.GROQ_API_KEY
       },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-120b",
-        messages,
-        temperature: 0.7,
-        max_completion_tokens: options.voiceMode === true ? 1024 : 4096
-      }),
+      body: JSON.stringify(requestBody),
       signal: AbortSignal.timeout(45e3)
     });
   } catch (error) {
@@ -6273,7 +6293,7 @@ async function generateWithGroqFallback(env, conversation, options = {}) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const providerCode = String(payload?.error?.code || payload?.error?.type || "").slice(0, 80);
-    report({ reason: "http_error", status: response.status, providerCode });
+    report({ reason: response.status === 413 ? "payload_too_large" : "http_error", status: response.status, providerCode });
     console.warn("ECHO Groq fallback HTTP " + response.status + (providerCode ? " " + providerCode : ""));
     return "";
   }
