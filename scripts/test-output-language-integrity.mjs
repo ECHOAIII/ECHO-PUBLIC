@@ -37,6 +37,9 @@ assert.ok(buildOutputLanguageIntegrityInstruction({userText:explicitChinese}).in
 const codePreserved=sanitizeUnexpectedOutput("مثال كود:\n\`\`\`js\nconst title = \\"你好\\";\n\`\`\`\nتم.",arabic);
 assert.ok(codePreserved.text.includes("你好"));
 assert.equal(codePreserved.removed,0);
+const inlineCodePreserved=sanitizeUnexpectedOutput("المصطلح `你好` داخل كود.",arabic);
+assert.ok(inlineCodePreserved.text.includes("`你好`"));
+assert.equal(inlineCodePreserved.removed,0);
 
 const urlPreserved=sanitizeUnexpectedOutput("الرابط https://example.com/你好 مفيد.",arabic);
 assert.ok(urlPreserved.text.includes("https://example.com/你好"));
