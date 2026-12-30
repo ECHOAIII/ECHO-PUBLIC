@@ -2031,6 +2031,7 @@ async function generateReply(env, messages, context, options = {}) {
   }
 
   let reply = "";
+  let severeOutputContamination = false;
   for (let index = 0; index < candidates.length; index++) {
     const model = candidates[index];
     modelAttempts++;
@@ -2045,7 +2046,12 @@ async function generateReply(env, messages, context, options = {}) {
         console.warn("ECHO output integrity guard detected script contamination; switching to the next eligible model.");
         continue;
       }
-      reply = outputGuard.text;
+      if (outputGuard.blocked) {
+        severeOutputContamination = true;
+        reply = outputGuard.cleanedText;
+      } else {
+        reply = outputGuard.text;
+      }
       if (typeof reply === "string" && reply.trim()) {
         selectedModel = model;
         // A second model pass is also opt-in; the default path returns the first valid draft.
@@ -2114,6 +2120,40 @@ async function generateReply(env, messages, context, options = {}) {
         502
       );
     }
+  }
+
+  const finalOutputGuard = sanitizeUnexpectedOutput(reply, lastUserMessage?.content || "");
+  if (severeOutputContamination || finalOutputGuard.blocked) {
+    const repairModel = candidates.find(candidate => candidate !== selectedModel) || selectedModel;
+    let repairedSuccessfully = false;
+    if (repairModel) {
+      try {
+        modelAttempts++;
+        const repairConversation = conversation.map(message => ({ ...message }));
+        repairConversation[0].content += "\\n\\nإصلاح إلزامي لجودة النص: أعد صياغة الإجابة كاملة بلغة المستخدم المطلوبة فقط. لا تضف أحرفاً صينية أو يابانية أو كورية إلا إذا طلبها المستخدم أو كانت جزءاً ضرورياً من كود/رابط/اقتباس صحيح. حافظ على المعنى والحقائق والتنسيق، ولا تذكر محاولة الإصلاح.";
+        const repairResult = await env.AI.run(
+          repairModel,
+          getModelRequestOptions(repairModel, repairConversation, route.reasoningEffort, voiceMode)
+        );
+        const repaired = sanitizeUnexpectedOutput(extractModelReply(repairResult), lastUserMessage?.content || "");
+        if (repaired.text && !repaired.blocked) {
+          reply = repaired.text;
+          selectedModel = repairModel;
+          repairedSuccessfully = true;
+        }
+      } catch (repairError) {
+        console.warn("ECHO final output integrity repair unavailable.");
+      }
+    }
+    if (!repairedSuccessfully) reply = finalOutputGuard.text;
+    emitOperationalMetric("output_integrity_repair", {
+      requestId: options.requestId || null,
+      attempted: Boolean(repairModel),
+      succeeded: repairedSuccessfully,
+      reason: finalOutputGuard.reason || "severe_output_contamination"
+    });
+  } else {
+    reply = finalOutputGuard.text;
   }
 
   if (typeof reply !== "string" || !reply.trim()) {
