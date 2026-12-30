@@ -28,7 +28,7 @@ export function getSimpleIdentityReply(userText = "") {
   const source = String(userText ?? "").normalize("NFC")
     .replace(/[\u200B-\u200D\uFEFF]/g, "").trim()
     .replace(/[؟?!.,،؛:]+$/u, "").trim();
-  if (/^(?:(?:ما|ايه|إيه)\\s+)?اسمك(?:\\s+(?:ايه|إيه|ما))?$|^(?:انت|أنت)\\s+(?:مين|من)\\s*(?:انت|أنت)?$|^(?:مين|من)\\s+(?:انت|أنت)$/u.test(source)) {
+  if (/^(?:(?:ما|ايه|إيه)\s+)?اسمك(?:\s+(?:ايه|إيه|ما))?$|^(?:انت|أنت)\s+(?:مين|من)\s*(?:انت|أنت)?$|^(?:مين|من)\s+(?:انت|أنت)$/u.test(source)) {
     return "اسمي ECHO.";
   }
   return null;
