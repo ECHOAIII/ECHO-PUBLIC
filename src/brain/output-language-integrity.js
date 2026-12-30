@@ -48,7 +48,7 @@ export function sanitizeUnexpectedOutput(text,userText="") {
  masked=masked.replace(CJK_RUN,run=>[...run].filter(ch=>{if(allowed.has(ch))return true;removed++;return false;}).join(""));
  for(const [key,span] of spans)masked=masked.split(key).join(span);
  const cleaned=masked.replace(/[ \t]{2,}/g," ").replace(/ *\n */g,"\n").replace(/\n{3,}/g,"\n\n").trim();
- const severe=removed>=8||(removed>=4&&original.length>=24&&removed/original.length>0.1);
+ const severe=removed>=8||(removed>=4&&original.length>=24&&removed/original.length>0.18);
  const changed=unicode.changed||removed>0||cleaned!==original;
  return {text:severe?SAFE_FAILURE:cleaned,cleanedText:cleaned,changed,blocked:severe,removed,reason:severe?"unexpected_script_contamination":changed?"unicode_cleanup":null};
 }
