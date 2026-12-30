@@ -259,6 +259,26 @@ assert.equal(groqRequest.init.headers.Authorization, "Bearer test-groq-key");
 assert.equal(groqRequest.body.model, "openai/gpt-oss-120b");
 assert.deepEqual(groqRequest.body.messages.map(item => item.role), ["system", "user", "assistant", "user"]);
 assert.equal(groqDiagnostic.reason, "ok");
+assert.ok(new TextEncoder().encode(groqRequest.init.body).byteLength <= 96 * 1024, "Groq request must stay below the bounded payload size.");
+let oversizedGroqRequest = null;
+const oversizedHistory = [
+  { role: "system", content: "Keep the essential system rules." },
+  ...Array.from({ length: 24 }, (_, index) => ({ role: index % 2 ? "assistant" : "user", content: "سجل قديم ".repeat(5000) + index })),
+  { role: "user", content: "هذا هو السؤال الأحدث ويجب الاحتفاظ به." }
+];
+const compactedGroqReply = await generateWithGroqFallback(
+  { GROQ_API_KEY: "test-groq-key" },
+  oversizedHistory,
+  {
+    fetchImpl: async (url, init) => {
+      oversizedGroqRequest = JSON.parse(init.body);
+      return Response.json({ choices: [{ message: { content: "تم." } }] });
+    }
+  }
+);
+assert.equal(compactedGroqReply, "تم.");
+assert.ok(new TextEncoder().encode(JSON.stringify(oversizedGroqRequest)).byteLength <= 96 * 1024, "Oversized history must be compacted before calling Groq.");
+assert.equal(oversizedGroqRequest.messages.at(-1).content, "هذا هو السؤال الأحدث ويجب الاحتفاظ به.");
 let failedGroqDiagnostic = null;
 const failedGroqReply = await generateWithGroqFallback(
   { GROQ_API_KEY: "test-groq-key" },
