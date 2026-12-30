@@ -2204,6 +2204,18 @@ function restoreProtected(value, spans) {
   for (const [token, span] of spans) result = result.split(token).join(span);
   return result;
 }
+function getSimpleConversationReply(messages = []) {
+  if (!Array.isArray(messages) || messages.length < 2) return null;
+  const last = messages[messages.length - 1];
+  const previous = messages[messages.length - 2];
+  if (last?.role !== "user" || previous?.role !== "assistant") return null;
+  const userText = String(last.content ?? "").normalize("NFC").trim();
+  const assistantText = String(previous.content ?? "").normalize("NFC").trim();
+  const askedHow = /(?:عامل|عاملة)\s+(?:إيه|ايه|إزاي|ازاي)\s*\??|كيف\s+حالك/u.test(assistantText);
+  const wellbeingReply = /^(?:بخير|الحمد\s+لله|تمام|كويس|كويسة|زي\s+الفُل|زي\s+الفل|ماشي\s+الحمد\s+لله)(?:\s*[!.،؟]*)$/u.test(userText);
+  if (askedHow && wellbeingReply) return "\u0627\u0644\u062D\u0645\u062F \u0644\u0644\u0647\u060C \u062F\u0627\u064A\u0645\u064B\u0627 \u0628\u062E\u064A\u0631! \u{1F60A} \u062A\u062D\u0628 \u0646\u062A\u0643\u0644\u0645 \u0641\u064A \u0625\u064A\u0647\u061F";
+  return null;
+}
 function getSimpleGreetingReply(userText = "") {
   const source = String(userText ?? "").normalize("NFC").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
   if (!GREETING.test(source)) return null;
@@ -6108,6 +6120,8 @@ function extractModelReply(result) {
 async function generateReply(env, messages, context, options = {}) {
   const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
+  const contextualReply = getSimpleConversationReply(messages);
+  if (contextualReply) return contextualReply;
   const simpleGreeting = getSimpleGreetingReply(lastUserMessage?.content || "");
   if (simpleGreeting) return simpleGreeting;
   const cognitionPlan = options.cognitionPlan || planCognition({ text: lastUserMessage?.content || "", voiceMode });
@@ -7739,6 +7753,18 @@ var worker_cloudflare_editor_default = {
         });
         if (body.stream === true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan && !cognitionPlan.qualityReviewRequired) {
           const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
+          const contextualReply = getSimpleConversationReply(trustedMessages);
+          if (contextualReply) {
+            await saveConversationMessages(env, visitorId, conversationId, userText, contextualReply);
+            const encoder2 = new TextEncoder();
+            const contextualStream = new ReadableStream({ start(controller) {
+              const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n"));
+              emit("delta", { text: contextualReply });
+              emit("done", { conversationId, memorySaveQueued: false });
+              controller.close();
+            } });
+            return new Response(contextualStream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", ...cors(origin) } });
+          }
           const simpleGreeting = getSimpleGreetingReply(lastUser?.content || "");
           if (simpleGreeting) {
             await saveConversationMessages(env, visitorId, conversationId, userText, simpleGreeting);
