@@ -96,6 +96,9 @@ jobs:
       - name: Test fifty multilingual proofreading roles
         run: node scripts/test-multilingual-proofreading-fifty.mjs
 
+      - name: Test output language and Unicode integrity
+        run: node scripts/test-output-language-integrity.mjs
+
       - name: Test fifty Egyptian conversation hybrids
         run: node scripts/test-egyptian-fifty-hybrids.mjs
 
