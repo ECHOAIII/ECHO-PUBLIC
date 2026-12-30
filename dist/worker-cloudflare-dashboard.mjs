@@ -6342,27 +6342,36 @@ async function generateReply(env, messages, context, options = {}) {
     }
   }
   let externalFallbackUsed = false;
-  if (quotaExhausted && env.GEMINI_API_KEY) {
-    modelAttempts++;
-    const fallbackReply = await generateWithGeminiFallback(env, conversation, { voiceMode });
-    const fallbackGuard = sanitizeUnexpectedOutput(fallbackReply, lastUserMessage?.content || "");
-    if (fallbackGuard.text && !fallbackGuard.blocked) {
-      reply = fallbackGuard.text;
-      selectedModel = "gemini:" + GEMINI_MODEL;
-      externalFallbackUsed = true;
-      emitOperationalMetric("provider_fallback_completed", {
-        requestId: options.requestId || null,
-        fromProvider: "cloudflare_workers_ai",
-        toProvider: "google_gemini",
-        voiceMode,
-        durationMs: Date.now() - generationStartedAt
-      });
+  let externalFallbackFailureReason = null;
+  if (quotaExhausted) {
+    if (!env.GEMINI_API_KEY) {
+      externalFallbackFailureReason = "missing_api_key";
     } else {
+      modelAttempts++;
+      const fallbackReply = await generateWithGeminiFallback(env, conversation, { voiceMode });
+      const fallbackGuard = sanitizeUnexpectedOutput(fallbackReply, lastUserMessage?.content || "");
+      if (fallbackGuard.text && !fallbackGuard.blocked) {
+        reply = fallbackGuard.text;
+        selectedModel = "gemini:" + GEMINI_MODEL;
+        externalFallbackUsed = true;
+        emitOperationalMetric("provider_fallback_completed", {
+          requestId: options.requestId || null,
+          fromProvider: "cloudflare_workers_ai",
+          toProvider: "google_gemini",
+          voiceMode,
+          durationMs: Date.now() - generationStartedAt
+        });
+      } else {
+        externalFallbackFailureReason = fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable";
+      }
+    }
+    if (!externalFallbackUsed) {
       emitOperationalMetric("provider_fallback_failed", {
         requestId: options.requestId || null,
         fromProvider: "cloudflare_workers_ai",
         toProvider: "google_gemini",
-        reason: fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable"
+        configured: Boolean(env.GEMINI_API_KEY),
+        reason: externalFallbackFailureReason
       });
     }
   }
@@ -6431,7 +6440,7 @@ async function generateReply(env, messages, context, options = {}) {
     reply = repairAssistantText(reply, lastUserMessage?.content || "").text;
   }
   if (typeof reply !== "string" || !reply.trim()) {
-    const failure = classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
+    const failure = quotaExhausted && externalFallbackFailureReason === "missing_api_key" ? { code: "gemini_fallback_not_configured", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare\u060C \u0648\u0644\u0645 \u064A\u064F\u0636\u0628\u0637 \u0645\u0641\u062A\u0627\u062D Gemini \u0627\u0644\u0627\u062D\u062A\u064A\u0627\u0637\u064A \u0639\u0644\u0649 \u0627\u0644\u062E\u0627\u062F\u0645 (GEMINI_API_KEY)." } : quotaExhausted && externalFallbackFailureReason ? { code: "gemini_fallback_unavailable", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare\u060C \u0644\u0643\u0646 Gemini \u0627\u0644\u0627\u062D\u062A\u064A\u0627\u0637\u064A \u0644\u0645 \u064A\u064F\u0631\u062C\u0639 \u0631\u062F\u064B\u0627. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0635\u0644\u0627\u062D\u064A\u0629 \u0645\u0641\u062A\u0627\u062D Gemini \u0648\u062D\u0635\u062A\u0647 \u0627\u0644\u0645\u062A\u0627\u062D\u0629." } : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
     emitOperationalMetric("generation_failed", {
       requestId: options.requestId || null,
       intent: cognitionPlan.intent,
@@ -6442,6 +6451,7 @@ async function generateReply(env, messages, context, options = {}) {
       fallbackCount: Math.max(0, modelAttempts - 1),
       failureCode: failure.code,
       quotaLimited: quotaExhausted,
+      fallbackFailureReason: externalFallbackFailureReason,
       durationMs: Date.now() - generationStartedAt
     });
     throw new EchoError(failure.message, failure.status);
