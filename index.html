@@ -3880,8 +3880,7 @@ async function requestReply(prepared){
    }catch(error){
     if(voiceStreaming)resetVoiceStreamSpeech(true);
     streamError=error;
-    if(!msg.content.trim())target.messages.pop();
-    else msg.content+="\n\n[توقف الاتصال قبل اكتمال الرد]";
+    if(target.messages[target.messages.length-1]===msg)target.messages.pop();
     save();renderAll();throw error;
    }finally{
     if(repaintFrame)cancelAnimationFrame(repaintFrame);
