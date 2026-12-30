@@ -4017,7 +4017,7 @@ async function startVoiceFallback(){
   voiceRecorder=new MediaRecorder(voiceRecorderStream,mime?{mimeType:mime}:{});voiceRecorderChunks=[];
   voiceRecorder.ondataavailable=e=>{if(e.data&&e.data.size)voiceRecorderChunks.push(e.data)};
   voiceRecorder.onerror=e=>{console.warn("Voice recorder:",e);setVoiceState("تعذر تسجيل الصوت","تحقق من إذن الميكروفون وحاول مرة أخرى.")};
-  voiceRecorder.onstart=()=>{setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي، ثم أوقف الاستماع لإرسال كلامك.","listening");$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false};
+  voiceRecorder.onstart=()=>{setVoiceState("أستمع إليك الآن",voiceVadEnabled?"سأكتشف نهاية كلامك تلقائيًا بعد توقف قصير، ويمكنك الإيقاف يدويًا.":"تحدث بشكل طبيعي، ثم أوقف الاستماع لإرسال كلامك.","listening");$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false};
   voiceRecorder.onstop=()=>{const blob=new Blob(voiceRecorderChunks,{type:voiceRecorder.mimeType||"audio/webm"});const vadWasEnabled=voiceVadEnabled,heardSpeech=voiceVadSpeechDetected;stopVoiceActivityDetection();voiceVadEnabled=false;voiceVadSpeechDetected=false;voiceRecorder=null;if(!voiceMode){if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}return}if(vadWasEnabled&&!heardSpeech){if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;setVoiceState("لم أسمع كلامًا واضحًا","ابدأ التحدث عندما تكون مستعدًا.");return}processVoiceFallbackBlob(blob)};
   voiceRecorder.start(250);
    if(startVoiceActivityDetection(voiceRecorderStream))setVoiceState("أستمع إليك الآن","سأكتشف نهاية كلامك تلقائيًا بعد توقف قصير، ويمكنك الإيقاف يدويًا.","listening");
