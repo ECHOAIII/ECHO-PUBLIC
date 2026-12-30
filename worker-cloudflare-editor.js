@@ -1,3 +1,4 @@
+/* [deploy-echo-api] Add OpenRouter free-model fallback after Gemini and Groq. */
 /* [deploy-echo-api] Publish precise Gemini fallback failure diagnostics and valid turn normalization. */
 /* [deploy-echo-api] Publish independent Gemini chat fallback for exhausted Workers AI quota. */
 /* [deploy-echo-api] Publish Gemma 4 multimodal vision and batched cloud image analysis. */
@@ -2612,7 +2613,11 @@ async function generateReply(env, messages, context, options = {}) {
   if (typeof reply !== "string" || !reply.trim()) {
     const geminiDiagnostic = externalFallbackDiagnostic || {};
     const groqDiagnostic = groqFallbackDiagnostic || {};
-    const providerReasonMessage = groqDiagnostic.reason === "http_error"
+    const providerReasonMessage = openRouterFallbackDiagnostic?.reason === "http_error"
+      ? openRouterFallbackDiagnostic.status === 429
+        ? "وصل OpenRouter إلى حد الطلبات المجانية المتاح (HTTP 429)."
+        : "خدمة OpenRouter أعادت خطأ HTTP " + openRouterFallbackDiagnostic.status + "."
+      : groqDiagnostic.reason === "http_error"
       ? groqDiagnostic.status === 401 || groqDiagnostic.status === 403
         ? "Groq رفض مفتاح API أو صلاحية الاستخدام (HTTP " + groqDiagnostic.status + ")."
         : groqDiagnostic.status === 429
