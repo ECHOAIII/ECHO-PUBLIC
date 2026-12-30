@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
  getSimpleGreetingReply,
+ getSimpleIdentityReply,
  getSimpleConversationReply,
  repairAssistantText,
  assessAssistantOutput,
@@ -8,6 +9,10 @@ import {
 } from "../src/brain/assistant-output-quality.mjs";
 
 assert.equal(getSimpleGreetingReply("اهلا"), "أهلًا بيك! عامل إيه؟");
+assert.equal(getSimpleIdentityReply("اسمك"), "اسمي ECHO.");
+assert.equal(getSimpleIdentityReply("إيه اسمك؟"), "اسمي ECHO.");
+assert.equal(getSimpleIdentityReply("أنت مين؟"), "اسمي ECHO.");
+assert.equal(getSimpleIdentityReply("اسمك إيه والذكاء الاصطناعي بيشتغل إزاي؟"), null);
 assert.equal(getSimpleGreetingReply("السلام عليكم"), "وعليكم السلام ورحمة الله وبركاته. أهلًا بيك!");
 assert.equal(getSimpleGreetingReply("اهلا، ممكن تشرح البرمجة؟"), null);
 assert.equal(getSimpleConversationReply([
