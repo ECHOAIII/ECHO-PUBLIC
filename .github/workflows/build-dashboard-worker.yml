@@ -87,6 +87,12 @@ jobs:
       - name: Test five response-humanization hybrids
         run: node scripts/test-five-response-hybrids.mjs
 
+      - name: Test fifty Islamic hybrid roles
+        run: node scripts/test-islamic-fifty-hybrids.mjs
+
+      - name: Test fifty multilingual proofreading roles
+        run: node scripts/test-multilingual-proofreading-fifty.mjs
+
       - name: Test brain orchestrator
         run: node scripts/test-brain-orchestrator.mjs
 
