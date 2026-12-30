@@ -1926,6 +1926,24 @@ function isGlobalQuotaError(error) {
   return /daily.{0,30}(?:limit|quota|neuron)|(?:limit|quota).{0,30}(?:exceeded|daily|neuron)|free allocation|neurons?.{0,30}(?:exhausted|exceeded)/.test(message);
 }
 
+export function classifyModelGenerationFailure({ candidateCount = 0, quotaExhausted = false } = {}) {
+  if (quotaExhausted) return {
+    code: "workers_ai_daily_quota_exhausted",
+    status: 429,
+    message: "الحصة المجانية اليومية المشتركة لنماذج ECHO انتهت مؤقتًا. لا توجد حصة متاحة الآن؛ جرّب بعد تجدد الحصة اليومية."
+  };
+  if (!Number.isInteger(candidateCount) || candidateCount < 1) return {
+    code: "no_eligible_model_route",
+    status: 503,
+    message: "لم يتمكن ECHO من تحديد نموذج مجاني متاح لهذه الرسالة. حاول مرة أخرى لاحقًا."
+  };
+  return {
+    code: "models_returned_no_usable_text",
+    status: 502,
+    message: "النماذج المتاحة لم تُرجع نصًا صالحًا. لم يتم إرسال رد ناقص؛ حاول مرة أخرى."
+  };
+}
+
 // Operational telemetry is deliberately content-free: never pass prompts,
 // replies, visitor identifiers, conversation IDs, or file names to this logger.
 function emitOperationalMetric(event, fields = {}) {
@@ -1995,7 +2013,7 @@ async function generateReply(env, messages, context, options = {}) {
     }
   }
 
-  const candidates = route.models;
+  const candidates = Array.isArray(route.models) ? route.models : [];
   let specialistTeam = { used: false, roles: [], findings: [] };
   const specialistRoles = selectIndependentSpecialists({ voiceMode, cognitionPlan, agentPlan });
   // Automatically use a bounded specialist team only for high-complexity,
@@ -2039,6 +2057,7 @@ async function generateReply(env, messages, context, options = {}) {
   }
 
   let reply = "";
+  let quotaExhausted = false;
   let severeOutputContamination = false;
   for (let index = 0; index < candidates.length; index++) {
     const model = candidates[index];
@@ -2103,6 +2122,7 @@ async function generateReply(env, messages, context, options = {}) {
       throw new Error("Model returned an empty response.");
     } catch (error) {
       if (isGlobalQuotaError(error)) {
+        quotaExhausted = true;
         console.warn("ECHO Workers AI shared daily allowance appears exhausted; stopping model attempts.");
         break;
       }
@@ -2197,21 +2217,20 @@ async function generateReply(env, messages, context, options = {}) {
   }
 
   if (typeof reply !== "string" || !reply.trim()) {
+    const failure = classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
     emitOperationalMetric("generation_failed", {
       requestId: options.requestId || null,
       intent: cognitionPlan.intent,
       complexity: cognitionPlan.complexity,
       voiceMode,
-      primaryModel: route.primary,
+      primaryModel: route.primary || null,
       modelAttempts,
       fallbackCount: Math.max(0, modelAttempts - 1),
-      quotaLimited: true,
+      failureCode: failure.code,
+      quotaLimited: quotaExhausted,
       durationMs: Date.now() - generationStartedAt
     });
-    throw new EchoError(
-      "لم يصل رد من ECHO.",
-      502
-    );
+    throw new EchoError(failure.message, failure.status);
   }
 
   emitOperationalMetric("generation_completed", {
