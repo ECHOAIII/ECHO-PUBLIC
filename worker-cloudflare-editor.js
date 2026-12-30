@@ -1,3 +1,4 @@
+/* [deploy-echo-api] Publish precise Gemini fallback failure diagnostics. */
 /* [deploy-echo-api] Publish independent Gemini chat fallback for exhausted Workers AI quota. */
 /* [deploy-echo-api] Publish Gemma 4 multimodal vision and batched cloud image analysis. */
 /* [deploy-echo-api] Enable cloud-only OCR and explicit ECHO quota messaging. */
