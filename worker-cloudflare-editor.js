@@ -86,7 +86,6 @@ const MODEL_REGISTRY = [
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "general-purpose alternative", tags: ["general", "arabic", "reasoning"], priority: 82 },
   { id: "@cf/openai/gpt-oss-20b", role: "lighter and faster alternative", tags: ["fast", "general", "code"], priority: 80 },
   { id: "@cf/ibm-granite/granite-4.0-h-micro", role: "lightweight coding and agent workflows", tags: ["fast", "code", "agent"], priority: 76 },
-  { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it", role: "additional regional-language and general-purpose fallback", tags: ["general", "research"], priority: 81 },
 ];
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
@@ -1770,8 +1769,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
     preferredIds = [
       MODEL,
       REASONING_MODEL,
-      "@cf/openai/gpt-oss-20b",
-      "@cf/aisingapore/gemma-sea-lion-v4-27b-it"
+      "@cf/openai/gpt-oss-20b"
     ];
   }
 
@@ -1780,7 +1778,7 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
     .sort((a, b) => b.priority - a.priority)
     .map(model => model.id);
   // Keep a small, predictable fallback chain. A long sequential model sweep increases tail latency and can consume shared quota.
-  const models = [...new Set([...preferredIds, ...remainingIds])].slice(0, 4);
+  const models = [...new Set([...preferredIds, ...remainingIds])].slice(0, 3);
   return {
     primary: models[0] || MODEL,
     fallback: models[1] || REASONING_MODEL,
@@ -1804,8 +1802,7 @@ const CENTRAL_FREE_MODEL_IDS = new Set([
   "@cf/mistralai/mistral-small-3.1-24b-instruct",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/openai/gpt-oss-20b",
-  "@cf/ibm-granite/granite-4.0-h-micro",
-  "@cf/aisingapore/gemma-sea-lion-v4-27b-it"
+  "@cf/ibm-granite/granite-4.0-h-micro"
 ]);
 const CENTRAL_ROUTE_CACHE = new Map();
 const CENTRAL_ROUTE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -1828,7 +1825,7 @@ function getCentralRouteTask(userContent, voiceMode = false, cognitionPlan = nul
 function constrainRouteToFreeModels(route) {
   const selected = [...new Set(
     (Array.isArray(route?.models) ? route.models : []).filter(id => CENTRAL_FREE_MODEL_IDS.has(id))
-  )].slice(0, 4);
+  )].slice(0, 3);
   const models = selected.length ? selected : [MODEL];
   return { ...route, primary: models[0], fallback: models[1] || null, models };
 }
@@ -1871,7 +1868,7 @@ export async function resolveCentralModelRoute(env, userContent, voiceMode = fal
     if (!centralModels.length) throw new Error("central_route_contains_no_eligible_free_models");
     // Preserve centrally preferred models, then append local free fallbacks that the
     // control-plane catalog has not learned about yet. Extra candidates run only on failure.
-    const models = [...new Set([...centralModels, ...localRoute.models.filter(id => CENTRAL_FREE_MODEL_IDS.has(id))])].slice(0, 4);
+    const models = [...new Set([...centralModels, ...localRoute.models.filter(id => CENTRAL_FREE_MODEL_IDS.has(id))])].slice(0, 3);
     const centralRoute = {
       primary: models[0], fallback: models[1] || null, models,
       task: plan.task, tier: localRoute.tier, reasoningEffort: localRoute.reasoningEffort
