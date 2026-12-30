@@ -85,9 +85,9 @@ export async function runBoundedAgentReview({
     const reviewConversation = buildAgentReviewConversation(conversation, fallback);
     const options = buildRequestOptions(model, reviewConversation, "high", false);
     if (Object.prototype.hasOwnProperty.call(options, "max_completion_tokens")) {
-      options.max_completion_tokens = Math.min(1200, Number(options.max_completion_tokens) || 1200);
+      options.max_completion_tokens = Math.min(700, Number(options.max_completion_tokens) || 700);
     } else {
-      options.max_tokens = Math.min(1200, Number(options.max_tokens) || 1200);
+      options.max_tokens = Math.min(700, Number(options.max_tokens) || 700);
     }
     const result = await runModel(model, options);
     const revised = extractReply(result);
