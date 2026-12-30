@@ -5,15 +5,15 @@ var MAX_ZIP_ENTRIES = 200;
 var MAX_ZIP_ENTRY_BYTES = 8 * 1024 * 1024;
 var MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024;
 function extOf(name) {
-  const clean7 = String(name || "").split(/[\\/]/).pop() || "";
-  const dot = clean7.lastIndexOf(".");
-  return dot > 0 ? clean7.slice(dot + 1).toLowerCase() : "";
+  const clean9 = String(name || "").split(/[\\/]/).pop() || "";
+  const dot = clean9.lastIndexOf(".");
+  return dot > 0 ? clean9.slice(dot + 1).toLowerCase() : "";
 }
 function boundedText(value, format) {
-  const clean7 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
-  if (!clean7) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
-  const truncated = clean7.length > MAX_DOCUMENT_OUTPUT;
-  const text = truncated ? clean7.slice(0, MAX_DOCUMENT_OUTPUT) : clean7;
+  const clean9 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
+  if (!clean9) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
+  const truncated = clean9.length > MAX_DOCUMENT_OUTPUT;
+  const text = truncated ? clean9.slice(0, MAX_DOCUMENT_OUTPUT) : clean9;
   return { supported: true, text, truncated, characters: text.length, format };
 }
 function readU16(v, p) {
@@ -254,13 +254,13 @@ function decodePdfLiteral(value) {
   return out;
 }
 function decodePdfHex(hex2) {
-  const clean7 = hex2.replace(/\s/g, "");
-  if (clean7.length >= 4 && clean7.startsWith("FEFF")) {
+  const clean9 = hex2.replace(/\s/g, "");
+  if (clean9.length >= 4 && clean9.startsWith("FEFF")) {
     let out2 = "";
-    for (let i = 4; i + 3 < clean7.length; i += 4) out2 += String.fromCharCode(parseInt(clean7.slice(i, i + 4), 16));
+    for (let i = 4; i + 3 < clean9.length; i += 4) out2 += String.fromCharCode(parseInt(clean9.slice(i, i + 4), 16));
     return out2;
   }
-  const even = clean7.length % 2 ? clean7 + "0" : clean7;
+  const even = clean9.length % 2 ? clean9 + "0" : clean9;
   let out = "";
   for (let i = 0; i < even.length; i += 2) out += String.fromCharCode(parseInt(even.slice(i, i + 2), 16));
   return out;
@@ -1746,6 +1746,165 @@ function buildFiveResponseHybridsInstruction(options = {}) {
   ].join("\n");
 }
 
+// src/brain/islamic-fifty-hybrids.js
+var ROLES = Object.freeze([
+  "Quranic context and themes",
+  "Quranic Arabic vocabulary",
+  "Quranic syntax and rhetoric",
+  "Tafsir comparison and attribution",
+  "Asbab al-nuzul verification",
+  "Qira'at attribution",
+  "Hadith text verification",
+  "Hadith grading attribution",
+  "Hadith terminology",
+  "Sunnah and seerah context",
+  "Usul al-fiqh methodology",
+  "Fiqh terminology and scope",
+  "Hanafi perspective",
+  "Maliki perspective",
+  "Shafi'i perspective",
+  "Hanbali perspective",
+  "Ja'fari perspective when relevant",
+  "Comparative madhhab differences",
+  "Ijtihad and taqlid",
+  "Consensus and disagreement",
+  "Aqidah terminology",
+  "Tazkiyah and spiritual ethics",
+  "Ibadah conditions",
+  "Purification and prayer",
+  "Fasting and Ramadan",
+  "Zakat and charity",
+  "Hajj and Umrah",
+  "Family jurisprudence",
+  "Transactions and finance",
+  "Inheritance principles",
+  "Halal and haram evidence",
+  "Maqasid al-shariah",
+  "Fiqh maxims",
+  "Islamic history chronology",
+  "Prophetic biography criticism",
+  "Companion biographies",
+  "Arabic-Islamic terminology",
+  "Contemporary fatwa context",
+  "Minority fiqh context",
+  "Interfaith dialogue",
+  "Islamic ethics",
+  "Dua text verification",
+  "Islamic finance",
+  "Medical ethics",
+  "Technology and AI ethics",
+  "Education and child ethics",
+  "Community responsibility",
+  "Environmental stewardship",
+  "Non-sectarian wording",
+  "Citation and humility audit"
+]);
+var RX = /(?:قرآن|القرآن|آية|تفسير|حديث|السنة|النبي|الرسول|فقه|فتوى|حلال|حرام|صلاة|زكاة|صيام|حج|عمرة|عقيدة|إسلام|مسلم|شرعي|الشريعة|مذهب|مذاهب|سيرة|دعاء|ميراث|إسلامي|islam|quran|koran|hadith|sunnah|fiqh|fatwa|halal|haram|sharia|muslim|prayer|zakat|fasting|hajj|umrah|tafsir)/iu;
+var clean7 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 4e3);
+function selectIslamicHybridRoles(text = "") {
+  const value = clean7(text);
+  if (!RX.test(value)) return [];
+  const out = [0, 3, 6, 7, 48, 49];
+  const add = (xs) => xs.forEach((i) => {
+    if (!out.includes(i)) out.push(i);
+  });
+  if (/فقه|فتوى|حلال|حرام|مذهب|شريعة|fiqh|fatwa|halal|haram|sharia/iu.test(value)) add([10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 31, 32, 37, 38]);
+  if (/صلاة|وضوء|طهارة|صيام|زكاة|حج|عمرة|عبادة|prayer|fasting|zakat|hajj/iu.test(value)) add([22, 23, 24, 25, 26, 41]);
+  if (/حديث|السنة|النبي|الرسول|سيرة|hadith|sunnah|prophet/iu.test(value)) add([8, 9, 34, 35]);
+  if (/مال|بيع|شراء|بنك|تمويل|ميراث|إرث|finance|inheritance|bank/iu.test(value)) add([28, 29, 42]);
+  if (/طب|دواء|صحة|ذكاء اصطناعي|تقنية|medical|health|artificial intelligence|technology/iu.test(value)) add([43, 44]);
+  return out.slice(0, 20).map((i) => ROLES[i]);
+}
+function buildIslamicFiftyHybridsInstruction(options = {}) {
+  const active = selectIslamicHybridRoles(options.text);
+  if (!active.length) return "";
+  return [
+    "ECHO ISLAMIC KNOWLEDGE HYBRID COUNCIL \u2014 50 available review lenses:",
+    "\u0641\u0639\u0651\u0644 \u0627\u0644\u0639\u062F\u0633\u0627\u062A \u0627\u0644\u0644\u0627\u0632\u0645\u0629 \u0641\u0642\u0637 \u0648\u0627\u062F\u0645\u062C\u0647\u0627 \u0641\u064A \u0625\u062C\u0627\u0628\u0629 \u0648\u0627\u062D\u062F\u0629. \u0644\u0627 \u062A\u0641\u062A\u0631\u0636 \u0627\u0646\u062A\u0645\u0627\u0621 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0644\u0645\u0630\u0647\u0628 \u0623\u0648 \u0637\u0627\u0626\u0641\u0629. \u0627\u0639\u0631\u0636 \u0627\u0644\u062E\u0644\u0627\u0641 \u0627\u0644\u0645\u0639\u062A\u0628\u0631 \u0628\u0625\u0646\u0635\u0627\u0641\u060C \u0648\u0645\u064A\u0651\u0632 \u0627\u0644\u0646\u0635 \u0627\u0644\u0642\u0637\u0639\u064A \u0645\u0646 \u0627\u0644\u0627\u062C\u062A\u0647\u0627\u062F \u0648\u0627\u0644\u0631\u0623\u064A \u0648\u0627\u0644\u0639\u0631\u0641.",
+    "\u0644\u0627 \u062A\u0635\u062F\u0631 \u0641\u062A\u0648\u0649 \u0645\u0644\u0632\u0645\u0629 \u0648\u0644\u0627 \u062A\u062F\u0651\u0639 \u0635\u0641\u0629 \u0639\u0627\u0644\u0645 \u0623\u0648 \u0645\u0641\u062A\u064D. \u0641\u064A \u0627\u0644\u0645\u0633\u0627\u0626\u0644 \u0627\u0644\u0634\u062E\u0635\u064A\u0629 \u0639\u0627\u0644\u064A\u0629 \u0627\u0644\u0623\u062B\u0631 \u0623\u0648 \u0627\u0644\u0645\u0639\u0627\u0635\u0631\u0629\u060C \u0648\u0636\u0651\u062D \u0627\u0644\u062D\u062F\u0648\u062F \u0648\u0648\u062C\u0651\u0647 \u0625\u0644\u0649 \u0639\u0627\u0644\u0645 \u0645\u0624\u0647\u0644 \u0645\u0648\u062B\u0648\u0642 \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u062C\u0629.",
+    "\u0644\u0627 \u062A\u062E\u062A\u0644\u0642 \u0622\u064A\u0629 \u0623\u0648 \u062D\u062F\u064A\u062B\u0627\u064B \u0623\u0648 \u062A\u062E\u0631\u064A\u062C\u0627\u064B \u0623\u0648 \u062F\u0631\u062C\u0629 \u0635\u062D\u0629 \u0623\u0648 \u0625\u062C\u0645\u0627\u0639\u0627\u064B \u0623\u0648 \u0642\u0648\u0644 \u0639\u0627\u0644\u0645 \u0623\u0648 \u0631\u0642\u0645 \u0641\u062A\u0648\u0649. \u0644\u0627 \u062A\u0646\u0633\u0628 \u0627\u0642\u062A\u0628\u0627\u0633\u0627\u064B \u0642\u0628\u0644 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u0646\u0635 \u0648\u0627\u0644\u0645\u0635\u062F\u0631 \u0648\u0627\u0644\u0633\u064A\u0627\u0642\u061B \u0648\u0625\u0646 \u0644\u0645 \u062A\u062A\u062D\u0642\u0642 \u0641\u0635\u0631\u0651\u062D \u0628\u0630\u0644\u0643.",
+    "\u0627\u0641\u0635\u0644 \u0628\u064A\u0646 \u0627\u0644\u0642\u0631\u0622\u0646 \u0648\u0627\u0644\u062D\u062F\u064A\u062B \u0648\u0627\u0644\u062A\u0641\u0633\u064A\u0631 \u0648\u0627\u0644\u0641\u0642\u0647 \u0648\u0627\u0644\u0639\u0642\u064A\u062F\u0629 \u0648\u0627\u0644\u062A\u0627\u0631\u064A\u062E. \u0627\u062D\u062A\u0631\u0645 \u0627\u062E\u062A\u0644\u0627\u0641 \u0627\u0644\u0645\u062F\u0627\u0631\u0633 \u0648\u062A\u062C\u0646\u0628 \u0627\u0644\u062A\u0643\u0641\u064A\u0631 \u0648\u0627\u0644\u062A\u062D\u0631\u064A\u0636 \u0648\u0627\u0644\u0625\u0647\u0627\u0646\u0629.",
+    "\u0627\u0644\u0639\u062F\u0633\u0627\u062A \u0627\u0644\u0646\u0634\u0637\u0629: " + active.join("\u061B ") + ".",
+    "\u0627\u0644\u0645\u0635\u0627\u062F\u0631 \u0627\u0644\u0645\u0631\u0641\u0642\u0629: " + (Array.isArray(options.sources) ? options.sources.length : 0) + "\u061B \u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u063A\u064A\u0627\u0628 \u0627\u0644\u0645\u0635\u062F\u0631 \u062F\u0644\u064A\u0644\u0627\u064B \u0639\u0644\u0649 \u0635\u062D\u0629 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0629."
+  ].join("\n");
+}
+var ISLAMIC_HYBRID_ROLE_COUNT = ROLES.length;
+
+// src/brain/multilingual-proofreading-fifty.js
+var ROLES2 = Object.freeze([
+  "language and script identification",
+  "language-boundary detection",
+  "Unicode normalization",
+  "orthography and spelling",
+  "grammar and morphology",
+  "syntax and word order",
+  "agreement and inflection",
+  "tense aspect and mood",
+  "articles and determiners",
+  "prepositions and postpositions",
+  "pronoun reference",
+  "lexical choice and collocation",
+  "idiom and naturalness",
+  "register consistency",
+  "dialect variation",
+  "punctuation conventions",
+  "capitalization and casing",
+  "diacritics and accents",
+  "quotation punctuation",
+  "sentence boundaries",
+  "paragraph cohesion",
+  "discourse transitions",
+  "semantic fidelity",
+  "ambiguity review",
+  "redundancy and concision",
+  "terminology consistency",
+  "names and transliteration",
+  "numbers dates and decimals",
+  "units currencies and locale",
+  "abbreviation consistency",
+  "Markdown structure",
+  "table clarity",
+  "RTL and LTR safety",
+  "Arabic hamza and alif",
+  "Arabic taa marbuta and haa",
+  "Arabic yaa and alif maqsura",
+  "Arabic punctuation and spacing",
+  "Arabic dialect and MSA",
+  "English spelling variety",
+  "French accents and agreement",
+  "Spanish accents and agreement",
+  "German capitalization and compounds",
+  "Portuguese diacritics",
+  "Slavic case and agreement",
+  "Indic script integrity",
+  "CJK punctuation and spacing",
+  "Southeast Asian segmentation",
+  "agglutinative morphology",
+  "politeness and honorifics",
+  "final meaning-preservation audit"
+]);
+var clean8 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 4e3);
+var SCRIPTS = [["Arabic", "[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]"], ["Latin", "[A-Za-z\xC0-\u024F]"], ["Cyrillic", "[\u0400-\u052F]"], ["Greek", "[\u0370-\u03FF]"], ["Hebrew", "[\u0590-\u05FF]"], ["Devanagari", "[\u0900-\u097F]"], ["Bengali", "[\u0980-\u09FF]"], ["Thai", "[\u0E00-\u0E7F]"], ["Japanese", "[\u3040-\u30FF\u4E00-\u9FFF]"], ["Korean", "[\uAC00-\uD7AF]"], ["Chinese", "[\u4E00-\u9FFF]"]];
+function detectResponseScripts(text = "") {
+  const v = clean8(text);
+  return SCRIPTS.filter(([, p]) => new RegExp(p, "u").test(v)).map(([n]) => n);
+}
+function buildMultilingualProofreadingFiftyInstruction(options = {}) {
+  const scripts = detectResponseScripts(options.text);
+  return [
+    "ECHO MULTILINGUAL PROOFREADING COUNCIL \u2014 50 available editorial lenses:",
+    "\u0631\u0627\u062C\u0639 \u0644\u063A\u0629 \u0627\u0644\u0631\u062F \u0627\u0644\u0641\u0639\u0644\u064A\u0629\u060C \u0648\u0644\u064A\u0633 \u0644\u063A\u0629 \u0648\u0627\u062D\u062F\u0629 \u0645\u0641\u062A\u0631\u0636\u0629. \u062D\u062F\u0651\u062F \u0627\u0644\u0644\u063A\u0627\u062A \u0648\u0623\u0646\u0638\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u0627\u0644\u0638\u0627\u0647\u0631\u0629\u060C \u0648\u0631\u0627\u062C\u0639 \u0627\u0644\u0645\u0642\u0627\u0637\u0639 \u0627\u0644\u0645\u062E\u062A\u0644\u0637\u0629 \u0643\u0644\u0651\u064C \u0648\u0641\u0642 \u0642\u0648\u0627\u0639\u062F \u0644\u063A\u062A\u0647\u0627. \u0639\u0646\u062F \u0627\u0644\u0634\u0643 \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0642\u0627\u0639\u062F\u0629 \u0623\u0648 \u062A\u0635\u062D\u064A\u062D\u0627\u064B.",
+    "\u0635\u062D\u0651\u062D \u0627\u0644\u0625\u0645\u0644\u0627\u0621 \u0648\u0627\u0644\u0646\u062D\u0648 \u0648\u0627\u0644\u0635\u0631\u0641 \u0648\u0627\u0644\u062A\u0631\u0643\u064A\u0628 \u0648\u0627\u0644\u062A\u0631\u0642\u064A\u0645 \u0648\u0627\u0644\u0627\u062A\u0633\u0627\u0642 \u0648\u0627\u0644\u0645\u0635\u0637\u0644\u062D\u0627\u062A \u0648\u0627\u0644\u0623\u0633\u0645\u0627\u0621 \u0648\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0648\u0627\u0644\u062A\u0646\u0633\u064A\u0642\u060C \u0645\u0639 \u0627\u0644\u062D\u0641\u0627\u0638 \u0639\u0644\u0649 \u0642\u0635\u062F \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0648\u0646\u0628\u0631\u062A\u0647 \u0648\u0644\u0647\u062C\u062A\u0647. \u0644\u0627 \u062A\u062D\u0648\u0651\u0644 \u0627\u0644\u0644\u0647\u062C\u0629 \u0625\u0644\u0649 \u0641\u0635\u062D\u0649 \u0625\u0644\u0627 \u0639\u0646\u062F \u0627\u0644\u0637\u0644\u0628 \u0623\u0648 \u0627\u0644\u0636\u0631\u0648\u0631\u0629.",
+    "\u0631\u0627\u0639\u0650 \u0627\u062E\u062A\u0644\u0627\u0641\u0627\u062A \u0627\u0644\u0644\u063A\u0627\u062A \u0648\u0627\u0644\u0644\u0647\u062C\u0627\u062A \u0648\u0623\u0646\u0638\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629\u060C \u0648\u0644\u0627 \u062A\u0637\u0628\u0642 \u0642\u0627\u0639\u062F\u0629 \u0644\u063A\u0629 \u0639\u0644\u0649 \u0623\u062E\u0631\u0649. \u0627\u062D\u062A\u0631\u0645 \u0627\u0644\u062A\u0634\u0643\u064A\u0644 \u0648\u0627\u0644\u0639\u0644\u0627\u0645\u0627\u062A \u0627\u0644\u0645\u0631\u0643\u0628\u0629 \u0648\u0627\u062A\u062C\u0627\u0647 RTL/LTR.",
+    "\u0644\u0627 \u062A\u063A\u064A\u0651\u0631 \u0623\u0633\u0645\u0627\u0621 \u0627\u0644\u0623\u0634\u062E\u0627\u0635 \u0623\u0648 \u0627\u0644\u0627\u0642\u062A\u0628\u0627\u0633\u0627\u062A \u0623\u0648 \u0627\u0644\u0623\u0643\u0648\u0627\u062F \u0623\u0648 \u0627\u0644\u0645\u0639\u0627\u062F\u0644\u0627\u062A \u0623\u0648 \u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u0645\u0646\u0642\u0648\u0644\u0629\u060C \u0648\u0644\u0627 \u062A\u0636\u0641 \u0645\u0639\u0644\u0648\u0645\u0629 \u0623\u0648 \u062A\u063A\u064A\u0651\u0631 \u062F\u0631\u062C\u0629 \u0627\u0644\u064A\u0642\u064A\u0646 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u062A\u062D\u0631\u064A\u0631.",
+    "\u0627\u0644\u0639\u062F\u0633\u0627\u062A \u0627\u0644\u062E\u0645\u0633\u0648\u0646: " + ROLES2.join("\u061B ") + ".",
+    "\u0623\u0646\u0638\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629 \u0641\u064A \u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645: " + (scripts.join("\u060C ") || "\u063A\u064A\u0631 \u0645\u062D\u062F\u062F\u061B \u0644\u0627 \u062A\u062C\u0632\u0645 \u062F\u0648\u0646 \u062F\u0644\u064A\u0644") + ".",
+    options.voiceMode === true ? "\u0641\u064A \u0627\u0644\u0631\u062F \u0627\u0644\u0635\u0648\u062A\u064A\u060C \u0641\u0636\u0651\u0644 \u0627\u0644\u062C\u0645\u0644 \u0627\u0644\u0633\u0647\u0644\u0629 \u0627\u0644\u0646\u0637\u0642 \u0645\u0639 \u0633\u0644\u0627\u0645\u0629 \u0627\u0644\u0644\u063A\u0629 \u062F\u0648\u0646 \u0637\u0645\u0633 \u0637\u0628\u064A\u0639\u064A\u0629 \u0627\u0644\u0643\u0644\u0627\u0645." : "\u0641\u064A \u0627\u0644\u0631\u062F \u0627\u0644\u0646\u0635\u064A\u060C \u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u062A\u0646\u0633\u064A\u0642 \u0648\u0627\u0636\u062D \u0648\u0627\u062A\u062C\u0627\u0647 \u0643\u062A\u0627\u0628\u0629 \u0635\u062D\u064A\u062D.",
+    "\u0646\u0641\u0651\u0630 \u0645\u0631\u0627\u062C\u0639\u0629 \u0646\u0647\u0627\u0626\u064A\u0629 \u0648\u0627\u062D\u062F\u0629 \u062E\u0641\u064A\u0641\u0629\u061B \u0644\u0627 \u062A\u0624\u062E\u0631 \u0623\u0648\u0644 \u0631\u0645\u0632 \u0648\u0644\u0627 \u062A\u0633\u062A\u062F\u0639\u0650 \u0646\u0645\u0648\u0630\u062C\u0627\u064B \u0645\u0633\u062A\u0642\u0644\u0627\u064B \u0644\u0645\u062C\u0631\u062F \u0627\u0644\u062A\u062F\u0642\u064A\u0642."
+  ].join("\n");
+}
+var MULTILINGUAL_PROOFREADING_ROLE_COUNT = ROLES2.length;
+
 // src/files/cloud-text-extractor.js
 var MAX_CLOUD_TEXT_BYTES = 5 * 1024 * 1024;
 var MAX_CLOUD_TEXT_CHARS = 3e4;
@@ -1850,9 +2009,9 @@ function normalizeCloudOcrError(error) {
   };
 }
 function getExtension(fileName) {
-  const clean7 = String(fileName || "").split(/[\\/]/).pop() || "";
-  const index = clean7.lastIndexOf(".");
-  return index > 0 ? clean7.slice(index + 1).toLowerCase() : "";
+  const clean9 = String(fileName || "").split(/[\\/]/).pop() || "";
+  const index = clean9.lastIndexOf(".");
+  return index > 0 ? clean9.slice(index + 1).toLowerCase() : "";
 }
 function validateOcrInput(fileName, contentType, bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > MAX_CLOUD_OCR_BYTES) {
@@ -5444,7 +5603,7 @@ async function generateReply(env, messages, context, options = {}) {
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT2 + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildHumanHybridInstruction({ text: lastUserMessage?.content || "", conversation: messages, cognitionPlan, voiceMode, memoryConsent: options.memoryConsent === true }) + "\n\n" + buildAcademicHybridInstruction({ text: lastUserMessage?.content || "", cognitionPlan, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildDomainHybridInstruction({ text: lastUserMessage?.content || "", cognitionPlan, conversation: messages, voiceMode, memoryConsent: options.memoryConsent === true, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildFiveResponseHybridsInstruction({ text: lastUserMessage?.content || "", conversation: messages, voiceMode }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
+      content: SYSTEM_PROMPT2 + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildHumanHybridInstruction({ text: lastUserMessage?.content || "", conversation: messages, cognitionPlan, voiceMode, memoryConsent: options.memoryConsent === true }) + "\n\n" + buildAcademicHybridInstruction({ text: lastUserMessage?.content || "", cognitionPlan, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildDomainHybridInstruction({ text: lastUserMessage?.content || "", cognitionPlan, conversation: messages, voiceMode, memoryConsent: options.memoryConsent === true, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildFiveResponseHybridsInstruction({ text: lastUserMessage?.content || "", conversation: messages, voiceMode }) + "\n\n" + buildIslamicFiftyHybridsInstruction({ text: lastUserMessage?.content || "", sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildMultilingualProofreadingFiftyInstruction({ text: lastUserMessage?.content || "", conversation: messages, voiceMode }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
     },
     ...messages.map((message) => ({
       role: message.role,
@@ -5782,10 +5941,10 @@ function decodeVoiceAudio(value) {
   if (typeof value !== "string" || value.length < 100 || value.length > 62e5) {
     throw new EchoError("\u0645\u0644\u0641 \u0627\u0644\u0635\u0648\u062A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D.", 413);
   }
-  const clean7 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
+  const clean9 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
   let binary;
   try {
-    binary = atob(clean7);
+    binary = atob(clean9);
   } catch {
     throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0635\u0648\u062A.", 400);
   }
@@ -6994,7 +7153,7 @@ var worker_cloudflare_editor_default = {
             const voiceLanguage = typeof body.voiceLanguage === "string" && /^[a-z]{2,3}$/i.test(body.voiceLanguage) ? body.voiceLanguage.toLowerCase() : "";
             const voiceDialect = typeof body.voiceDialect === "string" && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect) ? body.voiceDialect : "";
             const voiceStreamInstruction = streamVoiceMode ? "\n\n\u0647\u0630\u0647 \u0625\u062C\u0627\u0628\u0629 \u0645\u062D\u0627\u062F\u062B\u0629 \u0635\u0648\u062A\u064A\u0629 \u0645\u062A\u062F\u0641\u0642\u0629. \u0627\u0633\u062A\u062E\u062F\u0645 \u0644\u063A\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0648\u0644\u0647\u062C\u062A\u0647 \u0627\u0644\u0645\u062D\u062F\u062F\u0629 \u0625\u0646 \u062A\u0648\u0641\u0631\u062A\u060C \u0648\u0627\u0628\u062F\u0623 \u0645\u0628\u0627\u0634\u0631\u0629\u060C \u0648\u0627\u062C\u0639\u0644 \u0627\u0644\u062C\u0645\u0644 \u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0633\u0647\u0644\u0629 \u0627\u0644\u0646\u0637\u0642\u060C \u0648\u0644\u0627 \u062A\u0636\u0639 \u062C\u062F\u0627\u0648\u0644 \u0623\u0648 \u062A\u0646\u0633\u064A\u0642 Markdown \u0645\u0639\u0642\u062F\u064B\u0627. \u0644\u0627 \u062A\u062E\u062A\u0635\u0631 \u0627\u0644\u0641\u0643\u0631\u0629 \u0627\u062E\u062A\u0635\u0627\u0631\u064B\u0627 \u0645\u062E\u0644\u064B\u0627." + (voiceLanguage ? "\n\u0644\u063A\u0629 \u0627\u0644\u0643\u0644\u0627\u0645 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629: " + voiceLanguage + "." : "") + (voiceDialect ? "\n\u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629: " + voiceDialect + "." : "") : "";
-            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT2 + "\n\n" + buildEchoPersonalityInstruction({ voiceMode: streamVoiceMode }) + "\n\n" + buildHumanHybridInstruction({ text: lastUser?.content || "", conversation: trustedMessages, cognitionPlan, voiceMode: streamVoiceMode, memoryConsent }) + "\n\n" + buildAcademicHybridInstruction({ text: lastUser?.content || "", cognitionPlan, sources: evidenceLedger?.sources || [] }) + "\n\n" + buildDomainHybridInstruction({ text: lastUser?.content || "", cognitionPlan, conversation: trustedMessages, voiceMode: streamVoiceMode, memoryConsent, sources: evidenceLedger?.sources || [] }) + "\n\n" + buildFiveResponseHybridsInstruction({ text: lastUser?.content || "", conversation: trustedMessages, voiceMode: streamVoiceMode }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(evidenceLedger) + voiceStreamInstruction }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
+            const streamMessages = [{ role: "system", content: SYSTEM_PROMPT2 + "\n\n" + buildEchoPersonalityInstruction({ voiceMode: streamVoiceMode }) + "\n\n" + buildHumanHybridInstruction({ text: lastUser?.content || "", conversation: trustedMessages, cognitionPlan, voiceMode: streamVoiceMode, memoryConsent }) + "\n\n" + buildAcademicHybridInstruction({ text: lastUser?.content || "", cognitionPlan, sources: evidenceLedger?.sources || [] }) + "\n\n" + buildDomainHybridInstruction({ text: lastUser?.content || "", cognitionPlan, conversation: trustedMessages, voiceMode: streamVoiceMode, memoryConsent, sources: evidenceLedger?.sources || [] }) + "\n\n" + buildFiveResponseHybridsInstruction({ text: lastUser?.content || "", conversation: trustedMessages, voiceMode: streamVoiceMode }) + "\\n\\n" + buildIslamicFiftyHybridsInstruction({ text: lastUser?.content || "", sources: evidenceLedger?.sources || [] }) + "\\n\\n" + buildMultilingualProofreadingFiftyInstruction({ text: lastUser?.content || "", conversation: trustedMessages, voiceMode: streamVoiceMode }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUser?.content || "", voiceMode: streamVoiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(evidenceLedger) + voiceStreamInstruction }, ...trustedMessages.map((m) => ({ role: m.role, content: m.content }))];
             if (context) {
               const ix = streamMessages.map((m) => m.role).lastIndexOf("user");
               if (ix >= 0) streamMessages[ix].content += "\n\n\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0637\u0644\u0628\u0643:\n" + context + "\n\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0648\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u062D\u062A\u0648\u0649 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F.";
