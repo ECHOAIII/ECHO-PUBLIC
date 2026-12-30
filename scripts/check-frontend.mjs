@@ -41,11 +41,12 @@ const imageConsent = html.match(/<input\\b[^>]*id=["\']imageGenerationConsent["\
 if (imageConsent && /\\bchecked\\b/i.test(imageConsent)) {
   throw new Error("Paid image generation must never be enabled by default; explicit user consent is required.");
 }
-if (html.includes('id="saveFilesToCloud"') || html.includes("حفظ نسخة من الملفات في سحابة ECHO")) {
-  throw new Error("Cloud file saving must not be exposed as a user-controlled checkbox.");
+const cloudSaveControl = html.match(/<input\\b[^>]*id=["\']saveFilesToCloud["\'][^>]*>/i)?.[0] || "";
+if (cloudSaveControl && /\\bchecked\\b/i.test(cloudSaveControl)) {
+  throw new Error("Cloud file uploads must remain opt-in and disabled by default.");
 }
-if (!html.includes("if(chosen.length){") || !html.includes("await uploadFileToCloud(file)")) {
-  throw new Error("Attached files must be saved to cloud storage automatically.");
+if (!html.includes('id="saveFilesToCloud"') || !html.includes('if($("saveFilesToCloud").checked&&chosen.length)') || !html.includes("await uploadFileToCloud(file)")) {
+  throw new Error("Cloud file uploads must require explicit user consent and use the authenticated upload route.");
 }
 const authenticatedFlows = [
   ["cloudPost", "async function cloudPost(path,payload){", "async function uploadFileToCloud(file){"],
