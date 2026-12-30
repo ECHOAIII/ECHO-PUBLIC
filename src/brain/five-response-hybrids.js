@@ -24,3 +24,5 @@ export function buildFiveResponseHybridsInstruction(options = {}) {
 }
 
 // All five layers are intentionally lightweight to protect first-token latency.
+
+// [deploy-echo-api] Publish five response-humanization hybrid layers.
