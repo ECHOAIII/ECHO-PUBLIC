@@ -12,6 +12,9 @@ import { calculateFromUserText } from "./src/brain/calculator.js";
 import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } from "./src/brain/task-store.js";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { buildResponseInstruction } from "./src/brain/response-policy.js";
+import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multilingual-proofreading-fifty.js";
+import { buildEgyptianCorrectionEightyInstruction } from "./src/brain/egyptian-correction-eighty.js";
+import { buildOutputLanguageIntegrityInstruction, sanitizeUnexpectedOutput } from "./src/brain/output-language-integrity.js";
 import { buildEchoPersonalityInstruction } from "./src/brain/personality.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
@@ -1953,7 +1956,7 @@ async function generateReply(env, messages, context, options = {}) {
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildAdaptiveHybridStackInstruction({ text: lastUserMessage?.content || "", conversation: messages, cognitionPlan, voiceMode, memoryConsent: options.memoryConsent === true, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
+      content: SYSTEM_PROMPT + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildAdaptiveHybridStackInstruction({ text: lastUserMessage?.content || "", conversation: messages, cognitionPlan, voiceMode, memoryConsent: options.memoryConsent === true, sources: options.evidenceLedger?.sources || [] }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildMultilingualProofreadingFiftyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildEgyptianCorrectionEightyInstruction({ text: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildOutputLanguageIntegrityInstruction({ userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
     },
 
     ...messages.map(message => ({
@@ -2138,7 +2141,7 @@ async function generateReply(env, messages, context, options = {}) {
     specialistPolicy: automaticSpecialistReview ? "complex_task" : (options.enableSpecialists === true ? "explicit" : "fast_path"),
     durationMs: Date.now() - generationStartedAt
   });
-  return reply.trim();
+  return sanitizeUnexpectedOutput(reply.trim(), lastUserMessage?.content || "").text;
 }
 
 // =====================================
@@ -4012,7 +4015,7 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
   const voiceLanguage=typeof body.voiceLanguage==="string"&&/^[a-z]{2,3}$/i.test(body.voiceLanguage)?body.voiceLanguage.toLowerCase():"";
   const voiceDialect=typeof body.voiceDialect==="string"&&/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect)?body.voiceDialect:"";
   const voiceStreamInstruction=streamVoiceMode?"\n\nهذه إجابة محادثة صوتية متدفقة. استخدم لغة المستخدم ولهجته المحددة إن توفرت، وابدأ مباشرة، واجعل الجمل طبيعية وسهلة النطق، ولا تضع جداول أو تنسيق Markdown معقدًا. لا تختصر الفكرة اختصارًا مخلًا."+(voiceLanguage?"\nلغة الكلام المكتشفة: "+voiceLanguage+".":"")+(voiceDialect?"\nاللهجة المكتشفة: "+voiceDialect+".":""):"";
-  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildEchoPersonalityInstruction({voiceMode:streamVoiceMode})+"\n\n"+buildAdaptiveHybridStackInstruction({text:lastUser?.content||"",conversation:trustedMessages,cognitionPlan,voiceMode:streamVoiceMode,memoryConsent,sources:evidenceLedger?.sources||[]})+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildResponseInstruction(cognitionPlan,{userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)+voiceStreamInstruction},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
+  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildEchoPersonalityInstruction({voiceMode:streamVoiceMode})+"\n\n"+buildAdaptiveHybridStackInstruction({text:lastUser?.content||"",conversation:trustedMessages,cognitionPlan,voiceMode:streamVoiceMode,memoryConsent,sources:evidenceLedger?.sources||[]})+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildResponseInstruction(cognitionPlan,{userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildMultilingualProofreadingFiftyInstruction({text:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildEgyptianCorrectionEightyInstruction({text:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildOutputLanguageIntegrityInstruction({userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)+voiceStreamInstruction},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
   if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
   let streamSpecialists={used:false,roles:[],findings:[]};
   const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:streamVoiceMode,cognitionPlan,agentPlan});
