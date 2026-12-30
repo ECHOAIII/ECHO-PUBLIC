@@ -217,7 +217,7 @@ const normalizedGeminiReply = await generateWithGeminiFallback(
 );
 assert.equal(normalizedGeminiReply, "Normalized response");
 assert.deepEqual(normalizedGeminiBody.contents.map(item => item.role), ["user"]);
-assert.match(normalizedGeminiBody.contents[0].parts[0].text, /First user part[\\s\\S]*Second user part/);
+assert.ok(normalizedGeminiBody.contents[0].parts[0].text.includes("First user part") && normalizedGeminiBody.contents[0].parts[0].text.includes("Second user part"));
 assert.equal(geminiDiagnostic.reason, "ok");
 let rejectedGeminiDiagnostic = null;
 await generateWithGeminiFallback(
