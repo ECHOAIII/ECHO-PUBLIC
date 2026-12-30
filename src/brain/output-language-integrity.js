@@ -1,53 +1,57 @@
-// Output-language integrity guard for accidental script contamination.
-// Prompt guidance is always applied; deterministic cleanup only targets clearly
-// unexpected CJK/private-use/replacement characters when the user did not supply CJK.
 const CJK = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/gu;
 const CJK_ONE = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]/u;
+const CJK_RUN = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]+/gu;
 const CORRUPTION = /[\uFFFD\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
-const CORRUPTION_ONE = /[\uFFFD\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/u;
+const DANGEROUS_BIDI = /[\u202A-\u202E\u2066-\u2069\uFEFF]/gu;
 const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u;
 const LATIN = /[A-Za-z\u00C0-\u024F]/u;
+const CJK_REQUEST = /(?:بالصيني|بالصينية|باللغة الصينية|بالياباني|باليابانية|باللغة اليابانية|بالكوري|بالكورية|باللغة الكورية|in chinese|to chinese|in japanese|to japanese|in korean|to korean|中文|日本語|한국어)/iu;
+const PROTECTED = /\x60{3}[\s\S]*?\x60{3}|https?:\/\/[^\s)]+|\[[^\]]+\]\([^)]+\)/gu;
+const SAFE_FAILURE = "تعذر تكوين رد واضح بسبب خلل في النص الناتج. أعد إرسال طلبك للمحاولة مرة أخرى.";
 
-export function buildOutputLanguageIntegrityInstruction({ userText = "", voiceMode = false } = {}) {
-  const source = String(userText || "");
-  const sourceHasCjk = CJK_ONE.test(source);
-  const sourceHasArabic = ARABIC.test(source);
-  const sourceHasLatin = LATIN.test(source);
-  const languageRule = sourceHasCjk
-    ? "إذا احتجت إلى استخدام النص الصيني أو الياباني أو الكوري الموجود في طلب المستخدم، فانقله بدقة ولا تخلط أنظمة الكتابة. لا تضف رموزاً غير موجودة في المصدر."
-    : sourceHasArabic
-      ? "اكتب الإجابة بالعربية، وباللهجة المصرية إذا كان أسلوب المستخدم مصرياً. ممنوع إدخال أحرف أو كلمات صينية أو يابانية أو كورية أو أي نظام كتابة غير مطلوب. لا تخلط اللغات أو أنظمة الكتابة عشوائياً. احتفظ بالمصطلحات الأجنبية الضرورية فقط."
-      : sourceHasLatin
-        ? "أجب بلغة المستخدم الأساسية. لا تُدخل أحرفاً أو كلمات صينية أو يابانية أو كورية أو أنظمة كتابة غير مطلوبة. احتفظ بالمصطلحات الأجنبية الضرورية فقط."
-        : "اختر لغة واضحة تتفق مع طلب المستخدم، ولا تُدخل أنظمة كتابة غير مطلوبة أو رموزاً عشوائية.";
-  return [
-    "ECHO OUTPUT LANGUAGE AND UNICODE INTEGRITY:",
-    languageRule,
-    "لا تخرج محارف بديلة تالفة (�) أو رموزاً من مناطق Unicode الخاصة أو سلاسل حروف غير مفهومة.",
-    "لا تحاول إظهار التفكير الداخلي أو أسماء أدوار النماذج أو شذرات مخرجات وسيطة. أرسل جواباً نهائياً مترابطاً فقط.",
-    "إذا تعذر فهم جزء من المصدر أو التحقق من مصطلح، اشرح ذلك بلغة الإجابة بدلاً من تخمين رموز أو كلمات.",
-    voiceMode ? "اجعل النص المنطوق والنص المكتوب باللغة نفسها، مع نطق المصطلحات الأجنبية الضرورية فقط." : "راجع اتساق لغة الرد ونظام الكتابة قبل الإرسال."
-  ].join("\n");
+export function detectOutputLanguageIntent(userText = "") {
+ const source=String(userText||"");
+ return {primaryLanguage:ARABIC.test(source)?"ar":LATIN.test(source)?"latin":"unknown",requestedCjk:CJK_REQUEST.test(source),sourceCjk:[...(source.match(CJK)||[])]};
 }
-
-export function sanitizeUnexpectedOutput(text, userText = "") {
-  const value = String(text ?? "");
-  if (CJK_ONE.test(String(userText || ""))) {
-    return { text: value.replace(CORRUPTION, ""), changed: CORRUPTION_ONE.test(value), blocked: false, removed: 0 };
-  }
-  const cjkMatches = value.match(CJK) || [];
-  const corruptionMatches = value.match(CORRUPTION) || [];
-  const removed = cjkMatches.length + corruptionMatches.length;
-  const cleaned = value.replace(CJK, " ").replace(CORRUPTION, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").trim();
-  const severe = removed >= 12 || (value.length >= 30 && removed / value.length > 0.12);
-  return {
-    text: severe ? "تعذر تكوين رد واضح بسبب خلل في النص الناتج. أعد إرسال طلبك للمحاولة مرة أخرى." : cleaned,
-    changed: removed > 0,
-    blocked: severe,
-    removed
-  };
+export function buildOutputLanguageIntegrityInstruction({userText="",voiceMode=false}={}) {
+ const intent=detectOutputLanguageIntent(userText);
+ const rule=intent.requestedCjk
+  ?"استخدم اللغة الصينية أو اليابانية أو الكورية التي طلبها المستخدم فقط، ولا تخلط أنظمة الكتابة."
+  :intent.primaryLanguage==="ar"
+   ?"اكتب بالعربية وباللهجة المصرية عند ملاءمتها. لا تُدخل حروفاً صينية أو يابانية أو كورية إلا في اقتباس مقصود أو كود أو رابط أو اسم موثق."
+   :intent.primaryLanguage==="latin"
+    ?"أجب بلغة المستخدم الأساسية ولا تُدخل أنظمة كتابة غير مطلوبة."
+    :"اختر لغة واضحة تتفق مع الطلب ولا تخلط أنظمة الكتابة عشوائياً.";
+ return ["ECHO OUTPUT LANGUAGE INTEGRITY:",rule,"حافظ على الاقتباسات والكود والروابط والأسماء والمصطلحات الصحيحة.","لا تُخرج محارف تالفة أو محارف تحكم أو شذرات وسيطة.","إذا لم تفهم مصطلحاً، وضّح ذلك بدلاً من اختراع رموز.",voiceMode?"اجعل النص المنطوق والمكتوب باللغة نفسها.":"راجع اتساق اللغة قبل الإرسال."].join("\n");
 }
-
-export function containsUnexpectedCjk(text, userText = "") {
-  return !CJK_ONE.test(String(userText || "")) && CJK_ONE.test(String(text || ""));
+function cleanUnicode(value) {
+ const before=String(value??"");
+ const cleaned=before.normalize("NFC").replace(CORRUPTION,"").replace(DANGEROUS_BIDI,"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,"");
+ return {text:cleaned,changed:cleaned!==before};
+}
+export function sanitizeOutputChunk(text,userText="") {
+ const value=cleanUnicode(text).text;
+ const intent=detectOutputLanguageIntent(userText);
+ if(intent.requestedCjk)return value;
+ const allowed=new Set(intent.sourceCjk);
+ return [...value].filter(ch=>!CJK_ONE.test(ch)||allowed.has(ch)).join("");
+}
+export function sanitizeUnexpectedOutput(text,userText="") {
+ const original=String(text??"");
+ const unicode=cleanUnicode(original);
+ const intent=detectOutputLanguageIntent(userText);
+ if(intent.requestedCjk)return {text:unicode.text,cleanedText:unicode.text,changed:unicode.changed,blocked:false,removed:0};
+ const allowed=new Set(intent.sourceCjk);
+ const spans=[];
+ let masked=unicode.text.replace(PROTECTED,span=>{const key="ECHOPROTECTED"+spans.length+"TOKEN";spans.push([key,span]);return key;});
+ let removed=0;
+ masked=masked.replace(CJK_RUN,run=>[...run].filter(ch=>{if(allowed.has(ch))return true;removed++;return false;}).join(""));
+ for(const [key,span] of spans)masked=masked.split(key).join(span);
+ const cleaned=masked.replace(/[ \t]{2,}/g," ").replace(/ *\n */g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+ const severe=removed>=8||(removed>=4&&original.length>=24&&removed/original.length>0.1);
+ const changed=unicode.changed||removed>0||cleaned!==original;
+ return {text:severe?SAFE_FAILURE:cleaned,cleanedText:cleaned,changed,blocked:severe,removed,reason:severe?"unexpected_script_contamination":changed?"unicode_cleanup":null};
+}
+export function containsUnexpectedCjk(text,userText="") {
+ return sanitizeUnexpectedOutput(text,userText).removed>0;
 }
