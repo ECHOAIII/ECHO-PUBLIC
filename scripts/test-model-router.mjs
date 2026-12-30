@@ -10,6 +10,7 @@ import {
   selectModelRoute,
   getModelRequestOptions,
   isGlobalQuotaError,
+  classifyModelGenerationFailure,
   extractModelReply,
   resolveCentralModelRoute
 } from "../worker-cloudflare-editor.js";
@@ -152,6 +153,16 @@ assert.equal(qwenFastOptions.reasoning_effort, "low");
 
 assert.equal(isGlobalQuotaError(new Error("Daily neuron quota exceeded")), true);
 assert.equal(isGlobalQuotaError(new Error("Temporary network timeout")), false);
+const quotaFailure = classifyModelGenerationFailure({ candidateCount: 3, quotaExhausted: true });
+assert.equal(quotaFailure.code, "workers_ai_daily_quota_exhausted");
+assert.equal(quotaFailure.status, 429);
+assert.match(quotaFailure.message, /الحصة المجانية اليومية/);
+const emptyRouteFailure = classifyModelGenerationFailure({ candidateCount: 0 });
+assert.equal(emptyRouteFailure.code, "no_eligible_model_route");
+assert.equal(emptyRouteFailure.status, 503);
+const emptyModelFailure = classifyModelGenerationFailure({ candidateCount: 3 });
+assert.equal(emptyModelFailure.code, "models_returned_no_usable_text");
+assert.equal(emptyModelFailure.status, 502);
 assert.equal(extractModelReply({ choices: [{ message: { content: "hello" } }] }), "hello");
 assert.equal(extractModelReply({ response: "fallback" }), "fallback");
 
