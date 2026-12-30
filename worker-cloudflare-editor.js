@@ -15,7 +15,7 @@ import { buildResponseInstruction } from "./src/brain/response-policy.js";
 import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multilingual-proofreading-fifty.js";
 import { buildEgyptianCorrectionEightyInstruction } from "./src/brain/egyptian-correction-eighty.js";
 import { buildOutputLanguageIntegrityInstruction, sanitizeOutputChunk, sanitizeUnexpectedOutput } from "./src/brain/output-language-integrity.js";
-import { getSimpleGreetingReply, buildAssistantOutputQualityInstruction, assessAssistantOutput, repairAssistantText } from "./src/brain/assistant-output-quality.js";
+import { getSimpleGreetingReply, buildAssistantOutputQualityInstruction, assessAssistantOutput, repairAssistantText } from "./src/brain/assistant-output-quality.mjs";
 import { buildEchoPersonalityInstruction } from "./src/brain/personality.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
