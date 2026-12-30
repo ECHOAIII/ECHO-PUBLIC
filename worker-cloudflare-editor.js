@@ -4297,3 +4297,5 @@ export {
 // [deploy-echo-api] Publish task-specialist capability routing
 
 // [deploy-echo-api] Publish specialist central routing for files data teaching translation and planning
+
+// [deploy-echo-api] Publish output language integrity guard and multilingual reply repair.
