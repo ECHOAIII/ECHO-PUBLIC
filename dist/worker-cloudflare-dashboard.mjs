@@ -2204,6 +2204,13 @@ function restoreProtected(value, spans) {
   for (const [token, span] of spans) result = result.split(token).join(span);
   return result;
 }
+function getSimpleIdentityReply(userText = "") {
+  const source = String(userText ?? "").normalize("NFC").replace(/[\u200B-\u200D\uFEFF]/g, "").trim().replace(/[؟?!.,،؛:]+$/u, "").trim();
+  if (/^(?:(?:ما|ايه|إيه)\s+)?اسمك(?:\s+(?:ايه|إيه|ما))?$|^(?:انت|أنت)\s+(?:مين|من)\s*(?:انت|أنت)?$|^(?:مين|من)\s+(?:انت|أنت)$/u.test(source)) {
+    return "\u0627\u0633\u0645\u064A ECHO.";
+  }
+  return null;
+}
 function getSimpleConversationReply(messages = []) {
   if (!Array.isArray(messages) || messages.length < 2) return null;
   const last = messages[messages.length - 1];
@@ -6120,6 +6127,8 @@ function extractModelReply(result) {
 async function generateReply(env, messages, context, options = {}) {
   const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
+  const identityReply = getSimpleIdentityReply(lastUserMessage?.content || "");
+  if (identityReply) return identityReply;
   const contextualReply = getSimpleConversationReply(messages);
   if (contextualReply) return contextualReply;
   const simpleGreeting = getSimpleGreetingReply(lastUserMessage?.content || "");
@@ -7753,6 +7762,18 @@ var worker_cloudflare_editor_default = {
         });
         if (body.stream === true && !attachments.length && !images.length && !webSearchEnabled && !taskPlan && !cognitionPlan.qualityReviewRequired) {
           const lastUser = [...trustedMessages].reverse().find((m) => m.role === "user");
+          const identityReply = getSimpleIdentityReply(lastUser?.content || "");
+          if (identityReply) {
+            await saveConversationMessages(env, visitorId, conversationId, userText, identityReply);
+            const encoder2 = new TextEncoder();
+            const identityStream = new ReadableStream({ start(controller) {
+              const emit = (event, data) => controller.enqueue(encoder2.encode("event: " + event + "\\ndata: " + JSON.stringify(data) + "\\n\\n"));
+              emit("delta", { text: identityReply });
+              emit("done", { conversationId, memorySaveQueued: false });
+              controller.close();
+            } });
+            return new Response(identityStream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", ...cors(origin) } });
+          }
           const contextualReply = getSimpleConversationReply(trustedMessages);
           if (contextualReply) {
             await saveConversationMessages(env, visitorId, conversationId, userText, contextualReply);
