@@ -77,6 +77,8 @@ jobs:
 
       - name: Test independent ECHO personality
         run: node scripts/test-personality.mjs
+      - name: Test human-inspired hybrid cognition
+        run: node scripts/test-human-hybrid.mjs
 
       - name: Test brain orchestrator
         run: node scripts/test-brain-orchestrator.mjs
