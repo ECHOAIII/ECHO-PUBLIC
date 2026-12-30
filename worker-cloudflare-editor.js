@@ -4336,3 +4336,4 @@ export {
 // [deploy-echo-api] Explicit production release trigger for adaptive hybrid latency routing.
 
 // [deploy-echo-api] Release 100-hybrid voice response correction.
+// [deploy-echo-api] Publish task-specialist capability routing
