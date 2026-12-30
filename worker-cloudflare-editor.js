@@ -16,6 +16,7 @@ import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multi
 import { buildEgyptianCorrectionEightyInstruction } from "./src/brain/egyptian-correction-eighty.js";
 import { buildOutputLanguageIntegrityInstruction, sanitizeOutputChunk, sanitizeUnexpectedOutput } from "./src/brain/output-language-integrity.js";
 import { getSimpleGreetingReply, buildAssistantOutputQualityInstruction, assessAssistantOutput, repairAssistantText } from "./src/brain/assistant-output-quality.mjs";
+// Output quality gate: detect malformed Arabic, UI/debug leakage, and repair before persistence.
 import { buildEchoPersonalityInstruction } from "./src/brain/personality.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
