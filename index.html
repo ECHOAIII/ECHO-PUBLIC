@@ -2907,7 +2907,7 @@ let sending=false,controller=null;
 let voiceMode=false,recognition=null,listening=false;
 let finalTranscript="",shouldSendVoice=false,popupChatId=null;
 let voiceFallbackMode="";
-let voiceRecorder=null,voiceRecorderStream=null,voiceRecorderChunks=[];
+let voiceRecorder=null,voiceRecorderStream=null,voiceRecorderChunks=[];\nlet voiceVadContext=null,voiceVadSource=null,voiceVadAnalyser=null,voiceVadTimer=null,voiceVadStartedAt=0,voiceVadLastSpeechAt=0,voiceVadNoiseFloor=0.006,voiceVadSpeechDetected=false,voiceVadEnabled=false;
 let voiceLastLanguage="ar",voiceLastDialect="ar-EG",voiceProviders=null;
 let voiceStreamHandled=false,voiceStreamQueue=[],voiceStreamBuffer="",voiceStreamSpeaking=false,voiceStreamFinished=false,voiceStreamGeneration=0,voiceStreamResumeScheduled=false;
 
@@ -3959,6 +3959,50 @@ async function loadVoiceProviders(){
  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"تعذر تحميل محركات الصوت");
  voiceProviders=d.providers||[];return voiceProviders;
 }
+function stopVoiceActivityDetection(){
+ if(voiceVadTimer){clearInterval(voiceVadTimer);voiceVadTimer=null}
+ if(voiceVadSource){try{voiceVadSource.disconnect()}catch(e){}voiceVadSource=null}
+ if(voiceVadAnalyser){try{voiceVadAnalyser.disconnect()}catch(e){}voiceVadAnalyser=null}
+ if(voiceVadContext){const context=voiceVadContext;voiceVadContext=null;try{void context.close()}catch(e){}}
+}
+function startVoiceActivityDetection(stream){
+ stopVoiceActivityDetection();
+ voiceVadSpeechDetected=false;voiceVadEnabled=false;voiceVadNoiseFloor=0.006;
+ const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+ if(!AudioContextClass||!stream)return false;
+ try{
+  voiceVadContext=new AudioContextClass();
+  voiceVadAnalyser=voiceVadContext.createAnalyser();
+  voiceVadAnalyser.fftSize=512;voiceVadAnalyser.smoothingTimeConstant=0.15;
+  voiceVadSource=voiceVadContext.createMediaStreamSource(stream);
+  voiceVadSource.connect(voiceVadAnalyser);
+  const samples=new Float32Array(voiceVadAnalyser.fftSize);
+  voiceVadStartedAt=Date.now();voiceVadLastSpeechAt=0;voiceVadEnabled=true;
+  voiceVadTimer=setInterval(()=>{
+   if(!voiceMode||!voiceRecorder||voiceRecorder.state!=="recording"){stopVoiceActivityDetection();return}
+   voiceVadAnalyser.getFloatTimeDomainData(samples);
+   let energy=0;for(let i=0;i<samples.length;i++)energy+=samples[i]*samples[i];
+   const rms=Math.sqrt(energy/samples.length),threshold=Math.max(0.012,voiceVadNoiseFloor*2.8);
+   const now=Date.now();
+   if(rms>threshold){
+    voiceVadSpeechDetected=true;voiceVadLastSpeechAt=now;
+   }else if(!voiceVadSpeechDetected){
+    voiceVadNoiseFloor=Math.min(0.02,voiceVadNoiseFloor*0.92+rms*0.08);
+   }
+   if(voiceVadSpeechDetected&&now-voiceVadLastSpeechAt>=1250){
+    setVoiceState("انتهيت من الكلام","تم اكتشاف توقفك عن الحديث، جارٍ تحليل كلامك.");
+    if(voiceRecorder&&voiceRecorder.state==="recording")voiceRecorder.stop();
+   }else if(!voiceVadSpeechDetected&&now-voiceVadStartedAt>=10000){
+    setVoiceState("لم أسمع صوتًا واضحًا","تأكد من الميكروفون ثم حاول مرة أخرى.");
+    if(voiceRecorder&&voiceRecorder.state==="recording")voiceRecorder.stop();
+   }else if(now-voiceVadStartedAt>=27000){
+    setVoiceState("وصلنا للحد المناسب للتسجيل","جارٍ إرسال الجزء الذي قلته.");
+    if(voiceRecorder&&voiceRecorder.state==="recording")voiceRecorder.stop();
+   }
+  },50);
+  return true;
+ }catch(error){console.warn("Voice activity detection unavailable:",error);stopVoiceActivityDetection();return false}
+}
 async function startVoiceFallback(){
  if(!voiceMode||liveSession||voiceRecorder)return;
  if(!echoAccount.authenticated){showAccountModal();return}
@@ -3973,8 +4017,8 @@ async function startVoiceFallback(){
   voiceRecorder.ondataavailable=e=>{if(e.data&&e.data.size)voiceRecorderChunks.push(e.data)};
   voiceRecorder.onerror=e=>{console.warn("Voice recorder:",e);setVoiceState("تعذر تسجيل الصوت","تحقق من إذن الميكروفون وحاول مرة أخرى.")};
   voiceRecorder.onstart=()=>{setVoiceState("أستمع إليك الآن","تحدث بشكل طبيعي، ثم أوقف الاستماع لإرسال كلامك.","listening");$("startVoiceBtn").disabled=true;$("stopVoiceBtn").disabled=false};
-  voiceRecorder.onstop=()=>{const blob=new Blob(voiceRecorderChunks,{type:voiceRecorder.mimeType||"audio/webm"});voiceRecorder=null;if(!voiceMode){if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}return}processVoiceFallbackBlob(blob)};
-  voiceRecorder.start();
+  voiceRecorder.onstop=()=>{const blob=new Blob(voiceRecorderChunks,{type:voiceRecorder.mimeType||"audio/webm"});const vadWasEnabled=voiceVadEnabled,heardSpeech=voiceVadSpeechDetected;stopVoiceActivityDetection();voiceVadEnabled=false;voiceVadSpeechDetected=false;voiceRecorder=null;if(!voiceMode){if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}return}if(vadWasEnabled&&!heardSpeech){if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}$("startVoiceBtn").disabled=false;$("stopVoiceBtn").disabled=true;setVoiceState("لم أسمع كلامًا واضحًا","ابدأ التحدث عندما تكون مستعدًا.");return}processVoiceFallbackBlob(blob)};
+  voiceRecorder.start(250);\n   if(startVoiceActivityDetection(voiceRecorderStream))setVoiceState("أستمع إليك الآن","سأكتشف نهاية كلامك تلقائيًا بعد توقف قصير، ويمكنك الإيقاف يدويًا.","listening");
  }catch(e){console.warn("Voice fallback start:",e);setVoiceState("تعذر تشغيل المحرك الاحتياطي",e.message||"تحقق من الميكروفون.");if(voiceRecorderStream){voiceRecorderStream.getTracks().forEach(t=>t.stop());voiceRecorderStream=null}if(SR){voiceFallbackMode="browser";if(!recognition)setupVoice();if(recognition)recognition.lang=getVoiceRecognitionLanguage();startListening()}}
 }
 async function processVoiceFallbackBlob(blob){
