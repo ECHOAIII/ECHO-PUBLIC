@@ -26,6 +26,17 @@ const imageTags = classifyModelTask([
 ]);
 assert.equal(imageTags.has("vision"), true);
 
+const fileTags = classifyModelTask("حلل ملف PDF وملف Excel");
+assert.equal(fileTags.has("files"), true);
+const translationTags = classifyModelTask("ترجم هذا النص إلى الإنجليزية");
+assert.equal(translationTags.has("translation"), true);
+const teachingTags = classifyModelTask("علمني Java خطوة بخطوة");
+assert.equal(teachingTags.has("teaching"), true);
+const planningTags = classifyModelTask("ضع خطة وجدول للمشروع");
+assert.equal(planningTags.has("planning"), true);
+const dataTags = classifyModelTask("حلل بيانات وإحصائيات المبيعات");
+assert.equal(dataTags.has("data"), true);
+
 const codeRoute = selectModelRoute("اكتب كود JavaScript");
 assert.equal(codeRoute.task.includes("code"), true);
 assert.equal(codeRoute.primary, "@cf/qwen/qwen2.5-coder-32b-instruct");
