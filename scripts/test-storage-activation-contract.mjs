@@ -3,7 +3,7 @@ import fs from "node:fs";
 const worker = fs.readFileSync(new URL("../worker-cloudflare-editor.js", import.meta.url), "utf8");
 const config = JSON.parse(fs.readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const migration = fs.readFileSync(new URL("../migrations/002_b2_file_objects.sql", import.meta.url), "utf8");
-assert.match(worker, /const VERSION = "12\.11"/);
+assert.match(worker, /const VERSION = "12\\.13"/);
 assert.match(worker, /async function inspectFileStorageHealth\(env\)/);
 assert.match(worker, /fileStorage,/);
 assert.match(worker, /async function getStoredObjectResponse\(env, objectKey, init = \{\}\)/);
