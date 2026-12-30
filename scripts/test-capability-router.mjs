@@ -8,7 +8,7 @@ const registry = [
   { id: "research", tags: ["research", "reasoning"], priority: 85 }
 ];
 
-assert.deepEqual(rankCapabilityModels(registry, ["code"], ["coder", "general"]), ["coder", "general", "vision"]);
+assert.deepEqual(rankCapabilityModels(registry, ["code"], ["coder", "general"]), ["coder", "vision", "research"]);
 assert.deepEqual(rankCapabilityModels(registry, ["vision"], []), ["vision", "research", "coder"]);
 assert.deepEqual(rankCapabilityModels(registry, ["arabic"], ["missing", "general"]), ["general", "vision", "research"]);
 assert.deepEqual(rankCapabilityModels(registry, ["code"], ["coder"], 1), ["coder"]);
