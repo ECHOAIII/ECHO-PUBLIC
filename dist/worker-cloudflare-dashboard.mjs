@@ -6111,6 +6111,23 @@ function isGlobalQuotaError(error) {
   const message = String(error?.message || error || "").toLowerCase();
   return /daily.{0,30}(?:limit|quota|neuron)|(?:limit|quota).{0,30}(?:exceeded|daily|neuron)|free allocation|neurons?.{0,30}(?:exhausted|exceeded)/.test(message);
 }
+function classifyModelGenerationFailure({ candidateCount = 0, quotaExhausted = false } = {}) {
+  if (quotaExhausted) return {
+    code: "workers_ai_daily_quota_exhausted",
+    status: 429,
+    message: "\u0627\u0644\u062D\u0635\u0629 \u0627\u0644\u0645\u062C\u0627\u0646\u064A\u0629 \u0627\u0644\u064A\u0648\u0645\u064A\u0629 \u0627\u0644\u0645\u0634\u062A\u0631\u0643\u0629 \u0644\u0646\u0645\u0627\u0630\u062C ECHO \u0627\u0646\u062A\u0647\u062A \u0645\u0624\u0642\u062A\u064B\u0627. \u0644\u0627 \u062A\u0648\u062C\u062F \u062D\u0635\u0629 \u0645\u062A\u0627\u062D\u0629 \u0627\u0644\u0622\u0646\u061B \u062C\u0631\u0651\u0628 \u0628\u0639\u062F \u062A\u062C\u062F\u062F \u0627\u0644\u062D\u0635\u0629 \u0627\u0644\u064A\u0648\u0645\u064A\u0629."
+  };
+  if (!Number.isInteger(candidateCount) || candidateCount < 1) return {
+    code: "no_eligible_model_route",
+    status: 503,
+    message: "\u0644\u0645 \u064A\u062A\u0645\u0643\u0646 ECHO \u0645\u0646 \u062A\u062D\u062F\u064A\u062F \u0646\u0645\u0648\u0630\u062C \u0645\u062C\u0627\u0646\u064A \u0645\u062A\u0627\u062D \u0644\u0647\u0630\u0647 \u0627\u0644\u0631\u0633\u0627\u0644\u0629. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0644\u0627\u062D\u0642\u064B\u0627."
+  };
+  return {
+    code: "models_returned_no_usable_text",
+    status: 502,
+    message: "\u0627\u0644\u0646\u0645\u0627\u0630\u062C \u0627\u0644\u0645\u062A\u0627\u062D\u0629 \u0644\u0645 \u062A\u064F\u0631\u062C\u0639 \u0646\u0635\u064B\u0627 \u0635\u0627\u0644\u062D\u064B\u0627. \u0644\u0645 \u064A\u062A\u0645 \u0625\u0631\u0633\u0627\u0644 \u0631\u062F \u0646\u0627\u0642\u0635\u061B \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649."
+  };
+}
 function emitOperationalMetric(event, fields = {}) {
   const metric = {
     service: "ECHO",
@@ -6161,7 +6178,7 @@ async function generateReply(env, messages, context, options = {}) {
       conversation[lastUserIndex].content += "\n\n\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0625\u0636\u0627\u0641\u064A\u0629 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0637\u0644\u0628\u0643:\n" + context + "\n\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0648\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u062D\u062A\u0648\u0649 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F.";
     }
   }
-  const candidates = route.models;
+  const candidates = Array.isArray(route.models) ? route.models : [];
   let specialistTeam = { used: false, roles: [], findings: [] };
   const specialistRoles = selectIndependentSpecialists({ voiceMode, cognitionPlan, agentPlan });
   const automaticSpecialistReview = env.ECHO_ENABLE_SPECIALISTS === "true" && !voiceMode && cognitionPlan.complexity === "high" && specialistRoles.length > 0;
@@ -6192,6 +6209,7 @@ async function generateReply(env, messages, context, options = {}) {
     }
   }
   let reply = "";
+  let quotaExhausted = false;
   let severeOutputContamination = false;
   for (let index = 0; index < candidates.length; index++) {
     const model = candidates[index];
@@ -6254,6 +6272,7 @@ async function generateReply(env, messages, context, options = {}) {
       throw new Error("Model returned an empty response.");
     } catch (error) {
       if (isGlobalQuotaError(error)) {
+        quotaExhausted = true;
         console.warn("ECHO Workers AI shared daily allowance appears exhausted; stopping model attempts.");
         break;
       }
@@ -6345,21 +6364,20 @@ async function generateReply(env, messages, context, options = {}) {
     reply = repairAssistantText(reply, lastUserMessage?.content || "").text;
   }
   if (typeof reply !== "string" || !reply.trim()) {
+    const failure = classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
     emitOperationalMetric("generation_failed", {
       requestId: options.requestId || null,
       intent: cognitionPlan.intent,
       complexity: cognitionPlan.complexity,
       voiceMode,
-      primaryModel: route.primary,
+      primaryModel: route.primary || null,
       modelAttempts,
       fallbackCount: Math.max(0, modelAttempts - 1),
-      quotaLimited: true,
+      failureCode: failure.code,
+      quotaLimited: quotaExhausted,
       durationMs: Date.now() - generationStartedAt
     });
-    throw new EchoError(
-      "\u0644\u0645 \u064A\u0635\u0644 \u0631\u062F \u0645\u0646 ECHO.",
-      502
-    );
+    throw new EchoError(failure.message, failure.status);
   }
   emitOperationalMetric("generation_completed", {
     requestId: options.requestId || null,
@@ -8132,6 +8150,7 @@ export {
   authenticate,
   base64url,
   chooseShardIndex2 as chooseShardIndex,
+  classifyModelGenerationFailure,
   classifyModelTask,
   configuredShardCount,
   constantTimeEqual,
