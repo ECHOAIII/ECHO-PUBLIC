@@ -2939,6 +2939,7 @@ function normalizeChat(chat){
   ...chat,
   id:typeof chat.id==="string"&&chat.id?chat.id:makeId(),
   conversationId:typeof chat.conversationId==="string"?chat.conversationId:null,
+  aiModeConversationToken:typeof chat.aiModeConversationToken==="string"?chat.aiModeConversationToken.slice(0,12000):"",
   title:typeof chat.title==="string"?chat.title:"محادثة جديدة",
   messages:messages.filter(m=>m&&typeof m==="object").map(m=>({
    ...m,
@@ -3790,6 +3791,7 @@ async function requestReply(prepared){
   };
   if(voiceMode){body.voiceMode=true;if(voiceLastLanguage!=="und"){body.voiceLanguage=voiceLastLanguage;body.voiceDialect=voiceLastDialect;}}
   if(chat.conversationId)body.conversationId=chat.conversationId;
+  if(chat.aiModeConversationToken)body.aiModeConversationToken=chat.aiModeConversationToken;
 
   const response=await fetch(API_URL+"/chat",{
    method:"POST",
@@ -3887,6 +3889,7 @@ async function requestReply(prepared){
     if(!retryResponse.ok)throw Error(retryData.error||retryData.message||"تعذرت إعادة المحاولة دون بث.");
     if(retryData.sessionToken)saveSession(retryData.sessionToken);
     if(retryData.conversationId)target.conversationId=String(retryData.conversationId);
+    if(typeof retryData.aiModeConversationToken==="string")target.aiModeConversationToken=retryData.aiModeConversationToken;
     const retryReply=retryData.reply||retryData.response||retryData.message;
     if(typeof retryReply!=="string"||!retryReply.trim())throw Error("لم يصل رد مكتمل من ECHO بعد إعادة المحاولة.");
     target.messages.push({role:"assistant",content:retryReply,taskPlan:retryData.cognition?.taskPlan||null,calculation:retryData.calculation||null,research:{diagnostics:Array.isArray(retryData.searchDiagnostics)?retryData.searchDiagnostics:[],pagesRead:Array.isArray(retryData.searchSources)?retryData.searchSources.length:0,elapsedMs:Number(retryData.searchElapsedMs)||0,knowledgeRetrieved:Number(retryData.researchKnowledgeRetrieved)||0,evidenceMode:String(retryData.searchEvidenceMode||"none")}});
@@ -3912,8 +3915,9 @@ async function requestReply(prepared){
   if(data.sessionToken)saveSession(data.sessionToken);
   if(data.conversationId){
    chat.conversationId=String(data.conversationId);
-   save();
   }
+  if(typeof data.aiModeConversationToken==="string")chat.aiModeConversationToken=data.aiModeConversationToken;
+  save();
 
   const reply=data.reply||data.response||data.message;
   if(!reply)throw Error("لم يصل رد من ECHO");
