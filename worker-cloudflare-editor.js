@@ -1866,9 +1866,9 @@ export async function resolveCentralModelRoute(env, userContent, voiceMode = fal
     // discarding an otherwise useful central route in its entirety.
     const centralModels = [...new Set(plannedModels.filter(id => CENTRAL_FREE_MODEL_IDS.has(id)))];
     if (!centralModels.length) throw new Error("central_route_contains_no_eligible_free_models");
-    // Preserve centrally preferred models, then append local free fallbacks that the
-    // control-plane catalog has not learned about yet. Extra candidates run only on failure.
-    const models = [...new Set([...centralModels, ...localRoute.models.filter(id => CENTRAL_FREE_MODEL_IDS.has(id))])].slice(0, 3);
+    // Respect the control-plane route after filtering deprecated or non-free IDs.
+    // Use local fallback only when the central plan has no eligible model.
+    const models = centralModels.slice(0, 3);
     const centralRoute = {
       primary: models[0], fallback: models[1] || null, models,
       task: plan.task, tier: localRoute.tier, reasoningEffort: localRoute.reasoningEffort
