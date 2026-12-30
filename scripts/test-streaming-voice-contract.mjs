@@ -21,7 +21,7 @@ assert.ok(frontend.includes("Turnstile loads only when creating or recovering an
 assert.ok(frontend.includes('Authorization:"Bearer "+sessionToken'));
 assert.ok(frontend.includes("if(error?.name===\"AbortError\")throw error;"));
 assert.ok(frontend.includes('fetch(API_URL+"/voice/synthesize"'));
-assert.ok(frontend.includes('stream:(prepared.attachments||[]).length===0&&!(prepared.images||[]).length'));
+assert.ok(frontend.includes("stream:false"),"Chat requests must use complete JSON responses until SSE transport is proven reliable");
 assert.ok(frontend.includes("queueVoiceStreamSpeech(data.text,false)"));
 assert.ok(frontend.includes('queueVoiceStreamSpeech("",true)'));
 assert.ok(frontend.includes("if(voiceMode&&reply&&!voiceStreamHandled)"));
