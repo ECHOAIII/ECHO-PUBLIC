@@ -14,6 +14,7 @@ assert.ok(worker.includes("clearInterval(heartbeat)"));
 assert.ok(frontend.includes("if(target.messages[target.messages.length-1]===msg)target.messages.pop();"));
 assert.ok(frontend.includes("retrying once without streaming"));
 assert.ok(frontend.includes("body.stream=false"));
+assert.ok(frontend.includes("stream:false"),"Chat requests must use complete JSON responses until SSE transport is proven reliable");
 assert.ok(frontend.includes("body.stream=false"));
 assert.ok(!frontend.includes("const retryToken=await waitForTurnstile()"));
 assert.ok(frontend.includes("Turnstile loads only when creating or recovering an account."));
