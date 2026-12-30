@@ -3899,7 +3899,9 @@ async function requestReply(prepared){
    }
   }
 
-  const data=await response.json().catch(()=>({}));
+  const rawResponse=await response.text();
+  let data;
+  try{data=JSON.parse(rawResponse)}catch{data={reply:rawResponse.trim()}};
 
   if(!response.ok){
    if(response.status===401){
@@ -3915,8 +3917,12 @@ async function requestReply(prepared){
    save();
   }
 
-  const reply=data.reply||data.response||data.message;
-  if(!reply)throw Error("لم يصل رد من ECHO");
+  const replyCandidates=[data.reply,data.response,data.message,data.answer,data.output,data.text,data.data?.reply,data.result?.reply,data.result?.response];
+  const reply=replyCandidates.find(value=>typeof value==="string"&&value.trim())?.trim()||"";
+  if(!reply){
+   const detail=typeof data.error==="string"&&data.error.trim()?data.error:"استجاب خادم ECHO دون نص قابل للعرض (HTTP "+response.status+(data.version?", الإصدار "+data.version:"")+").";
+   throw Error(detail);
+  }
 
   $("typing")?.remove();
   addAssistant(reply,{taskPlan:data.cognition?.taskPlan||null,calculation:data.calculation||null,research:{diagnostics:Array.isArray(data.searchDiagnostics)?data.searchDiagnostics:[],pagesRead:Array.isArray(data.searchSources)?data.searchSources.length:0,elapsedMs:Number(data.searchElapsedMs)||0,knowledgeRetrieved:Number(data.researchKnowledgeRetrieved)||0,evidenceMode:String(data.searchEvidenceMode||"none")}});
