@@ -104,6 +104,9 @@ jobs:
       - name: Test adaptive hybrid stack latency routing
         run: node scripts/test-adaptive-hybrid-stack.mjs
 
+      - name: Test capability-aware model routing
+        run: node scripts/test-capability-router.mjs
+
       - name: Test brain orchestrator
         run: node scripts/test-brain-orchestrator.mjs
 
