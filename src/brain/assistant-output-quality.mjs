@@ -24,6 +24,19 @@ function restoreProtected(value, spans) {
   for (const [token, span] of spans) result = result.split(token).join(span);
   return result;
 }
+export function getSimpleConversationReply(messages = []) {
+  if (!Array.isArray(messages) || messages.length < 2) return null;
+  const last = messages[messages.length - 1];
+  const previous = messages[messages.length - 2];
+  if (last?.role !== "user" || previous?.role !== "assistant") return null;
+  const userText = String(last.content ?? "").normalize("NFC").trim();
+  const assistantText = String(previous.content ?? "").normalize("NFC").trim();
+  const askedHow = /(?:عامل|عاملة)\s+(?:إيه|ايه|إزاي|ازاي)\s*\??|كيف\s+حالك/u.test(assistantText);
+  const wellbeingReply = /^(?:بخير|الحمد\s+لله|تمام|كويس|كويسة|زي\s+الفُل|زي\s+الفل|ماشي\s+الحمد\s+لله)(?:\s*[!.،؟]*)$/u.test(userText);
+  if (askedHow && wellbeingReply) return "الحمد لله، دايمًا بخير! 😊 تحب نتكلم في إيه؟";
+  return null;
+}
+
 export function getSimpleGreetingReply(userText = "") {
   const source = String(userText ?? "").normalize("NFC").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
   if (!GREETING.test(source)) return null;
