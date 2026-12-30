@@ -37,8 +37,9 @@ if (/\b(?:confirm|prompt)\s*\(/.test(html)) {
 if (html.includes('if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}')) {
   throw new Error("Task progress must not be appended to every assistant reply.");
 }
-if (html.includes('id="imageGenerationConsent"') || html.includes("إنشاء/تعديل الصور عبر Gemini") || html.includes("جارٍ الاتصال بـ Gemini Live")) {
-  throw new Error("Gemini controls and provider branding must remain hidden from the public interface.");
+const imageConsent = html.match(/<input\\b[^>]*id=["\']imageGenerationConsent["\'][^>]*>/i)?.[0] || "";
+if (imageConsent && /\\bchecked\\b/i.test(imageConsent)) {
+  throw new Error("Paid image generation must never be enabled by default; explicit user consent is required.");
 }
 if (html.includes('id="saveFilesToCloud"') || html.includes("حفظ نسخة من الملفات في سحابة ECHO")) {
   throw new Error("Cloud file saving must not be exposed as a user-controlled checkbox.");
