@@ -96,6 +96,9 @@ jobs:
       - name: Test fifty Egyptian conversation hybrids
         run: node scripts/test-egyptian-fifty-hybrids.mjs
 
+      - name: Test eighty Egyptian Arabic correction hybrids
+        run: node scripts/test-egyptian-correction-eighty.mjs
+
       - name: Test brain orchestrator
         run: node scripts/test-brain-orchestrator.mjs
 
