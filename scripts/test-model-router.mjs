@@ -37,7 +37,7 @@ assert.equal(planningTags.has("planning"), true);
 const dataTags = classifyModelTask("حلل بيانات وإحصائيات المبيعات");
 assert.equal(dataTags.has("data"), true);
 
-const fileRoute = selectModelRoute("حلل ملف PDF وملف Excel");
+const fileRoute = selectModelRoute("استخرج محتويات ملف PDF وملف Excel");
 assert.equal(fileRoute.primary, "@cf/qwen/qwen3.8-27b");
 const dataRoute = selectModelRoute("حلل بيانات وإحصائيات المبيعات");
 assert.equal(dataRoute.primary, "@cf/qwen/qwen2.5-coder-32b-instruct");
