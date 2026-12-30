@@ -6,6 +6,7 @@ import {
   getModelRoutingText,
   classifyModelTask,
   getCentralRouteTask,
+  getPreferredCapabilityModelIds,
   selectModelRoute,
   getModelRequestOptions,
   isGlobalQuotaError,
@@ -43,6 +44,14 @@ assert.equal(getCentralRouteTask("حلل بيانات وإحصائيات الم�
 assert.equal(getCentralRouteTask("علمني Java خطوة بخطوة"), "teaching");
 assert.equal(getCentralRouteTask("ترجم هذا النص إلى الإنجليزية"), "translation");
 assert.equal(getCentralRouteTask("ضع خطة وجدول للمشروع"), "planning");
+
+const mixedPreferences = getPreferredCapabilityModelIds(new Set(["files", "code"]));
+assert.equal(mixedPreferences[0], "@cf/qwen/qwen2.5-coder-32b-instruct");
+assert.equal(mixedPreferences.includes("@cf/openai/gpt-oss-120b"), true);
+assert.equal(new Set(mixedPreferences).size, mixedPreferences.length);
+const mixedRoute = selectModelRoute("اكتب كود JavaScript لتحليل ملف PDF");
+assert.equal(mixedRoute.primary, "@cf/qwen/qwen2.5-coder-32b-instruct");
+assert.ok(mixedRoute.models.length <= 3);
 
 const fileRoute = selectModelRoute("استخرج محتويات ملف PDF وملف Excel");
 assert.equal(fileRoute.primary, "@cf/google/gemma-4-26b-a4b-it");
