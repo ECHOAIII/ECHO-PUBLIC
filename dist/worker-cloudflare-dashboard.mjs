@@ -6305,6 +6305,89 @@ async function generateWithGroqFallback(env, conversation, options = {}) {
   report({ reason: "ok" });
   return text.trim().slice(0, 3e4);
 }
+async function generateWithOpenRouterFallback(env, conversation, options = {}) {
+  const report = (value) => {
+    if (typeof options.onDiagnostic === "function") {
+      try {
+        options.onDiagnostic(value);
+      } catch {
+      }
+    }
+  };
+  if (!env?.OPENROUTER_API_KEY) {
+    report({ reason: "missing_api_key" });
+    return "";
+  }
+  if (!Array.isArray(conversation)) {
+    report({ reason: "invalid_conversation" });
+    return "";
+  }
+  const messages = [];
+  for (const message of conversation) {
+    if (!message || !["system", "user", "assistant"].includes(message.role) || typeof message.content !== "string" || !message.content.trim()) continue;
+    const content = message.content.slice(0, 24e3);
+    const previous = messages[messages.length - 1];
+    if (previous?.role === message.role) previous.content += "\n\n" + content;
+    else messages.push({ role: message.role, content });
+  }
+  if (!messages.some((message) => message.role === "user") || messages[messages.length - 1]?.role !== "user") {
+    report({ reason: "invalid_turn_sequence" });
+    return "";
+  }
+  const encoder2 = new TextEncoder();
+  const system = messages.find((message) => message.role === "system");
+  const latestUser = { ...messages[messages.length - 1], content: messages[messages.length - 1].content.slice(-16e3) };
+  const history = messages.filter((message) => message.role !== "system").slice(0, -1).slice(-8).map((message) => ({ role: message.role, content: message.content.slice(-4e3) }));
+  const buildBody = () => ({
+    model: "openrouter/free",
+    messages: [...system ? [{ role: "system", content: system.content.slice(0, 12e3) }] : [], ...history, latestUser],
+    temperature: 0.7,
+    max_tokens: options.voiceMode === true ? 1024 : 4096,
+    provider: { allow_fallbacks: false }
+  });
+  let requestBody = buildBody();
+  while (encoder2.encode(JSON.stringify(requestBody)).byteLength > 96 * 1024 && history.length) {
+    history.shift();
+    requestBody = buildBody();
+  }
+  if (encoder2.encode(JSON.stringify(requestBody)).byteLength > 96 * 1024) {
+    report({ reason: "request_too_large" });
+    return "";
+  }
+  const fetchImpl = options.fetchImpl || fetch;
+  let response;
+  try {
+    response = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + env.OPENROUTER_API_KEY,
+        "HTTP-Referer": "https://echoaiii.github.io/ECHO-PUBLIC/",
+        "X-Title": "ECHO AI"
+      },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(45e3)
+    });
+  } catch (error) {
+    console.warn("ECHO OpenRouter fallback network request failed:", String(error?.name || "network_error"));
+    report({ reason: "network_error" });
+    return "";
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const providerCode = String(payload?.error?.code || payload?.error?.metadata?.provider_name || "").slice(0, 80);
+    report({ reason: "http_error", status: response.status, providerCode });
+    console.warn("ECHO OpenRouter fallback HTTP " + response.status + (providerCode ? " " + providerCode : ""));
+    return "";
+  }
+  const text = extractModelReply(payload);
+  if (typeof text !== "string" || !text.trim()) {
+    report({ reason: "empty_candidate" });
+    return "";
+  }
+  report({ reason: "ok" });
+  return text.trim().slice(0, 3e4);
+}
 async function generateReply(env, messages, context, options = {}) {
   const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
@@ -6467,6 +6550,7 @@ async function generateReply(env, messages, context, options = {}) {
   let externalFallbackFailureReason = null;
   let externalFallbackDiagnostic = null;
   let groqFallbackDiagnostic = null;
+  let openRouterFallbackDiagnostic = null;
   if (quotaExhausted) {
     if (env.GEMINI_API_KEY) {
       modelAttempts++;
@@ -6538,6 +6622,41 @@ async function generateReply(env, messages, context, options = {}) {
     } else if (!externalFallbackUsed && !env.GROQ_API_KEY) {
       externalFallbackFailureReason = externalFallbackFailureReason || "missing_all_external_api_keys";
     }
+    if (!externalFallbackUsed && env.OPENROUTER_API_KEY) {
+      modelAttempts++;
+      const openRouterReply = await generateWithOpenRouterFallback(env, conversation, {
+        voiceMode,
+        onDiagnostic: (diagnostic) => {
+          openRouterFallbackDiagnostic = diagnostic;
+        }
+      });
+      const openRouterGuard = sanitizeUnexpectedOutput(openRouterReply, lastUserMessage?.content || "");
+      if (openRouterGuard.text && !openRouterGuard.blocked) {
+        reply = openRouterGuard.text;
+        selectedModel = "openrouter:free";
+        externalFallbackUsed = true;
+        emitOperationalMetric("provider_fallback_completed", {
+          requestId: options.requestId || null,
+          fromProvider: env.GROQ_API_KEY ? "groq" : env.GEMINI_API_KEY ? "google_gemini" : "cloudflare_workers_ai",
+          toProvider: "openrouter_free",
+          voiceMode,
+          durationMs: Date.now() - generationStartedAt
+        });
+      } else {
+        externalFallbackFailureReason = openRouterFallbackDiagnostic?.reason || "provider_unavailable";
+        emitOperationalMetric("provider_fallback_failed", {
+          requestId: options.requestId || null,
+          fromProvider: env.GROQ_API_KEY ? "groq" : env.GEMINI_API_KEY ? "google_gemini" : "cloudflare_workers_ai",
+          toProvider: "openrouter_free",
+          configured: true,
+          reason: externalFallbackFailureReason,
+          httpStatus: openRouterFallbackDiagnostic?.status || null,
+          providerCode: openRouterFallbackDiagnostic?.providerCode || null
+        });
+      }
+    } else if (!externalFallbackUsed && !env.OPENROUTER_API_KEY) {
+      externalFallbackFailureReason = externalFallbackFailureReason || "missing_all_external_api_keys";
+    }
   }
   const finalOutputGuard = sanitizeUnexpectedOutput(reply, lastUserMessage?.content || "");
   if (severeOutputContamination || finalOutputGuard.blocked) {
@@ -6606,8 +6725,8 @@ async function generateReply(env, messages, context, options = {}) {
   if (typeof reply !== "string" || !reply.trim()) {
     const geminiDiagnostic = externalFallbackDiagnostic || {};
     const groqDiagnostic = groqFallbackDiagnostic || {};
-    const providerReasonMessage = groqDiagnostic.reason === "http_error" ? groqDiagnostic.status === 401 || groqDiagnostic.status === 403 ? "Groq \u0631\u0641\u0636 \u0645\u0641\u062A\u0627\u062D API \u0623\u0648 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0627\u0633\u062A\u062E\u062F\u0627\u0645 (HTTP " + groqDiagnostic.status + ")." : groqDiagnostic.status === 429 ? "\u0648\u0635\u0644 Groq \u0625\u0644\u0649 \u062D\u062F \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0623\u0648 \u0627\u0644\u062D\u0635\u0629 \u0627\u0644\u0645\u062A\u0627\u062D\u0629 (HTTP 429)." : "\u062E\u062F\u0645\u0629 Groq \u0623\u0639\u0627\u062F\u062A \u062E\u0637\u0623 HTTP " + groqDiagnostic.status + "." : groqDiagnostic.reason === "network_error" ? "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u062F\u0645\u0629 Groq \u0628\u0633\u0628\u0628 \u0645\u0634\u0643\u0644\u0629 \u0634\u0628\u0643\u0629 \u0623\u0648 \u0645\u0647\u0644\u0629 \u0627\u062A\u0635\u0627\u0644." : geminiDiagnostic.reason === "http_error" ? geminiDiagnostic.status === 401 || geminiDiagnostic.status === 403 ? "\u0631\u0641\u0636\u062A Google \u0645\u0641\u062A\u0627\u062D Gemini \u0623\u0648 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0648\u0627\u062C\u0647\u0629 Gemini (HTTP " + geminiDiagnostic.status + ")." : geminiDiagnostic.status === 429 ? "\u062D\u0635\u0629 Gemini \u0623\u0648 \u0645\u0639\u062F\u0644 \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0648\u0635\u0644 \u0625\u0644\u0649 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u062A\u0627\u062D (HTTP 429)." : "\u062E\u062F\u0645\u0629 Gemini \u0623\u0639\u0627\u062F\u062A \u062E\u0637\u0623 HTTP " + geminiDiagnostic.status + "." : geminiDiagnostic.reason === "network_error" ? "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u062F\u0645\u0629 Gemini \u0628\u0633\u0628\u0628 \u0645\u0634\u0643\u0644\u0629 \u0634\u0628\u0643\u0629 \u0623\u0648 \u0645\u0647\u0644\u0629 \u0627\u062A\u0635\u0627\u0644." : "\u0644\u0645 \u064A\u062A\u0645\u0643\u0646 \u0623\u064A \u0645\u0632\u0648\u062F \u0627\u062D\u062A\u064A\u0627\u0637\u064A \u0645\u0646 \u0625\u0643\u0645\u0627\u0644 \u0627\u0644\u0637\u0644\u0628.";
-    const failure = quotaExhausted && externalFallbackFailureReason === "missing_all_external_api_keys" ? { code: "external_fallbacks_not_configured", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare\u060C \u0648\u0644\u0645 \u064A\u062A\u0645 \u0636\u0628\u0637 \u0645\u0641\u0627\u062A\u064A\u062D Gemini \u0623\u0648 Groq \u0627\u0644\u0627\u062D\u062A\u064A\u0627\u0637\u064A\u0629 \u0639\u0644\u0649 \u0627\u0644\u062E\u0627\u062F\u0645." } : quotaExhausted && externalFallbackFailureReason ? { code: "external_fallbacks_unavailable", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare. " + providerReasonMessage } : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
+    const providerReasonMessage = openRouterFallbackDiagnostic?.reason === "http_error" ? openRouterFallbackDiagnostic.status === 429 ? "\u0648\u0635\u0644 OpenRouter \u0625\u0644\u0649 \u062D\u062F \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0627\u0644\u0645\u062C\u0627\u0646\u064A\u0629 \u0627\u0644\u0645\u062A\u0627\u062D (HTTP 429)." : "\u062E\u062F\u0645\u0629 OpenRouter \u0623\u0639\u0627\u062F\u062A \u062E\u0637\u0623 HTTP " + openRouterFallbackDiagnostic.status + "." : groqDiagnostic.reason === "http_error" ? groqDiagnostic.status === 401 || groqDiagnostic.status === 403 ? "Groq \u0631\u0641\u0636 \u0645\u0641\u062A\u0627\u062D API \u0623\u0648 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0627\u0633\u062A\u062E\u062F\u0627\u0645 (HTTP " + groqDiagnostic.status + ")." : groqDiagnostic.status === 429 ? "\u0648\u0635\u0644 Groq \u0625\u0644\u0649 \u062D\u062F \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0623\u0648 \u0627\u0644\u062D\u0635\u0629 \u0627\u0644\u0645\u062A\u0627\u062D\u0629 (HTTP 429)." : "\u062E\u062F\u0645\u0629 Groq \u0623\u0639\u0627\u062F\u062A \u062E\u0637\u0623 HTTP " + groqDiagnostic.status + "." : groqDiagnostic.reason === "network_error" ? "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u062F\u0645\u0629 Groq \u0628\u0633\u0628\u0628 \u0645\u0634\u0643\u0644\u0629 \u0634\u0628\u0643\u0629 \u0623\u0648 \u0645\u0647\u0644\u0629 \u0627\u062A\u0635\u0627\u0644." : geminiDiagnostic.reason === "http_error" ? geminiDiagnostic.status === 401 || geminiDiagnostic.status === 403 ? "\u0631\u0641\u0636\u062A Google \u0645\u0641\u062A\u0627\u062D Gemini \u0623\u0648 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0648\u0627\u062C\u0647\u0629 Gemini (HTTP " + geminiDiagnostic.status + ")." : geminiDiagnostic.status === 429 ? "\u062D\u0635\u0629 Gemini \u0623\u0648 \u0645\u0639\u062F\u0644 \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0648\u0635\u0644 \u0625\u0644\u0649 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u062A\u0627\u062D (HTTP 429)." : "\u062E\u062F\u0645\u0629 Gemini \u0623\u0639\u0627\u062F\u062A \u062E\u0637\u0623 HTTP " + geminiDiagnostic.status + "." : geminiDiagnostic.reason === "network_error" ? "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u062F\u0645\u0629 Gemini \u0628\u0633\u0628\u0628 \u0645\u0634\u0643\u0644\u0629 \u0634\u0628\u0643\u0629 \u0623\u0648 \u0645\u0647\u0644\u0629 \u0627\u062A\u0635\u0627\u0644." : "\u0644\u0645 \u064A\u062A\u0645\u0643\u0646 \u0623\u064A \u0645\u0632\u0648\u062F \u0627\u062D\u062A\u064A\u0627\u0637\u064A \u0645\u0646 \u0625\u0643\u0645\u0627\u0644 \u0627\u0644\u0637\u0644\u0628.";
+    const failure = quotaExhausted && externalFallbackFailureReason === "missing_all_external_api_keys" ? { code: "external_fallbacks_not_configured", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare\u060C \u0648\u0644\u0645 \u064A\u062A\u0645 \u0636\u0628\u0637 \u0623\u064A \u0645\u0641\u062A\u0627\u062D \u0644\u0645\u0632\u0648\u0651\u062F \u0627\u062D\u062A\u064A\u0627\u0637\u064A (Gemini \u0623\u0648 Groq \u0623\u0648 OpenRouter) \u0639\u0644\u0649 \u0627\u0644\u062E\u0627\u062F\u0645." } : quotaExhausted && externalFallbackFailureReason ? { code: "external_fallbacks_unavailable", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare. " + providerReasonMessage } : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
     emitOperationalMetric("generation_failed", {
       requestId: options.requestId || null,
       intent: cognitionPlan.intent,
@@ -8402,6 +8521,7 @@ export {
   extractModelReply,
   generateWithGeminiFallback,
   generateWithGroqFallback,
+  generateWithOpenRouterFallback,
   getCentralRouteTask,
   getModelRequestOptions,
   getModelRoutingText,
