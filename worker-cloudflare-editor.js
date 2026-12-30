@@ -1718,6 +1718,29 @@ function classifyModelTask(userContent) {
   return tags;
 }
 
+function getPreferredCapabilityModelIds(taskTags) {
+  const tags = taskTags instanceof Set ? taskTags : new Set(Array.isArray(taskTags) ? taskTags : []);
+  const groups = [
+    ["vision", [REASONING_MODEL, "@cf/qwen/qwen3.8-27b", "@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"]],
+    ["code", ["@cf/qwen/qwen2.5-coder-32b-instruct", "@cf/openai/gpt-oss-120b", MODEL, "@cf/openai/gpt-oss-20b", "@cf/ibm-granite/granite-4.0-h-micro"]],
+    ["files", [REASONING_MODEL, "@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b", MODEL]],
+    ["data", ["@cf/qwen/qwen2.5-coder-32b-instruct", "@cf/openai/gpt-oss-120b", REASONING_MODEL, MODEL]],
+    ["teaching", [MODEL, "@cf/qwen/qwen3.8-27b", "@cf/mistralai/mistral-small-3.1-24b-instruct"]],
+    ["translation", [MODEL, "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/qwen/qwen3.8-27b"]],
+    ["planning", [REASONING_MODEL, "@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b", MODEL]],
+    ["research", [REASONING_MODEL, "@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b", MODEL]],
+    ["reasoning", [REASONING_MODEL, "@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b", MODEL]],
+    ["fast", [MODEL, "@cf/openai/gpt-oss-20b", "@cf/ibm-granite/granite-4.0-h-micro"]],
+    ["arabic", [MODEL, REASONING_MODEL, "@cf/qwen/qwen3.8-27b", "@cf/mistralai/mistral-small-3.1-24b-instruct"]]
+  ];
+  const preferred = [];
+  for (const [tag, ids] of groups) {
+    if (tags.has(tag)) preferred.push(...ids);
+  }
+  if (!preferred.length) preferred.push(MODEL, REASONING_MODEL, "@cf/openai/gpt-oss-20b");
+  return [...new Set(preferred)];
+}
+
 function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) {
   const userText = getModelRoutingText(userContent);
   if (voiceMode) {
@@ -1728,90 +1751,9 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
   const taskTags = cognitionPlan?.tags?.length ? new Set(cognitionPlan.tags) : classifyModelTask(userContent);
   if (reasoningEffort === "high") taskTags.add("reasoning");
 
-  // Explicit task priorities ensure specialist models are tried before the general model.
-  let preferredIds = [];
-  if (taskTags.has("vision")) {
-    preferredIds = [
-      REASONING_MODEL,
-      "@cf/qwen/qwen3.8-27b",
-      "@cf/meta/llama-4-scout-17b-16e-instruct",
-      "@cf/mistralai/mistral-small-3.1-24b-instruct"
-    ];
-  } else if (taskTags.has("code")) {
-    preferredIds = [
-      "@cf/qwen/qwen2.5-coder-32b-instruct",
-      "@cf/openai/gpt-oss-120b",
-      MODEL,
-      "@cf/openai/gpt-oss-20b",
-      "@cf/ibm-granite/granite-4.0-h-micro"
-    ];
-  } else if (taskTags.has("files")) {
-    preferredIds = [
-      REASONING_MODEL,
-      "@cf/openai/gpt-oss-120b",
-      "@cf/qwen/qwen3.8-27b",
-      MODEL
-    ];
-  } else if (taskTags.has("data")) {
-    preferredIds = [
-      "@cf/qwen/qwen2.5-coder-32b-instruct",
-      "@cf/openai/gpt-oss-120b",
-      REASONING_MODEL,
-      MODEL
-    ];
-  } else if (taskTags.has("teaching")) {
-    preferredIds = [
-      MODEL,
-      "@cf/qwen/qwen3.8-27b",
-      "@cf/mistralai/mistral-small-3.1-24b-instruct"
-    ];
-  } else if (taskTags.has("translation")) {
-    preferredIds = [
-      MODEL,
-      "@cf/mistralai/mistral-small-3.1-24b-instruct",
-      "@cf/qwen/qwen3.8-27b"
-    ];
-  } else if (taskTags.has("planning")) {
-    preferredIds = [
-      REASONING_MODEL,
-      "@cf/openai/gpt-oss-120b",
-      "@cf/qwen/qwen3.8-27b",
-      MODEL
-    ];
-  } else if (taskTags.has("research")) {
-    preferredIds = [
-      REASONING_MODEL,
-      "@cf/openai/gpt-oss-120b",
-      "@cf/qwen/qwen3.8-27b",
-      MODEL
-    ];
-  } else if (taskTags.has("reasoning")) {
-    preferredIds = [
-      REASONING_MODEL,
-      "@cf/openai/gpt-oss-120b",
-      "@cf/qwen/qwen3.8-27b",
-      MODEL
-    ];
-  } else if (taskTags.has("fast")) {
-    preferredIds = [
-      MODEL,
-      "@cf/openai/gpt-oss-20b",
-      "@cf/ibm-granite/granite-4.0-h-micro"
-    ];
-  } else if (taskTags.has("arabic")) {
-    preferredIds = [
-      MODEL,
-      REASONING_MODEL,
-      "@cf/qwen/qwen3.8-27b",
-      "@cf/mistralai/mistral-small-3.1-24b-instruct"
-    ];
-  } else {
-    preferredIds = [
-      MODEL,
-      REASONING_MODEL,
-      "@cf/openai/gpt-oss-20b"
-    ];
-  }
+  // Merge specialist preferences for multi-intent requests instead of dropping
+  // secondary capabilities (for example, code + file analysis).
+  const preferredIds = getPreferredCapabilityModelIds(taskTags);
 
   // Rank only approved registry entries. Task-specialist preference wins first;
   // capability overlap and registry priority select the safest useful fallbacks.
@@ -4303,6 +4245,7 @@ export {
   getModelRoutingText,
   classifyModelTask,
   getCentralRouteTask,
+  getPreferredCapabilityModelIds,
   selectModelRoute,
   getModelRequestOptions,
   isGlobalQuotaError,
