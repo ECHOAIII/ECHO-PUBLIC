@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {buildEgyptianCorrectionEightyInstruction,detectEgyptianCorrectionMode,EGYPTIAN_CORRECTION_HYBRID_COUNT} from "../src/brain/egyptian-correction-eighty.js";
+assert.equal(EGYPTIAN_CORRECTION_HYBRID_COUNT,80);
+assert.equal(detectEgyptianCorrectionMode("عايز أعرف إزاي أكتبها").mode,"egyptian-correction");
+assert.equal(detectEgyptianCorrectionMode("اكتب بحث علمي عن الذكاء الاصطناعي").mode,"formal-preserve");
+assert.equal(detectEgyptianCorrectionMode("كيف أتعلم البرمجة؟").mode,"arabic-preserve-register");
+assert.equal(detectEgyptianCorrectionMode("How do I code?").enabled,false);
+const prompt=buildEgyptianCorrectionEightyInstruction({text:"إزاي أكتب رد مصري طبيعي؟"});
+for(const phrase of ["80-LENS RESPONSE PROOFREADING COUNCIL","صحّح الإملاء والنحو والصرف","لا تعرض خطوات المراجعة","لا تعتبر كل اختلاف عامي خطأً نحوياً","الحقائق والأرقام والأسماء"])assert.ok(prompt.includes(phrase));
+assert.equal(buildEgyptianCorrectionEightyInstruction({text:"Hello"}),"");
+console.log("ECHO eighty Egyptian Arabic correction hybrids tests passed.");
