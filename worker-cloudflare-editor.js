@@ -1564,9 +1564,79 @@ async function planResearchQueries(env, userText) {
   return buildSearchQueryVariants(userText, 2);
 }
 
-async function searchPublicWeb(env, userText) {
+async function searchGoogleAiMode(env, userText, conversationToken = "") {
+  if (!env.SEARCHAPI_API_KEY || typeof env.SEARCHAPI_API_KEY !== "string") return null;
+  const query = String(userText || "").trim().slice(0, 8000);
+  if (!query) return null;
+  const startedAt = Date.now();
+  const request = async token => {
+    const params = new URLSearchParams({ engine: "google_ai_mode", q: query, gl: "eg", hl: "ar" });
+    if (token) params.set("conversation_token", token);
+    const response = await fetch("https://www.searchapi.io/api/v1/search?" + params.toString(), {
+      method: "GET",
+      headers: { Accept: "application/json", Authorization: "Bearer " + env.SEARCHAPI_API_KEY },
+      signal: AbortSignal.timeout(25000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    return { response, payload };
+  };
+  try {
+    let result = await request(typeof conversationToken === "string" ? conversationToken.slice(0, 12000) : "");
+    if (!result.response.ok && conversationToken && result.response.status === 400) result = await request("");
+    if (!result.response.ok) {
+      console.warn("ECHO Google AI Mode provider HTTP " + result.response.status);
+      return null;
+    }
+    const payload = result.payload || {};
+    const references = Array.isArray(payload.reference_links) ? payload.reference_links : [];
+    const sources = references.map(item => ({
+      title: String(item?.title || item?.source || "مصدر من Google AI Mode").slice(0, 240),
+      url: normalizeWebUrl(String(item?.link || item?.url || "")),
+      ...(item?.snippet ? { snippet: String(item.snippet).slice(0, 1200) } : {})
+    })).filter(item => item.url).slice(0, 20);
+    let answer = typeof payload.markdown === "string" ? payload.markdown.trim() : "";
+    if (!answer && Array.isArray(payload.text_blocks)) {
+      answer = payload.text_blocks.map(block => {
+        if (typeof block?.answer === "string") return block.answer;
+        if (Array.isArray(block?.items)) return block.items.map(item => item?.answer || "").filter(Boolean).join("\n");
+        if (typeof block?.code === "string") return "```" + String(block.language || "") + "\n" + block.code + "\n```";
+        return "";
+      }).filter(Boolean).join("\n\n");
+    }
+    if (!answer) answer = typeof payload.answer === "string" ? payload.answer.trim() : "";
+    if (!answer) return null;
+    const sourceText = sources.map((item, index) =>
+      "[" + (index + 1) + "] " + item.title + "\n" + item.url +
+      (item.snippet ? "\n" + item.snippet : "")
+    ).join("\n\n");
+    const nextToken = typeof payload?.pagination?.conversation_token === "string"
+      ? payload.pagination.conversation_token.slice(0, 12000) : "";
+    return {
+      text: "إجابة Google AI Mode:\n" + answer.slice(0, 28000) +
+        (sourceText ? "\n\nالمراجع التي أعادها Google AI Mode:\n" + sourceText : ""),
+      sources,
+      documents: sources.map(item => ({
+        title: item.title, url: item.url, text: String(item.snippet || "").slice(0, 1500),
+        evidenceType: "google_ai_mode_reference"
+      })),
+      searchDiagnostics: [{ engine: "Google AI Mode (SearchApi)", ok: true, status: result.response.status, resultCount: sources.length, error: "" }],
+      evidenceMode: "google_ai_mode",
+      searchElapsedMs: Date.now() - startedAt,
+      aiModeConversationToken: nextToken,
+      provider: "google_ai_mode",
+      warning: sources.length ? "" : "أعاد Google AI Mode إجابة دون قائمة مراجع منفصلة."
+    };
+  } catch (error) {
+    console.warn("ECHO Google AI Mode request failed:", String(error?.name || "request_error"));
+    return null;
+  }
+}
+
+async function searchPublicWeb(env, userText, aiModeConversationToken = "") {
   const startedAt = Date.now();
   try {
+    const googleAiMode = await searchGoogleAiMode(env, userText, aiModeConversationToken);
+    if (googleAiMode) return googleAiMode;
     const queries = await planResearchQueries(env, userText);
     if (!queries.length) return { text: "", sources: [], searchDiagnostics: [], warning: "لا يوجد نص بحث." };
     const directUrls = [...String(userText || "").matchAll(/https?:\/\/[^\s<>"']+/gi)]
@@ -4366,7 +4436,7 @@ if (path === "/tasks") {
                   : ""
               }),
           webSearchEnabled
-            ? searchPublicWeb(env, userText)
+            ? searchPublicWeb(env, userText, body.aiModeConversationToken)
             : Promise.resolve({ text: "", sources: [], warning: "" })
         ]);
         const priorResearch = memoryConsent
@@ -4727,6 +4797,8 @@ if (taskPlan) {
           memorySaveQueued,
           webSearchEnabled,
           searchSources,
+          aiModeConversationToken: webSearch.aiModeConversationToken || null,
+          searchProvider: webSearch.provider || null,
           searchDiagnostics: webSearch.searchDiagnostics || [],
           searchEvidenceMode: webSearch.evidenceMode || (webSearch.text ? "full_pages" : "none"),
           searchElapsedMs: Number(webSearch.searchElapsedMs) || 0,
