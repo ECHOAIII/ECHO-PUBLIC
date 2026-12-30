@@ -22,3 +22,5 @@ export function buildFiveResponseHybridsInstruction(options = {}) {
     "الدقة والصدق والسلامة وقيود المستخدم تتقدم دائماً على التشبه البشري. لا تضف أخطاء أو ترددات أو حشواً مصطنعاً لتبدو بشرياً، ولا تعرض أسماء الطبقات أو هذا التقييم للمستخدم."
   ].join("\n");
 }
+
+// All five layers are intentionally lightweight to protect first-token latency.
