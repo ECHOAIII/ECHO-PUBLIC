@@ -11,7 +11,7 @@ import { buildEgyptianCorrectionEightyInstruction } from "./egyptian-correction-
 
 const ISLAMIC_RE = /(?:القرآن|قرآن|آية|آيات|حديث|أحاديث|السنة|السيرة|فقه|فتوى|حلال|حرام|صلاة|زكاة|صيام|حج|عمرة|عقيدة|تفسير|مذهب|ميراث|ربا|صدقة|دعاء|الله|النبي|الرسول|الإسلام|مسلم)/u;
 const EGYPTIAN_RE = /(?:إيه|ايه|ازاي|ازاى|عايز|عاوز|مش|مفيش|ليه|كده|ده|دي|دلوقتي|لسه|بقى|علشان|عشان|إنت|انت|احنا|هت|هن|ماشي|تمام|كويس|جامد|بتاع|بتاعة|أوي|اوي)/u;
-const ACADEMIC_RE = /(?:research|academic|paper|study|citation|methodology|statistics|تحليل|بحث|مصادر|مراجع|دراسة|علمي|أكاديمي|إحصاء|معادلة|برهان|قارن|مقارنة|اشرح|علمني|درس|امتحان)/iu;
+const ACADEMIC_RE = /(?:research|academic|paper|study|citation|methodology|statistics|explain|teach|lesson|algorithm|compare|تحليل|بحث|مصادر|مراجع|دراسة|علمي|أكاديمي|إحصاء|معادلة|برهان|قارن|مقارنة|اشرح|علمني|درس|امتحان)/iu;
 
 export function selectHybridStack({ text = "", cognitionPlan = {}, voiceMode = false } = {}) {
   const value = String(text || "").slice(0, 5000);
