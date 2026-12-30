@@ -41,11 +41,17 @@ export function sanitizeUnexpectedOutput(text,userText="") {
  const unicode=cleanUnicode(original);
  const intent=detectOutputLanguageIntent(userText);
  if(intent.requestedCjk)return {text:unicode.text,cleanedText:unicode.text,changed:unicode.changed,blocked:false,removed:0};
- const allowed=new Set(intent.sourceCjk);
  const spans=[];
  let masked=unicode.text.replace(PROTECTED,span=>{const key="ECHOPROTECTED"+spans.length+"TOKEN";spans.push([key,span]);return key;});
+ const sourceRuns=[...new Set(String(userText||"").match(CJK_RUN)||[])].sort((a,b)=>b.length-a.length);
+ const preserved=[];
+ for(const sourceRun of sourceRuns){
+  const key="ECHOSOURCETEXT"+preserved.length+"TOKEN";
+  if(masked.includes(sourceRun)){masked=masked.split(sourceRun).join(key);preserved.push([key,sourceRun]);}
+ }
  let removed=0;
- masked=masked.replace(CJK_RUN,run=>[...run].filter(ch=>{if(allowed.has(ch))return true;removed++;return false;}).join(""));
+ masked=masked.replace(CJK_RUN,run=>{removed+=[...run].length;return "";});
+ for(const [key,value] of preserved)masked=masked.split(key).join(value);
  for(const [key,span] of spans)masked=masked.split(key).join(span);
  const cleaned=masked.replace(/[ \t]{2,}/g," ").replace(/ *\n */g,"\n").replace(/\n{3,}/g,"\n\n").trim();
  const severe=removed>=8||(removed>=4&&original.length>=24&&removed/original.length>0.18);
