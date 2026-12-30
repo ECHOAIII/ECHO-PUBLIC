@@ -38,3 +38,5 @@ export function buildIslamicFiftyHybridsInstruction(options={}){
  ].join("\n");
 }
 export const ISLAMIC_HYBRID_ROLE_COUNT=ROLES.length;
+
+// CI trigger: verify Islamic and multilingual hybrid integration without deploying production.
