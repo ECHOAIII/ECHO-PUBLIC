@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {buildEgyptianFiftyHybridsInstruction,detectEgyptianConversationMode,EGYPTIAN_HYBRID_ROLE_COUNT} from "../src/brain/egyptian-fifty-hybrids.js";
+assert.equal(EGYPTIAN_HYBRID_ROLE_COUNT,50);
+assert.equal(detectEgyptianConversationMode("عايز أفهم الموضوع").mode,"egyptian-colloquial");
+assert.equal(detectEgyptianConversationMode("Hello, how are you?").enabled,false);
+assert.equal(detectEgyptianConversationMode("اكتب بحث علمي عن الذكاء الاصطناعي").mode,"formal");
+const prompt=buildEgyptianFiftyHybridsInstruction({text:"إزاي أتعلم البرمجة؟"});
+for(const phrase of ["50 coordinated style lenses","لا تفرض العامية","لا تخترع أنك عشت موقفاً","القاهرة والإسكندرية والصعيد"])assert.ok(prompt.includes(phrase));
+assert.equal(buildEgyptianFiftyHybridsInstruction({text:"How do I code?"}),"");
+console.log("ECHO fifty Egyptian conversation hybrids tests passed.");
