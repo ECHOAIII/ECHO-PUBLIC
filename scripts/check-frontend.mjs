@@ -20,11 +20,11 @@ const requiredIds = [
   "voiceDescription"
 ];
 for (const id of requiredIds) {
-  const count = (html.match(new RegExp(`\\bid=["']${id}["']`, "g")) || []).length;
+  const count = (html.match(new RegExp(`\bid=["']${id}["']`, "g")) || []).length;
   if (count !== 1) throw new Error(`Expected exactly one element with id=${id}; found ${count}.`);
 }
 for (const removedId of ["deviceVoiceModal", "startDeviceVoice", "stopDeviceVoice", "deviceActionExecutionStatus"]) {
-  if (new RegExp(`\\bid=["']${removedId}["']`).test(html)) {
+  if (new RegExp(`\bid=["']${removedId}["']`).test(html)) {
     throw new Error(`Removed device-control UI unexpectedly returned: ${removedId}.`);
   }
 }
@@ -37,12 +37,12 @@ if (/\b(?:confirm|prompt)\s*\(/.test(html)) {
 if (html.includes('if(m.taskPlan){const taskCard=taskProgressElement(m.taskPlan);if(taskCard)body.append(taskCard)}')) {
   throw new Error("Task progress must not be appended to every assistant reply.");
 }
-const imageConsent = html.match(/<input\\b[^>]*id=["\']imageGenerationConsent["\'][^>]*>/i)?.[0] || "";
-if (imageConsent && /\\bchecked\\b/i.test(imageConsent)) {
+const imageConsent = html.match(/<input\b[^>]*id=["\']imageGenerationConsent["\'][^>]*>/i)?.[0] || "";
+if (imageConsent && /\bchecked\b/i.test(imageConsent)) {
   throw new Error("Paid image generation must never be enabled by default; explicit user consent is required.");
 }
-const cloudSaveControl = html.match(/<input\\b[^>]*id=["\']saveFilesToCloud["\'][^>]*>/i)?.[0] || "";
-if (cloudSaveControl && /\\bchecked\\b/i.test(cloudSaveControl)) {
+const cloudSaveControl = html.match(/<input\b[^>]*id=["\']saveFilesToCloud["\'][^>]*>/i)?.[0] || "";
+if (cloudSaveControl && /\bchecked\b/i.test(cloudSaveControl)) {
   throw new Error("Cloud file uploads must remain opt-in and disabled by default.");
 }
 if (!html.includes('id="saveFilesToCloud"') || !html.includes('if($("saveFilesToCloud").checked&&chosen.length)') || !html.includes("await uploadFileToCloud(file)")) {
