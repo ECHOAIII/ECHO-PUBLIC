@@ -2211,27 +2211,36 @@ async function generateReply(env, messages, context, options = {}) {
   // trying sibling Cloudflare models after a confirmed global quota error.
   // Gemini is an independent provider and is attempted only when configured.
   let externalFallbackUsed = false;
-  if (quotaExhausted && env.GEMINI_API_KEY) {
-    modelAttempts++;
-    const fallbackReply = await generateWithGeminiFallback(env, conversation, { voiceMode });
-    const fallbackGuard = sanitizeUnexpectedOutput(fallbackReply, lastUserMessage?.content || "");
-    if (fallbackGuard.text && !fallbackGuard.blocked) {
-      reply = fallbackGuard.text;
-      selectedModel = "gemini:" + GEMINI_MODEL;
-      externalFallbackUsed = true;
-      emitOperationalMetric("provider_fallback_completed", {
-        requestId: options.requestId || null,
-        fromProvider: "cloudflare_workers_ai",
-        toProvider: "google_gemini",
-        voiceMode,
-        durationMs: Date.now() - generationStartedAt
-      });
+  let externalFallbackFailureReason = null;
+  if (quotaExhausted) {
+    if (!env.GEMINI_API_KEY) {
+      externalFallbackFailureReason = "missing_api_key";
     } else {
+      modelAttempts++;
+      const fallbackReply = await generateWithGeminiFallback(env, conversation, { voiceMode });
+      const fallbackGuard = sanitizeUnexpectedOutput(fallbackReply, lastUserMessage?.content || "");
+      if (fallbackGuard.text && !fallbackGuard.blocked) {
+        reply = fallbackGuard.text;
+        selectedModel = "gemini:" + GEMINI_MODEL;
+        externalFallbackUsed = true;
+        emitOperationalMetric("provider_fallback_completed", {
+          requestId: options.requestId || null,
+          fromProvider: "cloudflare_workers_ai",
+          toProvider: "google_gemini",
+          voiceMode,
+          durationMs: Date.now() - generationStartedAt
+        });
+      } else {
+        externalFallbackFailureReason = fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable";
+      }
+    }
+    if (!externalFallbackUsed) {
       emitOperationalMetric("provider_fallback_failed", {
         requestId: options.requestId || null,
         fromProvider: "cloudflare_workers_ai",
         toProvider: "google_gemini",
-        reason: fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable"
+        configured: Boolean(env.GEMINI_API_KEY),
+        reason: externalFallbackFailureReason
       });
     }
   }
@@ -2303,7 +2312,11 @@ async function generateReply(env, messages, context, options = {}) {
   }
 
   if (typeof reply !== "string" || !reply.trim()) {
-    const failure = classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
+    const failure = quotaExhausted && externalFallbackFailureReason === "missing_api_key"
+      ? { code: "gemini_fallback_not_configured", status: 503, message: "انتهت حصة Cloudflare، ولم يُضبط مفتاح Gemini الاحتياطي على الخادم (GEMINI_API_KEY)." }
+      : quotaExhausted && externalFallbackFailureReason
+        ? { code: "gemini_fallback_unavailable", status: 503, message: "انتهت حصة Cloudflare، لكن Gemini الاحتياطي لم يُرجع ردًا. تحقق من صلاحية مفتاح Gemini وحصته المتاحة." }
+        : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
     emitOperationalMetric("generation_failed", {
       requestId: options.requestId || null,
       intent: cognitionPlan.intent,
@@ -2314,6 +2327,7 @@ async function generateReply(env, messages, context, options = {}) {
       fallbackCount: Math.max(0, modelAttempts - 1),
       failureCode: failure.code,
       quotaLimited: quotaExhausted,
+      fallbackFailureReason: externalFallbackFailureReason,
       durationMs: Date.now() - generationStartedAt
     });
     throw new EchoError(failure.message, failure.status);
