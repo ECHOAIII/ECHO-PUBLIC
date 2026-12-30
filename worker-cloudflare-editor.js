@@ -4389,3 +4389,5 @@ export {
 // [deploy-echo-api] Publish output language integrity guard and multilingual reply repair.
 
 // [deploy-echo-api] Publish output-language integrity v2 with streaming and repair safeguards
+
+// [deploy-echo-api] Publish assistant output quality gate and deterministic Arabic greeting repair.
