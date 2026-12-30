@@ -118,7 +118,7 @@ assert.equal(extractModelReply({ choices: [{ message: { content: "hello" } }] })
 assert.equal(extractModelReply({ response: "fallback" }), "fallback");
 
 const workerSource = readFileSync(fileURLToPath(new URL("../worker-cloudflare-editor.js", import.meta.url)), "utf8");
-assert.ok(workerSource.includes("const automaticSpecialistReview = !voiceMode") && workerSource.includes('cognitionPlan.complexity === "high"'), "Complex non-voice tasks must automatically use bounded specialist fan-out.");
+assert.ok(workerSource.includes('const automaticSpecialistReview = env.ECHO_ENABLE_SPECIALISTS === "true" && !voiceMode') && workerSource.includes('cognitionPlan.complexity === "high"'), "Specialist fan-out must be explicitly enabled to protect first-token latency.");
 assert.ok(workerSource.includes('env.ECHO_ENABLE_SPECIALISTS === "true" && streamSpecialistRoles.length'), "Streaming specialist fan-out must be opt-in.");
 assert.ok(workerSource.includes("options.enableQualityReview === true"), "Second-pass quality review must be opt-in.");
 assert.ok(workerSource.includes("[...new Set([...preferredIds, ...remainingIds])].slice(0, 3)"), "Fallback chain must be capped at three models.");
