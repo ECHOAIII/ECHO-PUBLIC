@@ -19,7 +19,8 @@ export const VOICE_RESPONSE_CORRECTION_HYBRIDS = Object.freeze([
   "quoted-speech distinction","background-audio distinction","prompt-injection resistance","sensitive-action confirmation","user autonomy",
   "interruption recovery","speech-recognition repair","self-correction handling","ambiguity clarification","mishearing prevention",
   "text-audio semantic alignment","TTS readability","screen-reader friendliness","Markdown-to-speech conversion","symbol verbalization",
-  "repetition removal","filler removal","redundancy control","semantic preservation","final spoken-proofreading"
+  "repetition removal","filler removal","redundancy control","semantic preservation","final spoken-proofreading",
+  "natural conversational contractions","cross-turn reference resolution","polite concise clarification","response pacing for spoken delivery","final intent-to-audio consistency"
 ]);
 
 export function buildVoiceResponseCorrectionInstruction({ language = "ar", dialect = "ar-EG" } = {}) {
