@@ -11,7 +11,7 @@ const SAFE_FAILURE = "تعذر تكوين رد واضح بسبب خلل في ا�
 
 export function detectOutputLanguageIntent(userText = "") {
  const source=String(userText||"");
- return {primaryLanguage:ARABIC.test(source)?"ar":LATIN.test(source)?"latin":"unknown",requestedCjk:CJK_REQUEST.test(source),sourceCjk:[...(source.match(CJK)||[])]};
+ return {primaryLanguage:ARABIC.test(source)?"ar":LATIN.test(source)?"latin":"unknown",requestedCjk:CJK_REQUEST.test(source),sourceCjk:[...(source.match(CJK)||[]).join("")]};
 }
 export function buildOutputLanguageIntegrityInstruction({userText="",voiceMode=false}={}) {
  const intent=detectOutputLanguageIntent(userText);
