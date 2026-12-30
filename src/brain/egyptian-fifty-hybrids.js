@@ -40,3 +40,4 @@ export function buildEgyptianFiftyHybridsInstruction(options={}){
  ].join("\\n");
 }
 export const EGYPTIAN_HYBRID_ROLE_COUNT=ROLES.length;
+// [deploy-echo-api] Deploy fifty Egyptian Arabic conversation hybrids.
