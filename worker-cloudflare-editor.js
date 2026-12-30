@@ -11,6 +11,7 @@ import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } 
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { buildResponseInstruction } from "./src/brain/response-policy.js";
 import { buildEchoPersonalityInstruction } from "./src/brain/personality.js";
+import { buildHumanHybridInstruction } from "./src/brain/human-hybrid.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
 import { extractCloudOcr, normalizeCloudOcrError } from "./src/files/cloud-ocr.js";
 import { createObjectStoragePresignedUrl, createNewStorageObjectKey, isFilebaseConfigured, isB2Configured } from "./b2-storage.js";
@@ -1968,7 +1969,7 @@ async function generateReply(env, messages, context, options = {}) {
   const conversation = [
     {
       role: "system",
-      content: SYSTEM_PROMPT + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
+      content: SYSTEM_PROMPT + "\n\n" + buildEchoPersonalityInstruction({ voiceMode }) + "\n\n" + buildHumanHybridInstruction({ text: lastUserMessage?.content || "", conversation: messages, cognitionPlan, voiceMode, memoryConsent: options.memoryConsent === true }) + "\n\n" + buildCognitionInstruction(cognitionPlan) + "\n\n" + buildResponseInstruction(cognitionPlan, { userText: lastUserMessage?.content || "", voiceMode }) + "\n\n" + buildAgentInstruction(agentPlan) + "\n\n" + buildEvidenceInstruction(options.evidenceLedger) + "\n\n" + (options.taskInstruction || "")
     },
 
     ...messages.map(message => ({
@@ -4027,7 +4028,7 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
   const voiceLanguage=typeof body.voiceLanguage==="string"&&/^[a-z]{2,3}$/i.test(body.voiceLanguage)?body.voiceLanguage.toLowerCase():"";
   const voiceDialect=typeof body.voiceDialect==="string"&&/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(body.voiceDialect)?body.voiceDialect:"";
   const voiceStreamInstruction=streamVoiceMode?"\n\nهذه إجابة محادثة صوتية متدفقة. استخدم لغة المستخدم ولهجته المحددة إن توفرت، وابدأ مباشرة، واجعل الجمل طبيعية وسهلة النطق، ولا تضع جداول أو تنسيق Markdown معقدًا. لا تختصر الفكرة اختصارًا مخلًا."+(voiceLanguage?"\nلغة الكلام المكتشفة: "+voiceLanguage+".":"")+(voiceDialect?"\nاللهجة المكتشفة: "+voiceDialect+".":""):"";
-  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildEchoPersonalityInstruction({voiceMode:streamVoiceMode})+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildResponseInstruction(cognitionPlan,{userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)+voiceStreamInstruction},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
+  const streamMessages=[{role:"system",content:SYSTEM_PROMPT+"\n\n"+buildEchoPersonalityInstruction({voiceMode:streamVoiceMode})+"\n\n"+buildHumanHybridInstruction({text:lastUser?.content||"",conversation:trustedMessages,cognitionPlan,voiceMode:streamVoiceMode,memoryConsent})+"\n\n"+buildCognitionInstruction(cognitionPlan)+"\n\n"+buildResponseInstruction(cognitionPlan,{userText:lastUser?.content||"",voiceMode:streamVoiceMode})+"\n\n"+buildAgentInstruction(agentPlan)+"\n\n"+buildEvidenceInstruction(evidenceLedger)+voiceStreamInstruction},...trustedMessages.map(m=>({role:m.role,content:m.content}))];
   if(context){const ix=streamMessages.map(m=>m.role).lastIndexOf("user");if(ix>=0)streamMessages[ix].content+="\n\nمعلومات إضافية مرتبطة بطلبك:\n"+context+"\nاستخدم المعلومات السابقة ولا تخترع محتوى غير موجود."}
   let streamSpecialists={used:false,roles:[],findings:[]};
   const streamSpecialistRoles=selectIndependentSpecialists({voiceMode:streamVoiceMode,cognitionPlan,agentPlan});
