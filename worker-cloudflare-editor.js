@@ -4444,3 +4444,5 @@ export {
 // [deploy-echo-api] Publish SSE heartbeat and interrupted-stream recovery
 
 // [deploy-echo-api] Publish authenticated-session no-repeat Turnstile flow and streaming fallback.
+
+// [deploy-echo-api] Publish corrected model-generation failure diagnostics.
