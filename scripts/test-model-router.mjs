@@ -12,7 +12,8 @@ import {
   isGlobalQuotaError,
   classifyModelGenerationFailure,
   extractModelReply,
-  resolveCentralModelRoute
+  resolveCentralModelRoute,
+  generateWithGeminiFallback
 } from "../worker-cloudflare-editor.js";
 
 assert.equal(getReasoningEffort("ما عاصمة مصر؟"), "medium");
@@ -165,6 +166,38 @@ assert.equal(emptyModelFailure.code, "models_returned_no_usable_text");
 assert.equal(emptyModelFailure.status, 502);
 assert.equal(extractModelReply({ choices: [{ message: { content: "hello" } }] }), "hello");
 assert.equal(extractModelReply({ response: "fallback" }), "fallback");
+
+assert.equal(await generateWithGeminiFallback({}, conversation), "", "Gemini fallback must remain inactive without its API key.");
+let geminiRequest = null;
+const geminiFallbackReply = await generateWithGeminiFallback(
+  { GEMINI_API_KEY: "test-key" },
+  [
+    { role: "system", content: "System rules" },
+    { role: "user", content: "مرحبا" },
+    { role: "assistant", content: "أهلاً" },
+    { role: "user", content: "كيف حالك؟" }
+  ],
+  {
+    fetchImpl: async (url, init) => {
+      geminiRequest = { url, init, body: JSON.parse(init.body) };
+      return Response.json({
+        candidates: [{ content: { parts: [{ text: "أنا بخير، شكرًا لسؤالك." }] } }]
+      });
+    }
+  }
+);
+assert.equal(geminiFallbackReply, "أنا بخير، شكرًا لسؤالك.");
+assert.match(geminiRequest.url, /generativelanguage\.googleapis\.com/);
+assert.equal(geminiRequest.init.headers["x-goog-api-key"], "test-key");
+assert.equal(geminiRequest.body.systemInstruction.parts[0].text, "System rules");
+assert.deepEqual(geminiRequest.body.contents.map(item => item.role), ["user", "model", "user"]);
+assert.ok(geminiRequest.body.generationConfig.maxOutputTokens > 0);
+const failedGeminiFallback = await generateWithGeminiFallback(
+  { GEMINI_API_KEY: "test-key" },
+  conversation,
+  { fetchImpl: async () => new Response("{}", { status: 429 }) }
+);
+assert.equal(failedGeminiFallback, "", "Gemini quota or provider errors must fail safely without fabricated output.");
 
 const workerSource = readFileSync(fileURLToPath(new URL("../worker-cloudflare-editor.js", import.meta.url)), "utf8");
 assert.ok(workerSource.includes('const automaticSpecialistReview = env.ECHO_ENABLE_SPECIALISTS === "true" && !voiceMode') && workerSource.includes('cognitionPlan.complexity === "high"'), "Specialist fan-out must be explicitly enabled to protect first-token latency.");
