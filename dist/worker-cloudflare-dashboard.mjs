@@ -6141,6 +6141,48 @@ function emitOperationalMetric(event, fields = {}) {
 function extractModelReply(result) {
   return result?.choices?.[0]?.message?.content || result?.response || result?.result || "";
 }
+async function generateWithGeminiFallback(env, conversation, options = {}) {
+  if (!env?.GEMINI_API_KEY || !Array.isArray(conversation)) return "";
+  const systemText = conversation.find((message) => message?.role === "system")?.content;
+  const contents = conversation.filter((message) => message && message.role !== "system" && (message.role === "user" || message.role === "assistant") && typeof message.content === "string" && message.content.trim()).map((message) => ({
+    role: message.role === "assistant" ? "model" : "user",
+    parts: [{ text: message.content.slice(0, 3e4) }]
+  }));
+  if (!contents.length || !contents.some((message) => message.role === "user")) return "";
+  const fetchImpl = options.fetchImpl || fetch;
+  let response;
+  try {
+    response = await fetchImpl(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": env.GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          ...typeof systemText === "string" && systemText.trim() ? { systemInstruction: { parts: [{ text: systemText.slice(0, 3e4) }] } } : {},
+          contents,
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: options.voiceMode === true ? 1024 : 4096
+          }
+        }),
+        signal: AbortSignal.timeout(45e3)
+      }
+    );
+  } catch (error) {
+    console.warn("ECHO independent Gemini fallback network request failed.");
+    return "";
+  }
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.warn("ECHO independent Gemini fallback returned HTTP " + response.status + ".");
+    return "";
+  }
+  const text = (payload?.candidates?.[0]?.content?.parts || []).map((part) => typeof part?.text === "string" ? part.text : "").join("").trim();
+  return text.slice(0, 3e4);
+}
 async function generateReply(env, messages, context, options = {}) {
   const voiceMode = options.voiceMode === true;
   const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
@@ -6297,6 +6339,31 @@ async function generateReply(env, messages, context, options = {}) {
         "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u0646\u0645\u0648\u0630\u062C ECHO \u062D\u0627\u0644\u064A\u0627\u064B. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0644\u0627\u062D\u0642\u0627\u064B.",
         502
       );
+    }
+  }
+  let externalFallbackUsed = false;
+  if (quotaExhausted && env.GEMINI_API_KEY) {
+    modelAttempts++;
+    const fallbackReply = await generateWithGeminiFallback(env, conversation, { voiceMode });
+    const fallbackGuard = sanitizeUnexpectedOutput(fallbackReply, lastUserMessage?.content || "");
+    if (fallbackGuard.text && !fallbackGuard.blocked) {
+      reply = fallbackGuard.text;
+      selectedModel = "gemini:" + GEMINI_MODEL;
+      externalFallbackUsed = true;
+      emitOperationalMetric("provider_fallback_completed", {
+        requestId: options.requestId || null,
+        fromProvider: "cloudflare_workers_ai",
+        toProvider: "google_gemini",
+        voiceMode,
+        durationMs: Date.now() - generationStartedAt
+      });
+    } else {
+      emitOperationalMetric("provider_fallback_failed", {
+        requestId: options.requestId || null,
+        fromProvider: "cloudflare_workers_ai",
+        toProvider: "google_gemini",
+        reason: fallbackReply ? "unsafe_or_empty_output" : "provider_unavailable"
+      });
     }
   }
   const finalOutputGuard = sanitizeUnexpectedOutput(reply, lastUserMessage?.content || "");
@@ -8156,6 +8223,7 @@ export {
   constantTimeEqual,
   worker_cloudflare_editor_default as default,
   extractModelReply,
+  generateWithGeminiFallback,
   getCentralRouteTask,
   getModelRequestOptions,
   getModelRoutingText,
