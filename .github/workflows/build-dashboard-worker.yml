@@ -81,6 +81,8 @@ jobs:
         run: node scripts/test-human-hybrid.mjs
       - name: Test academic hybrid cognition
         run: node scripts/test-academic-hybrid.mjs
+      - name: Test connected domain-hybrid system
+        run: node scripts/test-domain-hybrid-system.mjs
 
       - name: Test brain orchestrator
         run: node scripts/test-brain-orchestrator.mjs
