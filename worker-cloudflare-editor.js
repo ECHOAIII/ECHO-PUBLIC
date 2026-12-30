@@ -4,6 +4,7 @@
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { analyzeImagesWithVision } from "./src/vision/multimodal.js";
 import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
+import { rankCapabilityModels } from "./src/brain/capability-router.js";
 import { buildEvidenceLedger, buildEvidenceInstruction } from "./src/brain/evidence-trust.js";
 import { buildAdaptiveHybridStackInstruction } from "./src/brain/adaptive-hybrid-stack.js";
 import { createTaskPlan, buildTaskExecutionInstruction, transitionTaskStep } from "./src/brain/task-runtime.js";
@@ -1774,12 +1775,10 @@ function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null) 
     ];
   }
 
-  const remainingIds = MODEL_REGISTRY
-    .slice()
-    .sort((a, b) => b.priority - a.priority)
-    .map(model => model.id);
-  // Keep a small, predictable fallback chain. A long sequential model sweep increases tail latency and can consume shared quota.
-  const models = [...new Set([...preferredIds, ...remainingIds])].slice(0, 3);
+  // Rank only approved registry entries. Task-specialist preference wins first;
+  // capability overlap and registry priority select the safest useful fallbacks.
+  // Keep the chain short to protect latency and the shared free quota.
+  const models = rankCapabilityModels(MODEL_REGISTRY, taskTags, preferredIds, 3);
   return {
     primary: models[0] || MODEL,
     fallback: models[1] || REASONING_MODEL,
