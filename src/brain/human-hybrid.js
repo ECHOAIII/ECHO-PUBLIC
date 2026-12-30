@@ -74,3 +74,5 @@ export function buildHumanHybridInstruction(options = {}) {
   ];
   return lines.join("\n");
 }
+
+// [deploy-echo-api] Publish tested human-inspired hybrid cognition.
