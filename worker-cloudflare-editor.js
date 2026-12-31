@@ -15,7 +15,7 @@ import { toOpenAICompatibleRequest, fromOpenAICompatibleResponse, toGeminiGenera
 import { rankCapabilityModels } from "./src/brain/capability-router.js";
 import { buildEvidenceLedger, buildEvidenceInstruction } from "./src/brain/evidence-trust.js";
 import { buildAdaptiveHybridStackInstruction } from "./src/brain/adaptive-hybrid-stack.js";
-import { createTaskPlan, buildTaskExecutionInstruction, transitionTaskStep } from "./src/brain/task-runtime.js";
+import { createTaskPlan, createDynamicTaskPlan, buildTaskExecutionInstruction, transitionTaskStep } from "./src/brain/task-runtime.js";
 import { calculateFromUserText } from "./src/brain/calculator.js";
 import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints, saveOwnedEntityState, getOwnedEntityState } from "./src/brain/task-store.js";
 import { advanceEntityLifecycle } from "./src/brain/entity-lifecycle.mjs";
@@ -110,7 +110,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.43"; // Evidence-based experience learning and retrieval.; // Decision supersession ordering fix.; // Decision evolution with CI regression coverage.; // Explicit decision history and evolution reasoning.; // Temporal memory timeline with CI coverage.; // Chronological and temporal memory reasoning.; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
+const VERSION = "12.44"; // Evidence-based experience learning and retrieval.; // Decision supersession ordering fix.; // Decision evolution with CI regression coverage.; // Explicit decision history and evolution reasoning.; // Temporal memory timeline with CI coverage.; // Chronological and temporal memory reasoning.; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -4360,7 +4360,23 @@ if (path === "/tasks") {
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
         let agentPlan = planAgentTeam(cognitionPlan);
-        let taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
+        let taskPlan = cognitionPlan.intent === "general_question" ? null : createDynamicTaskPlan({
+          goal:userText,
+          intent:cognitionPlan.intent,
+          taskId:"task-"+crypto.randomUUID(),
+          attachmentCount:attachments.length,
+          imageCount:images.length,
+          webSearchEnabled,
+          imageAnalysisAvailable:images.length>0 && body.imageAnalysisConsent!==false,
+          explicitReview:cognitionPlan.qualityReviewRequired===true,
+          availableCapabilities:[
+            "model_reasoning",
+            "calculator",
+            ...(webSearchEnabled?["web_search"]:[]),
+            ...(attachments.length?["file_reader"]:[]),
+            ...(images.length && body.imageAnalysisConsent!==false?["image_analysis"]:[])
+          ]
+        });
         let taskInstruction = "";
 
         // Persist consent without blocking the first-token path.
@@ -4426,7 +4442,23 @@ if (path === "/tasks") {
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
         agentPlan = planAgentTeam(cognitionPlan);
-        taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
+        taskPlan = cognitionPlan.intent === "general_question" ? null : createDynamicTaskPlan({
+          goal:userText,
+          intent:cognitionPlan.intent,
+          taskId:"task-"+crypto.randomUUID(),
+          attachmentCount:attachments.length,
+          imageCount:images.length,
+          webSearchEnabled,
+          imageAnalysisAvailable:images.length>0 && body.imageAnalysisConsent!==false,
+          explicitReview:cognitionPlan.qualityReviewRequired===true,
+          availableCapabilities:[
+            "model_reasoning",
+            "calculator",
+            ...(webSearchEnabled?["web_search"]:[]),
+            ...(attachments.length?["file_reader"]:[]),
+            ...(images.length && body.imageAnalysisConsent!==false?["image_analysis"]:[])
+          ]
+        });
 
         let context = "";
         let evidenceLedger = null;
