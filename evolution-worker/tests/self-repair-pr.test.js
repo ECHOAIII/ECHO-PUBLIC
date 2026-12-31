@@ -41,7 +41,7 @@ test("accepts only the expected constrained repair protocol", () => {
 
 test("accepts a unique minimal edit to the single allowlisted source file", () => {
   const before = "const MAX_ROUTE = 96;";
-  const source = "const MAX_ROUTE = 96;\\nconst MAX_ERROR = 500;\\n";
+  const source = "const MAX_ROUTE = 96;\nconst MAX_ERROR = 500;\n";
   const result = validateSelfRepairEdit({
     path: "src/brain/self-improvement-engine.mjs",
     before,
@@ -68,7 +68,7 @@ test("rejects ambiguous source matches and database mutations", () => {
     before,
     after: "const MAX_ROUTE = 100;",
     reason: "A reason."
-  }, before + "\\n" + before));
+  }, before + "\n" + before));
   assert.throws(() => validateSelfRepairEdit({
     path: "src/brain/self-improvement-engine.mjs",
     before,
