@@ -22,8 +22,10 @@ export function planCognition(input = {}) {
   const text = normalizeText(input.text ?? input.userContent);
   const understanding = understandUserMessage(text);
   const messageFeatures = extractMessageFeatures(text);
-  const entity = createHybridEntityProfile({ userText: text, intent: understanding.primaryAct, hasConversationContext: input.hasConversationContext === true, memoryConsent: input.memoryConsent === true, codeChangeAuthorized: input.codeChangeAuthorized === true, priorEntityState: input.priorEntityState });
-  entity.lifecycleState = advanceEntityLifecycle(input.priorEntityState, { type: "turn_started", intent: understanding.primaryAct, at: input.now });
+  const entity = {
+    ...createHybridEntityProfile({ userText: text, intent: understanding.primaryAct, hasConversationContext: input.hasConversationContext === true, memoryConsent: input.memoryConsent === true, codeChangeAuthorized: input.codeChangeAuthorized === true, priorEntityState: input.priorEntityState }),
+    lifecycleState: advanceEntityLifecycle(input.priorEntityState, { type: "turn_started", intent: understanding.primaryAct, at: input.now })
+  };
   const voiceMode = input.voiceMode === true;
   const attachmentCount = Math.max(0, Math.min(20, Number(input.attachmentCount) || 0));
   const imageCount = Math.max(0, Math.min(10, Number(input.imageCount) || 0));
