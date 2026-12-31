@@ -2,11 +2,11 @@ const MAX_ROUTE = 96;
 const MAX_ERROR = 500;
 
 function bounded(value, max) {
-  return String(value ?? "").replace(/[\\u0000-\\u001f\\u007f]/g," ").replace(/\\s+/g," ").trim().slice(0,max);
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);
 }
 function safeRoute(value) {
   const route=bounded(value,MAX_ROUTE).split("?")[0];
-  return /^\\/[a-z0-9/_-]{1,90}$/i.test(route) ? route : "/unknown";
+  return /^\/[a-z0-9/_-]{1,90}$/i.test(route) ? route : "/unknown";
 }
 function classify(status, name, message) {
   const text=(bounded(name,80)+" "+bounded(message,MAX_ERROR)).toLowerCase();
