@@ -6165,6 +6165,7 @@ function buildVoiceInteractionInstruction({ language = "ar", dialect = "ar-EG" }
 var STATUS_VALUES = /* @__PURE__ */ new Set([
   "invalid",
   "pending",
+  "checks_passed",
   "failed",
   "deployment_verified",
   "deployed_but_health_not_ready"
@@ -6174,9 +6175,18 @@ function safeText2(value, max = 500) {
 }
 function extractRepairTracking(reportResponse) {
   const tracking = reportResponse?.repairTracking;
-  if (!tracking || typeof tracking !== "object" || !/^[a-f0-9]{40}$/.test(tracking.commitSha || "") || !/^inc_[a-f0-9]{20}$/.test(tracking.incidentKey || "")) {
+  if (!tracking || typeof tracking !== "object" || !/^inc_[a-f0-9]{20}$/.test(tracking.incidentKey || "")) {
     return null;
   }
+  if (Number.isInteger(tracking.pullRequestNumber) && tracking.pullRequestNumber > 0 && typeof tracking.pullRequestUrl === "string" && /^https:\/\/github\.com\/ECHOAIII\/ECHO-PUBLIC\/pull\/\d+$/.test(tracking.pullRequestUrl)) {
+    return {
+      pullRequestNumber: tracking.pullRequestNumber,
+      pullRequestUrl: tracking.pullRequestUrl,
+      incidentKey: tracking.incidentKey,
+      verification: "pending_pr_checks"
+    };
+  }
+  if (!/^[a-f0-9]{40}$/.test(tracking.commitSha || "")) return null;
   return {
     commitSha: tracking.commitSha,
     incidentKey: tracking.incidentKey,
@@ -6188,14 +6198,18 @@ function formatRepairStatusForChat(result) {
   const notices = {
     invalid: "\u062A\u0639\u0630\u0631 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u062D\u0627\u0644\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D. \u0644\u0627 \u064A\u0648\u062C\u062F \u062F\u0644\u064A\u0644 \u0639\u0644\u0649 \u062D\u0644 \u0627\u0644\u0645\u0634\u0643\u0644\u0629.",
     pending: "\u0628\u062F\u0623 ECHO \u0645\u062A\u0627\u0628\u0639\u0629 \u0645\u062D\u0627\u0648\u0644\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D. \u0644\u0645 \u064A\u062A\u0645 \u0627\u0639\u062A\u0628\u0627\u0631 \u0627\u0644\u0645\u0634\u0643\u0644\u0629 \u0645\u062D\u0644\u0648\u0644\u0629.",
+    checks_passed: "\u0627\u062C\u062A\u0627\u0632\u062A \u0645\u0633\u0648\u062F\u0629 \u0627\u0644\u0625\u0635\u0644\u0627\u062D \u0641\u062D\u0648\u0635 GitHub. \u0645\u0627 \u0632\u0627\u0644\u062A \u062A\u062D\u062A\u0627\u062C \u0645\u0631\u0627\u062C\u0639\u0629 \u0628\u0634\u0631\u064A\u0629 \u0648\u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u0632\u0648\u0627\u0644 \u0627\u0644\u0639\u0637\u0644 \u0627\u0644\u0623\u0635\u0644\u064A\u061B \u0644\u0645 \u064A\u062D\u062F\u062B \u062F\u0645\u062C \u0623\u0648 \u0646\u0634\u0631.",
     failed: "\u0641\u0634\u0644\u062A \u0641\u062D\u0648\u0635 \u0627\u0644\u0625\u0635\u0644\u0627\u062D \u0623\u0648 \u0639\u0645\u0644\u064A\u0629 \u0627\u0644\u0646\u0634\u0631. \u0627\u0644\u0645\u0634\u0643\u0644\u0629 \u0644\u0645 \u062A\u064F\u062D\u0644 \u0628\u0647\u0630\u0627 \u0627\u0644\u062A\u0639\u062F\u064A\u0644.",
     deployment_verified: "\u0646\u062C\u062D\u062A \u0641\u062D\u0648\u0635 \u0627\u0644\u0643\u0648\u062F \u0648\u0627\u0644\u0646\u0634\u0631 \u0648\u0623\u0635\u0628\u062D\u062A \u0627\u0644\u062E\u062F\u0645\u0629 \u062C\u0627\u0647\u0632\u0629. \u0644\u0643\u0646 \u0644\u0645 \u064A\u062B\u0628\u062A \u0628\u0639\u062F \u0632\u0648\u0627\u0644 \u0627\u0644\u0639\u0637\u0644 \u0627\u0644\u0623\u0635\u0644\u064A.",
     deployed_but_health_not_ready: "\u0648\u0635\u0644 \u0627\u0644\u062A\u0639\u062F\u064A\u0644 \u0625\u0644\u0649 \u0645\u0631\u062D\u0644\u0629 \u0627\u0644\u0646\u0634\u0631\u060C \u0644\u0643\u0646 \u0641\u062D\u0635 \u0627\u0644\u062E\u062F\u0645\u0629 \u0644\u0645 \u064A\u0624\u0643\u062F \u062C\u0627\u0647\u0632\u064A\u062A\u0647\u0627. \u0644\u0627 \u0646\u0639\u062A\u0628\u0631 \u0627\u0644\u0625\u0635\u0644\u0627\u062D \u0646\u0627\u062C\u062D\u064B\u0627."
   };
   return notices[status];
 }
-async function fetchRepairStatusFromEvolution(env, commitSha) {
-  if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha)) {
+async function fetchRepairStatusFromEvolution(env, identifier) {
+  const requestBody = typeof identifier === "string" ? { commitSha: identifier } : identifier && typeof identifier === "object" ? identifier : {};
+  const validCommit = Object.keys(requestBody).length === 1 && typeof requestBody.commitSha === "string" && /^[a-f0-9]{40}$/.test(requestBody.commitSha);
+  const validPullRequest = Object.keys(requestBody).length === 1 && Number.isInteger(requestBody.pullRequestNumber) && requestBody.pullRequestNumber > 0;
+  if (!validCommit && !validPullRequest) {
     return {
       status: "invalid",
       verified: false,
@@ -6210,7 +6224,7 @@ async function fetchRepairStatusFromEvolution(env, commitSha) {
     };
   }
   const endpoint = new URL("/repair/status", env.EVOLUTION_REPORT_URL);
-  const rawBody = JSON.stringify({ commitSha });
+  const rawBody = JSON.stringify(requestBody);
   const timestamp = String(Math.floor(Date.now() / 1e3));
   const key = await crypto.subtle.importKey(
     "raw",
@@ -6250,8 +6264,9 @@ async function fetchRepairStatusFromEvolution(env, commitSha) {
     return {
       status,
       verified: data.verified === true,
-      commitSha,
-      checks: safeText2(data.checks, 40),
+      ...validCommit ? { commitSha: requestBody.commitSha } : { pullRequestNumber: requestBody.pullRequestNumber },
+      pullRequestUrl: safeText2(data.pullRequestUrl, 240),
+      checks: Array.isArray(data.checks) ? data.checks.map((item) => safeText2(item?.conclusion || item?.status, 32)).join(",").slice(0, 120) : safeText2(data.checks, 40),
       deployment: safeText2(data.deployment, 40),
       liveHealth: safeText2(data.liveHealth, 40),
       symptomResolution: "not_measured",
@@ -9078,8 +9093,9 @@ var worker_cloudflare_editor_default = {
       const visitorId = session.visitorId;
       env = makeDatabaseEnv(env, session.db);
       if (path === "/evolution/repair-status") {
-        const commitSha = url.searchParams.get("commitSha") || "";
-        const repairStatus = await fetchRepairStatusFromEvolution(env, commitSha);
+        const pullRequestValue = url.searchParams.get("pullRequestNumber");
+        const repairIdentifier = pullRequestValue !== null ? { pullRequestNumber: Number(pullRequestValue) } : url.searchParams.get("commitSha") || "";
+        const repairStatus = await fetchRepairStatusFromEvolution(env, repairIdentifier);
         const responseStatus = repairStatus.status === "invalid" ? 400 : repairStatus.status === "unavailable" ? 503 : 200;
         return json({
           service: "ECHO",
