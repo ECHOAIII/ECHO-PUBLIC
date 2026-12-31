@@ -22,6 +22,31 @@ const complete = extractGoalEvent("أنهيت الهدف: تطوير ECHO ليص
 const completed = advanceEntityLifecycle(resumed,{type:"turn_started",intent:"general_question",goalEvent:complete});
 assert.equal(completed.goals[0].status,"completed");
 
+const stablePreference = advanceEntityLifecycle(null,{
+  type:"turn_started",
+  intent:"general_question",
+  userText:"من دلوقتي رد عليا بالمصري ودايما اشرح من الصفر وباختصار"
+});
+assert.deepEqual(stablePreference.preferences,{
+  language:"egyptian_arabic",
+  responseLength:"brief",
+  explanationLevel:"beginner"
+});
+assert.ok(buildEntityLifecycleInstruction(stablePreference).includes("egyptian_arabic"));
+const oneTimePreference = advanceEntityLifecycle(null,{
+  type:"turn_started",
+  intent:"general_question",
+  userText:"اختصر الإجابة دي"
+});
+assert.deepEqual(oneTimePreference.preferences,{});
+const preferenceUpdated = advanceEntityLifecycle(stablePreference,{
+  type:"turn_started",
+  intent:"general_question",
+  userText:"From now on, always answer in English and be detailed"
+});
+assert.equal(preferenceUpdated.preferences.language,"english");
+assert.equal(preferenceUpdated.preferences.responseLength,"detailed");
+assert.equal(preferenceUpdated.preferences.explanationLevel,"beginner");
 const first = advanceEntityLifecycle(null,{type:"turn_started",intent:"planning",at:"2026-12-31T20:00:00.000Z"});
 assert.equal(first.identity,"ECHO");
 assert.equal(first.turnCount,1);
