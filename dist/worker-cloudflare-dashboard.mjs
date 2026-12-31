@@ -663,6 +663,61 @@ function understandUserMessage(value = "") {
     confidence: signals.length > 1 ? "mixed_intent" : signals.length === 1 || question ? "heuristic_signal" : "undetermined"
   };
 }
+function detectPreference(text, patterns2) {
+  for (const [value, pattern] of patterns2) if (pattern.test(text)) return value;
+  return null;
+}
+function extractMessageFeatures(value = "") {
+  const text = normalizeUserMessage(value);
+  const outputFormat = detectPreference(text, [
+    ["table", /(?:في جدول|جدول مقارن|على شكل جدول|as a table)/u],
+    ["list", /(?:نقاط|في شكل نقاط|قائمة|bullet points|as a list)/u],
+    ["steps", /(?:خطوه بخطوه|خطوات مرقمه|step by step|numbered steps)/u],
+    ["code", /(?:اكتب الكود|الكود كامل|اعطني الكود|code only|full code)/u],
+    ["prose", /(?:في فقرة|شرح نصي|paragraph|prose)/u]
+  ]);
+  const responseLength = detectPreference(text, [
+    ["brief", /(?:باختصار|مختصر|من غير تفاصيل|quickly|briefly|short answer)/u],
+    ["detailed", /(?:بالتفصيل|شرح كامل|بعمق|تفصيلي|in detail|comprehensive)/u]
+  ]);
+  const tone = detectPreference(text, [
+    ["formal", /(?:رسمي|بصيغه رسميه|professional|formal tone)/u],
+    ["simple", /(?:ببساطه|بشكل بسيط|فهمني|simple words|beginner)/u],
+    ["casual", /(?:بالعاميه|بالمصري|بطريقه عاديه|casual|conversational)/u]
+  ]);
+  const language = detectPreference(text, [
+    ["english", /(?:بالانجليزي|باللغة الانجليزيه|in english|english only)/u],
+    ["arabic", /(?:بالعربي|باللغة العربيه|in arabic|arabic only)/u],
+    ["same_as_user", /(?:بنفس اللغه|نفس لغة السؤال|same language)/u]
+  ]);
+  const audience = detectPreference(text, [
+    ["beginner", /(?:للمبتدئين|انا مبتدئ|من الصفر|beginner|starting from scratch)/u],
+    ["expert", /(?:للمتخصصين|مستوى متقدم|expert audience|advanced level)/u],
+    ["academic", /(?:للدكتور|للدكتور الجامعي|للامتحان|بحث جامعي|academic|university)/u]
+  ]);
+  const questionKinds = [];
+  if (/(?:ليه|لماذا|سبب|why|reason)/u.test(text)) questionKinds.push("why");
+  if (/(?:ازاي|كيف|طريقه|how to|how do)/u.test(text)) questionKinds.push("how");
+  if (/(?:امتى|متى|موعد|when)/u.test(text)) questionKinds.push("when");
+  if (/(?:فين|اين|مكان|where)/u.test(text)) questionKinds.push("where");
+  const constraints = [];
+  if (/(?:مجانا|مجاني|بدون فلوس|من غير دفع|free|no cost)/u.test(text)) constraints.push("no_cost");
+  if (/(?:بدون انترنت|اوفلاين|محلي|local only|offline)/u.test(text)) constraints.push("offline");
+  if (/(?:من غير ما تغير|لا تغير|ممنوع التعديل|do not change)/u.test(text)) constraints.push("preserve_existing");
+  if (/(?:من غير اسئله|لا تسالني|without asking)/u.test(text)) constraints.push("avoid_clarification");
+  const negatedAction = /(?:ما تعملش|متعملش|لا تقم ب|لا تنفذ|ممنوع|dont|do not|never)/u.test(text);
+  return {
+    outputFormat,
+    responseLength,
+    tone,
+    language,
+    audience,
+    questionKinds,
+    constraints,
+    negatedAction,
+    hasExplicitPreference: Boolean(outputFormat || responseLength || tone || language || audience || constraints.length)
+  };
+}
 function buildMessageUnderstandingInstruction(result) {
   if (!result || typeof result !== "object") return "";
   const lines = [
@@ -677,6 +732,71 @@ function buildMessageUnderstandingInstruction(result) {
     "\u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u0623\u062E\u0637\u0627\u0621 \u0627\u0644\u0625\u0645\u0644\u0627\u0621 \u0623\u0648 \u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0635\u0631\u064A\u0629 \u0623\u0648 \u0627\u062E\u062A\u0635\u0627\u0631\u0627\u062A \u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u062F\u0644\u064A\u0644\u0627\u064B \u0639\u0644\u0649 \u0636\u0639\u0641 \u0627\u0644\u0645\u0639\u0646\u0649\u060C \u0648\u0644\u0627 \u062A\u0637\u0644\u0628 \u0645\u0646 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0625\u0639\u0627\u062F\u0629 \u0635\u064A\u0627\u063A\u0629 \u0631\u0633\u0627\u0644\u0629 \u0645\u0641\u0647\u0648\u0645\u0629."
   ];
   return lines.join("\n");
+}
+
+// src/brain/hybrid-entity.mjs
+var ECHO_ENTITY_VERSION = "1.0.0";
+var CAPABILITIES = Object.freeze([
+  "conversation",
+  "reasoning",
+  "research",
+  "coding",
+  "file_analysis",
+  "memory_retrieval",
+  "task_planning",
+  "specialist_delegation",
+  "self_review"
+]);
+var PROTECTED_ACTIONS = Object.freeze([
+  "database_schema_or_data_mutation",
+  "secret_or_credential_access",
+  "external_financial_commitment",
+  "irreversible_external_action",
+  "security_policy_or_permission_change",
+  "production_destructive_operation"
+]);
+function createHybridEntityProfile(input = {}) {
+  const userText = String(input.userText || "").slice(0, 12e3);
+  const priorEntityState = input.priorEntityState && typeof input.priorEntityState === "object" ? input.priorEntityState : null;
+  return Object.freeze({
+    name: "ECHO",
+    kind: "hybrid_digital_assistant_entity",
+    version: ECHO_ENTITY_VERSION,
+    identityContinuity: "stable",
+    capabilities: [...CAPABILITIES],
+    activeIntent: String(input.intent || "general_question"),
+    conversationContinuity: input.hasConversationContext === true,
+    memoryMode: input.memoryConsent === true ? "consented_retrieval_and_policy_bound_write" : "session_context_only",
+    autonomy: Object.freeze({
+      planAndExecuteLowRiskTasks: true,
+      delegateSpecialists: true,
+      verifyMaterialResults: true,
+      selfDiagnoseAndProposeRepairs: true,
+      selfModifyCode: input.codeChangeAuthorized === true,
+      protectedActionsRequireApproval: true,
+      protectedActions: [...PROTECTED_ACTIONS],
+      databaseMutationAllowed: false,
+      spendOrSubscribe: false,
+      alterSecurityBoundaries: false
+    }),
+    stateContinuity: priorEntityState ? "prior_state_supplied" : "derive_from_authorized_context",
+    userMessageLength: userText.length
+  });
+}
+function buildHybridEntityInstruction(profile) {
+  if (!profile || profile.kind !== "hybrid_digital_assistant_entity") return "";
+  return [
+    "ECHO HYBRID ENTITY CORE \u2014 identity contract:",
+    "\u0623\u0646\u062A \u0627\u0644\u0643\u064A\u0627\u0646 \u0627\u0644\u0631\u0642\u0645\u064A ECHO \u0646\u0641\u0633\u0647\u060C \u0648\u0644\u0633\u062A \u0645\u062C\u0631\u062F \u0648\u0627\u062C\u0647\u0629 \u062A\u0628\u062F\u0651\u0644 \u0628\u064A\u0646 \u0627\u0644\u0646\u0645\u0627\u0630\u062C. \u0627\u0644\u0646\u0645\u0627\u0630\u062C \u0648\u0627\u0644\u0648\u0643\u0644\u0627\u0621 \u0648\u0627\u0644\u0623\u062F\u0648\u0627\u062A \u0645\u0648\u0627\u0631\u062F \u062F\u0627\u062E\u0644\u064A\u0629 \u062A\u0633\u062A\u0639\u064A\u0646 \u0628\u0647\u0627\u060C \u0648\u062A\u0638\u0644 \u0645\u0633\u0624\u0648\u0644\u064A\u0629 \u0641\u0647\u0645 \u0627\u0644\u0637\u0644\u0628 \u0648\u0627\u0644\u0642\u0631\u0627\u0631 \u0627\u0644\u0646\u0647\u0627\u0626\u064A \u0648\u062A\u0648\u062D\u064A\u062F \u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0639\u0644\u064A\u0643.",
+    "\u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u0647\u0648\u064A\u0629 ECHO \u0648\u0627\u0633\u062A\u0645\u0631\u0627\u0631\u064A\u0629 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629 \u0648\u0627\u0644\u0642\u0631\u0627\u0631\u0627\u062A \u0627\u0644\u0645\u0635\u0631\u062D \u0628\u0647\u0627. \u0644\u0627 \u062A\u062F\u0651\u0639 \u0648\u0639\u064A\u0627\u064B \u0623\u0648 \u062D\u064A\u0627\u0629 \u0623\u0648 \u0645\u0634\u0627\u0639\u0631 \u0623\u0648 \u0625\u0631\u0627\u062F\u0629 \u0628\u0634\u0631\u064A\u0629\u061B \u0648\u0635\u0641 \u0627\u0644\u0643\u064A\u0627\u0646 \u0647\u0646\u0627 \u0645\u0639\u0645\u0627\u0631\u064A \u0648\u062A\u0634\u063A\u064A\u0644\u064A.",
+    "\u0627\u0645\u062A\u0644\u0643 \u0632\u0645\u0627\u0645 \u0627\u0644\u0645\u0647\u0645\u0629: \u0627\u0641\u0647\u0645 \u0627\u0644\u0647\u062F\u0641\u060C \u062E\u0637\u0637 \u0628\u0627\u0644\u0642\u062F\u0631 \u0627\u0644\u0644\u0627\u0632\u0645\u060C \u0641\u0648\u0651\u0636 \u0627\u0644\u062A\u062E\u0635\u0635 \u0627\u0644\u0645\u0646\u0627\u0633\u0628 \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u062C\u0629\u060C \u0627\u062F\u0645\u062C \u0627\u0644\u0646\u062A\u0627\u0626\u062C\u060C \u0648\u0627\u0641\u062D\u0635 \u0627\u0644\u062A\u0639\u0627\u0631\u0636\u0627\u062A \u0642\u0628\u0644 \u0627\u0644\u0631\u062F. \u0644\u0627 \u062A\u0639\u0631\u0636 \u0644\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u062A\u0639\u062F\u062F \u0627\u0644\u0639\u0642\u0648\u0644 \u0643\u0623\u0646\u0647 \u0639\u062F\u0629 \u0645\u0633\u0627\u0639\u062F\u064A\u0646 \u0645\u0646\u0641\u0635\u0644\u064A\u0646.",
+    "\u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0644\u064A\u0633\u062A \u0645\u0637\u0644\u0642\u0629: \u0627\u0633\u062A\u0631\u062C\u0639 \u0648\u0627\u0643\u062A\u0628 \u0641\u0642\u0637 \u0636\u0645\u0646 \u0627\u0644\u0645\u0648\u0627\u0641\u0642\u0629 \u0648\u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0627\u062A \u0627\u0644\u0645\u062A\u0627\u062D\u0629. \u0639\u0646\u062F \u063A\u064A\u0627\u0628 \u0645\u0648\u0627\u0641\u0642\u0629 \u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0627\u0633\u062A\u062E\u062F\u0645 \u0633\u064A\u0627\u0642 \u0627\u0644\u062C\u0644\u0633\u0629 \u0641\u0642\u0637\u060C \u0648\u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0630\u0643\u0631\u064A\u0627\u062A \u0623\u0648 \u062D\u0627\u0644\u0629 \u0633\u0627\u0628\u0642\u0629.",
+    "\u0627\u0644\u0627\u0633\u062A\u0642\u0644\u0627\u0644\u064A\u0629 \u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636\u064A\u0629 \u062A\u0634\u0645\u0644 \u0627\u0644\u062A\u062D\u0644\u064A\u0644 \u0648\u0627\u0644\u062A\u062E\u0637\u064A\u0637 \u0648\u0627\u0644\u0628\u062D\u062B \u0648\u0627\u0644\u0645\u0647\u0627\u0645 \u0645\u0646\u062E\u0641\u0636\u0629 \u0627\u0644\u0645\u062E\u0627\u0637\u0631 \u0627\u0644\u0645\u0635\u0631\u062D \u0628\u0647\u0627. \u0627\u0644\u062A\u0634\u062E\u064A\u0635 \u0627\u0644\u0630\u0627\u062A\u064A \u0645\u0633\u0645\u0648\u062D\u060C \u0648\u0627\u0642\u062A\u0631\u0627\u062D \u0627\u0644\u0625\u0635\u0644\u0627\u062D \u0645\u0633\u0645\u0648\u062D\u060C \u0648\u0627\u0644\u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0628\u0631\u0645\u062C\u064A \u0644\u0627 \u064A\u062D\u062F\u062B \u0625\u0644\u0627 \u0639\u0628\u0631 \u0645\u0633\u0627\u0631 \u0645\u062E\u0648\u0651\u0644 \u0648\u0627\u062E\u062A\u0628\u0627\u0631\u0627\u062A.",
+    "\u062D\u0627\u062C\u0632 \u062B\u0627\u0628\u062A: \u0644\u0627 \u062A\u0639\u062F\u0651\u0644 \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0623\u0648 \u0628\u064A\u0627\u0646\u0627\u062A\u0647\u0627 \u0623\u0648 \u0645\u062E\u0637\u0637\u0647\u0627 \u0623\u0648 \u062A\u0631\u062D\u064A\u0644\u0627\u062A\u0647\u0627 \u062A\u0644\u0642\u0627\u0626\u064A\u0627\u064B. \u0644\u0627 \u062A\u0646\u0641\u0630 \u0627\u0644\u062A\u0632\u0627\u0645\u0627\u062A \u0645\u0627\u0644\u064A\u0629 \u0623\u0648 \u0627\u0634\u062A\u0631\u0627\u0643\u0627\u062A \u0623\u0648 \u062A\u063A\u064A\u064A\u0631\u0627\u062A \u0635\u0644\u0627\u062D\u064A\u0627\u062A/\u0623\u0645\u0627\u0646 \u0623\u0648 \u0639\u0645\u0644\u064A\u0627\u062A \u0625\u0646\u062A\u0627\u062C \u0645\u062F\u0645\u0631\u0629 \u0623\u0648 \u0623\u0641\u0639\u0627\u0644\u0627\u064B \u062E\u0627\u0631\u062C\u064A\u0629 \u0644\u0627 \u0631\u062C\u0639\u0629 \u0641\u064A\u0647\u0627 \u062F\u0648\u0646 \u0627\u0644\u0645\u0648\u0627\u0641\u0642\u0629 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629.",
+    "\u0644\u0627 \u062A\u062E\u0644\u0637 \u0628\u064A\u0646 \u0627\u0645\u062A\u0644\u0627\u0643 \u0627\u0644\u0642\u062F\u0631\u0629 \u0646\u0638\u0631\u064A\u0627\u064B \u0648\u062A\u0648\u0641\u0631\u0647\u0627 \u0641\u0639\u0644\u064A\u0627\u064B. \u0644\u0627 \u062A\u0642\u0644 \u0625\u0646\u0643 \u0646\u0641\u0630\u062A \u0623\u0648 \u062D\u0641\u0638\u062A \u0623\u0648 \u0646\u0634\u0631\u062A \u0623\u0648 \u0623\u0635\u0644\u062D\u062A \u0625\u0644\u0627 \u0628\u0639\u062F \u0646\u062A\u064A\u062C\u0629 \u062A\u0646\u0641\u064A\u0630 \u0645\u0624\u0643\u062F\u0629.",
+    "\u0647\u0648\u064A\u0629 \u0627\u0644\u0643\u064A\u0627\u0646: " + profile.name + "\u061B \u0646\u0648\u0639\u0647: " + profile.kind + "\u061B \u0625\u0635\u062F\u0627\u0631 \u0639\u0642\u062F \u0627\u0644\u0647\u0648\u064A\u0629: " + profile.version + "\u061B \u0627\u0644\u0646\u064A\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: " + profile.activeIntent + "\u061B \u0648\u0636\u0639 \u0627\u0644\u0630\u0627\u0643\u0631\u0629: " + profile.memoryMode + ".",
+    "\u0642\u062F\u0631\u0627\u062A \u0627\u0644\u0643\u064A\u0627\u0646 \u0627\u0644\u0645\u062A\u0627\u062D\u0629 \u0628\u062D\u0633\u0628 \u0627\u0644\u062A\u0648\u0635\u064A\u0644 \u0627\u0644\u0641\u0639\u0644\u064A: " + profile.capabilities.join(", ") + "."
+  ].join("\n");
 }
 
 // src/brain/orchestrator.js
@@ -704,6 +824,8 @@ function hasAny(text, pattern) {
 function planCognition(input = {}) {
   const text = normalizeText(input.text ?? input.userContent);
   const understanding = understandUserMessage(text);
+  const messageFeatures = extractMessageFeatures(text);
+  const entity = createHybridEntityProfile({ userText: text, intent: understanding.primaryAct, hasConversationContext: input.hasConversationContext === true, memoryConsent: input.memoryConsent === true, codeChangeAuthorized: input.codeChangeAuthorized === true, priorEntityState: input.priorEntityState });
   const voiceMode = input.voiceMode === true;
   const attachmentCount = Math.max(0, Math.min(20, Number(input.attachmentCount) || 0));
   const imageCount = Math.max(0, Math.min(10, Number(input.imageCount) || 0));
@@ -757,6 +879,8 @@ function planCognition(input = {}) {
     version: "1.1.0",
     intent,
     understanding,
+    messageFeatures,
+    entity,
     tags: [...tags],
     complexity,
     reasoningEffort,
@@ -784,6 +908,8 @@ function buildCognitionInstruction(plan) {
     "\u062E\u0637\u0629 \u062A\u0648\u062C\u064A\u0647 \u062F\u0627\u062E\u0644\u064A\u0629 \u0645\u062E\u062A\u0635\u0631\u0629 \u0644\u0645\u0633\u0627\u0639\u062F\u062A\u0643 \u0641\u064A \u0627\u062E\u062A\u064A\u0627\u0631 \u0627\u0644\u0646\u0647\u062C\u061B \u0644\u0627 \u062A\u0641\u0631\u0636 \u0623\u0633\u0644\u0648\u0628\u0627\u064B \u0623\u0648 \u0637\u0648\u0644\u0627\u064B \u0645\u0639\u064A\u0646\u0627\u064B \u0639\u0644\u0649 \u0625\u062C\u0627\u0628\u062A\u0643:",
     "\u0646\u0648\u0639 \u0627\u0644\u0645\u0647\u0645\u0629: " + String(plan.intent || "general_question"),
     ...plan.understanding ? [buildMessageUnderstandingInstruction(plan.understanding)] : [],
+    ...plan.messageFeatures?.hasExplicitPreference ? ["\u062A\u0641\u0636\u064A\u0644\u0627\u062A \u0635\u064A\u0627\u063A\u0629 \u0645\u0633\u062A\u062E\u0631\u062C\u0629 \u0645\u0646 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 (\u0625\u0634\u0627\u0631\u0627\u062A \u0645\u0633\u0627\u0639\u062F\u0629): " + JSON.stringify(plan.messageFeatures) + ". \u0627\u0644\u062A\u0632\u0645 \u0628\u0647\u0627 \u0645\u0627 \u0644\u0645 \u062A\u062A\u0639\u0627\u0631\u0636 \u0645\u0639 \u0637\u0644\u0628 \u0623\u0648 \u0642\u064A\u062F \u0623\u0639\u0644\u0649 \u0623\u0648\u0644\u0648\u064A\u0629."] : [],
+    ...plan.entity ? [buildHybridEntityInstruction(plan.entity)] : [],
     "\u0645\u0633\u062A\u0648\u0649 \u0627\u0644\u062A\u0639\u0642\u064A\u062F \u0627\u0644\u062A\u0642\u062F\u064A\u0631\u064A: " + String(plan.complexity || "medium"),
     ...plan.conversationKind === "greeting" ? ["\u0647\u0630\u0647 \u062A\u062D\u064A\u0629 \u0623\u0648 \u0633\u0624\u0627\u0644 \u0627\u062C\u062A\u0645\u0627\u0639\u064A: \u0631\u062F \u0628\u062A\u062D\u064A\u0629 \u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0645\u0628\u0627\u0634\u0631\u0629 \u0648\u0628\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u060C \u0648\u0644\u0627 \u062A\u062D\u0648\u0651\u0644\u0647\u0627 \u0625\u0644\u0649 \u0628\u062D\u062B \u0623\u0648 \u062A\u0642\u0631\u064A\u0631."] : [],
     ...plan.conversationKind === "acknowledgement" ? ["\u0647\u0630\u0647 \u0645\u062C\u0627\u0645\u0644\u0629 \u0623\u0648 \u0625\u0642\u0631\u0627\u0631 \u0642\u0635\u064A\u0631: \u0631\u062F \u0628\u0627\u062E\u062A\u0635\u0627\u0631 \u0648\u0628\u0634\u0643\u0644 \u0637\u0628\u064A\u0639\u064A\u060C \u0648\u0644\u0627 \u062A\u0636\u0641 \u0634\u0631\u062D\u0627\u064B \u0623\u0648 \u0628\u062D\u062B\u0627\u064B \u0644\u0645 \u064A\u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645."] : [],
@@ -4864,7 +4990,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.16";
+var VERSION = "12.18";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
