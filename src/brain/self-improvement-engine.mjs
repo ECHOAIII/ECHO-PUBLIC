@@ -89,6 +89,20 @@ export function toEvolutionDiagnostic(plan) {
     route:safeRoute(plan.route),
     databaseChangesAllowed:false,
     codeChangeRequiresTests:true,
-    verificationGates:["regression_tests","worker_build","deployment_verification","original_symptom_check"]
+    verificationGates:["regression_tests","worker_build","deployment_verification","original_symptom_check"],
+    repairProtocol:{
+      repository:"ECHOAIII/ECHO-PUBLIC",
+      baseBranch:"cloudflare-dashboard-build",
+      proposalBranchPrefix:"echo-self-repair/",
+      delivery:"draft_pull_request_only",
+      allowedPaths:["src/brain/**/*.mjs","src/brain/**/*.js","scripts/test-*.mjs","tests/**/*.mjs"],
+      deniedPaths:["worker-cloudflare-editor.js",".github/**","wrangler*","dist/**","**/*database*","**/*migration*","**/*schema*","**/*task-store*","**/*entity-lifecycle*"],
+      limits:{maxFiles:12,maxDiffBytes:81920,maxChangedLines:1200},
+      requiredChecks:["test-self-repair-patch-guard","all_project_tests","worker_build"],
+      autoMerge:false,
+      autoDeploy:false,
+      databaseChangesAllowed:false,
+      secretChangesAllowed:false
+    }
   };
 }
