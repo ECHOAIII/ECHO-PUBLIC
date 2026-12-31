@@ -2,6 +2,7 @@ import { runDependencyProposal } from "./dependency-manager.js";
 import { readBoundedJsonBody } from "./request-guard.js";
 import { inspectDatabase, queryDatabase, executeDatabase, applyDatabaseMigration, runDatabaseAgent, configuredDatabaseTargets } from "./database-admin.js";
 import { runAutonomousExtensionEdit, verifyRepairDeployment } from "./extension-editor.js";
+import { createSelfRepairPullRequest, getSelfRepairPullRequestStatus } from "./self-repair-pr.js";
 import { classifyReport } from "../extensions/diagnostics.js";
 import { DIAGNOSIS_GUIDANCE } from "../extensions/prompt-library.js";
 import { EXTENSION_TOOLS } from "../extensions/tool-registry.js";
@@ -9,7 +10,7 @@ import { createIncidentKey } from "../extensions/incident-correlation.js";
 import { logIncidentEvent } from "../extensions/incident-history.js";
 import { claimRepairAttempt, finishRepairAttempt, previousRepairFingerprints } from "../extensions/repair-guard.js";
 
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 const MAX_BODY_BYTES = 12 * 1024;
 const MAX_CLOCK_SKEW_SECONDS = 300;
 const ALLOWED_ORIGINS = new Set([
@@ -250,13 +251,14 @@ export default {
         extensionModules: ["diagnostics", "prompt-library", "tool-registry"],
         extensionTools: EXTENSION_TOOLS.map(tool => tool.name),
         repair: { enabled: true, trigger: "high_or_critical_server_error", scope: "allowlisted_extension_modules_only", commit: "direct_to_echo-evolution", deployment: "automatic_after_ci_success" },
+        selfRepairPR: { enabled: true, configured: Boolean(env.AI && env.GITHUB_TOKEN), target: "ECHOAIII/ECHO-PUBLIC:cloudflare-dashboard-build", delivery: "draft_pull_request_only", autoMerge: false, autoDeploy: false, databaseChangesAllowed: false },
         dependencies: { proposals: true, automaticInstallation: false, pullRequests: true, automaticMerge: false },
         databaseAccess: databaseTargets.length === 10,
         databaseMutation: databaseAdminConfigured && databaseTargets.length === 10,
         databaseOperations: ["inspect", "select", "parameterized_crud", "additive_schema_migrations", "ai_agent"],
         databaseDestructivePolicy: "DELETE and DROP INDEX require explicit confirmation; DROP TABLE and destructive ALTER are blocked",
         productionAppDeployment: false,
-        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/dependencies", "/database/inspect", "/database/query", "/database/execute", "/database/migrate", "/database/agent"] }
+        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/repair/status", "/dependencies", "/database/inspect", "/database/query", "/database/execute", "/database/migrate", "/database/agent"] }
       });
     }
 
@@ -352,10 +354,25 @@ export default {
 
     try {
       if (url.pathname === "/repair/status") {
-        if (!body || typeof body !== "object" || Array.isArray(body) ||
-            Object.keys(body).length !== 1 || typeof body.commitSha !== "string" ||
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return send({ error: "A valid repair status request is required." }, 400, origin);
+        }
+        if (Object.keys(body).length === 1 && Number.isInteger(body.pullRequestNumber)) {
+          const verification = await getSelfRepairPullRequestStatus(env, body.pullRequestNumber);
+          return send({
+            service: "ECHO Evolution",
+            version: VERSION,
+            ...verification,
+            nextStep: verification.status === "checks_passed"
+              ? "checks_passed_human_review_and_symptom_verification_required"
+              : verification.status === "pending"
+                ? "wait_for_required_pr_checks"
+                : "inspect_failed_or_invalid_repair_proposal"
+          }, verification.status === "invalid" ? 400 : 200, origin);
+        }
+        if (Object.keys(body).length !== 1 || typeof body.commitSha !== "string" ||
             !/^[a-f0-9]{40}$/.test(body.commitSha)) {
-          return send({ error: "A valid commitSha is required." }, 400, origin);
+          return send({ error: "A valid commitSha or pullRequestNumber is required." }, 400, origin);
         }
         const verification = await verifyRepairDeployment(env, body.commitSha);
         return send({
@@ -386,6 +403,48 @@ export default {
       if (!report) return send({ error: "Invalid report." }, 400, origin);
       const incidentKey = await createIncidentKey(report);
       logIncidentEvent({ event: "incident_received", incidentKey, requestId, status: report.status });
+
+      // ECHO self-improvement diagnostics use a separate, PR-only path.
+      // The incoming protocol is validated against server-side constants.
+      // Database, secrets, workflows, production Worker, merge, and deploy changes are excluded.
+      if (Object.hasOwn(body, "diagnostic")) {
+        if (!Number.isInteger(report.status) || report.status < 500) {
+          return send({
+            service: "ECHO Evolution",
+            version: VERSION,
+            accepted: true,
+            repairAccepted: false,
+            nextStep: "self_repair_requires_server_error"
+          }, 200, origin);
+        }
+        const proposal = await createSelfRepairPullRequest(env, { diagnostic: body.diagnostic });
+        const repairTracking = proposal.accepted ? {
+          pullRequestNumber: proposal.pullRequestNumber,
+          pullRequestUrl: proposal.pullRequestUrl,
+          branch: proposal.branch,
+          incidentKey,
+          statusPath: "/repair/status",
+          verification: "pending_pr_checks",
+          symptomResolution: "not_measured"
+        } : null;
+        logIncidentEvent({
+          event: proposal.accepted ? "self_repair_pr_created" : "self_repair_pr_rejected",
+          incidentKey, requestId, status: report.status, accepted: proposal.accepted === true
+        });
+        return send({
+          service: "ECHO Evolution",
+          version: VERSION,
+          accepted: true,
+          report,
+          incidentKey,
+          repair: proposal,
+          repairAccepted: proposal.accepted === true,
+          repairTracking,
+          nextStep: proposal.accepted
+            ? "draft_pr_created_required_checks_pending_no_merge_no_deploy"
+            : "diagnosis_received_no_safe_repair_pr_created"
+        }, proposal.accepted ? 201 : 200, origin);
+      }
 
       if (url.pathname === "/repair" || url.pathname === "/extend") {
         const result = await runAutonomousExtensionEdit(env, report);

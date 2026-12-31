@@ -16,6 +16,7 @@ The isolated cloud maintenance and self-repair service for ECHO.
 - Extension source is checked for network, storage, dynamic-code, async, timer, loop, and direct-recursion capabilities before a write.
 - A successful extension edit commits only to `echo-evolution`. GitHub Actions runs syntax checks, security tests, database-isolation checks, dependency audit, and a Wrangler dry-run build before deploying this Worker.
 - Dependency requests are limited to exact npm versions, verified against the official registry, and submitted as draft pull requests. They are never installed automatically.
+- ECHO self-improvement diagnostics can create a separate draft PR against `cloudflare-dashboard-build`. The first repair phase is restricted to `src/brain/self-improvement-engine.mjs`; required PR checks run before human review. No automatic merge or production deployment is performed.
 
 ## D1 administration
 
@@ -82,7 +83,7 @@ The Worker requires:
 
 - Workers AI binding named `AI`.
 - Secret `EVOLUTION_INGEST_SECRET`: a random value of at least 32 bytes, shared only with the server-side `echo-api` Worker.
-- Secret `GITHUB_TOKEN`: a fine-grained GitHub token scoped to this repository with only the contents and pull-request permissions needed by the extension editor and draft dependency proposals.
+- Secret `GITHUB_TOKEN`: a fine-grained GitHub token scoped to this repository with Contents read/write, Pull requests read/write, and Checks read permissions. It is used for the Evolution extension editor, dependency draft proposals, and the constrained ECHO self-repair draft-PR flow.
 - Secret `EVOLUTION_DB_ADMIN_SECRET`: a separate random value of at least 32 bytes for signed D1 administration. Do not reuse the ingestion secret.
 
 Never put any secret in browser JavaScript, GitHub source, logs, or chat messages.
@@ -108,6 +109,8 @@ The receiver enforces a five-minute timestamp window and rejects weak secrets. T
 - `GET /health`: configuration and capability status, without exposing secret values.
 - `POST /report`: diagnose a sanitized report; may attempt an allowlisted extension repair for high/critical HTTP 5xx.
 - `POST /repair` and `POST /extend`: request a constrained extension edit.
+- `POST /report` with a validated `diagnostic.repairProtocol`: create a draft ECHO self-repair PR against `cloudflare-dashboard-build`; this path cannot merge or deploy.
+- `POST /repair/status` with `{ "pullRequestNumber": 123 }`: read the required PR validation status. The existing `{ "commitSha": "..." }` form remains for legacy Evolution deployment tracking.
 - `POST /dependencies`: request a verified dependency draft PR.
 
 All POST routes require the shared HMAC signature headers:

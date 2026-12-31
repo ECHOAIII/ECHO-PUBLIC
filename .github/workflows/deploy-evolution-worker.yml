@@ -53,6 +53,7 @@ jobs:
         run: npm run build:check
 
       - name: Sync repository automation token for autonomous repairs
+        if: github.event_name != 'pull_request'
         env:
           ECHO_AUTOMATION_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -6,11 +6,14 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "node --check src/index.js && node --check src/database-admin.js && node --check src/request-guard.js && node --check src/extension-editor.js && node --check src/repair.js && node --check src/dependency-policy.js && node --check src/dependency-manager.js && node --check src/autonomous-boundary.js && node --check extensions/diagnostics.js && node --check extensions/prompt-library.js && node --check extensions/tool-registry.js && node --check extensions/incident-correlation.js && node --check extensions/incident-history.js && node --check extensions/repair-guard.js && node scripts/verify-isolation.mjs",
+    "check": "node --check src/index.js && node --check src/database-admin.js && node --check src/request-guard.js && node --check src/extension-editor.js && node --check src/self-repair-pr.js && node --check src/repair.js && node --check src/dependency-policy.js && node --check src/dependency-manager.js && node --check src/autonomous-boundary.js && node --check extensions/diagnostics.js && node --check extensions/prompt-library.js && node --check extensions/tool-registry.js && node --check extensions/incident-correlation.js && node --check extensions/incident-history.js && node --check extensions/repair-guard.js && node scripts/verify-isolation.mjs",
     "test": "node --test",
     "build:check": "wrangler deploy --dry-run"
   },
   "devDependencies": {
     "wrangler": "4.177.0"
+  },
+  "overrides": {
+    "ws": "8.23.4"
   }
 }
