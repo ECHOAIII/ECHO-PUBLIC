@@ -1,0 +1,68 @@
+name: Validate ECHO self-repair pull requests
+
+on:
+  pull_request:
+    branches:
+      - cloudflare-dashboard-build
+
+permissions:
+  contents: read
+
+jobs:
+  validate-repair:
+    if: startsWith(github.head_ref, 'echo-self-repair/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout proposed repair without write credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install test dependency
+        run: npm install --no-save --package-lock=false --ignore-scripts @aws-sdk/client-s3@3.800.0
+
+      - name: Validate patch scope
+        env:
+          GITHUB_EVENT_NAME: pull_request
+          GITHUB_HEAD_REF: ${{ github.head_ref }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: node scripts/validate-self-repair-patch.mjs
+
+      - name: Test safe diagnosis and repair policy
+        run: node scripts/test-self-improvement-engine.mjs
+
+      - name: Test self-repair patch safety gate
+        run: node scripts/test-self-repair-patch-guard.mjs
+
+      - name: Test authenticated Evolution repair status
+        run: node scripts/test-evolution-repair-status.mjs
+
+      - name: Test model router
+        run: node scripts/test-model-router.mjs
+
+      - name: Test brain orchestrator and execution
+        run: |
+          node scripts/test-brain-orchestrator.mjs
+          node scripts/test-task-runtime.mjs
+          node scripts/test-execution-orchestrator.mjs
+          node scripts/test-initiative-engine.mjs
+          node scripts/test-entity-lifecycle.mjs
+
+      - name: Test memory systems
+        run: |
+          node scripts/test-semantic-memory.mjs
+          node scripts/test-memory-knowledge-graph.mjs
+          node scripts/test-temporal-memory-context.mjs
+          node scripts/test-decision-evolution.mjs
+          node scripts/test-causal-memory.mjs
+          node scripts/test-experience-learning.mjs
+
+      - name: Build Worker bundle without deployment
+        run: node scripts/build-worker.mjs
