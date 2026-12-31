@@ -4641,6 +4641,8 @@ const completeTaskStep = (plan, stepId, result) => {
   if (!plan) return plan;
   const step = plan.steps.find(item => item.id === stepId);
   if (!step || step.status !== "pending") return plan;
+  const dependenciesReady = (step.dependsOn || []).every(id => plan.steps.find(item => item.id === id)?.status === "completed");
+  if (!dependenciesReady) return plan;
   const started = transitionTaskStep(plan, stepId, "running");
   return transitionTaskStep(started, stepId, "completed", { result: typeof result === "string" ? result : JSON.stringify(result) });
 };
