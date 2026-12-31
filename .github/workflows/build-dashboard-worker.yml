@@ -6,6 +6,9 @@ concurrency:
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - cloudflare-dashboard-build
   push:
     branches:
       - cloudflare-dashboard-build
@@ -23,7 +26,8 @@ jobs:
       - name: Checkout build branch
         uses: actions/checkout@v4
         with:
-          ref: cloudflare-dashboard-build
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js
@@ -131,6 +135,12 @@ jobs:
       - name: Test safe ECHO self-improvement diagnostics
         run: node scripts/test-self-improvement-engine.mjs
 
+      - name: Test self-repair patch safety gate
+        run: node scripts/test-self-repair-patch-guard.mjs
+
+      - name: Validate Evolution self-repair proposal
+        run: node scripts/validate-self-repair-patch.mjs
+
       - name: Test associative memory knowledge graph
         run: node scripts/test-memory-knowledge-graph.mjs
 
@@ -150,6 +160,7 @@ jobs:
         run: node scripts/build-worker.mjs
 
       - name: Commit deployable Worker source
+        if: github.event_name == 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
