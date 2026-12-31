@@ -131,6 +131,9 @@ jobs:
       - name: Test causal memory evidence boundaries
         run: node scripts/test-causal-memory.mjs
 
+      - name: Test evidence-based experience learning
+        run: node scripts/test-experience-learning.mjs
+
       - name: Build single-file Worker
         run: node scripts/build-worker.mjs
 
