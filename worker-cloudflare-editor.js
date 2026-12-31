@@ -20,6 +20,7 @@ import { runTaskExecutionOrchestrator, replanTaskExecution } from "./src/brain/e
 import { calculateFromUserText } from "./src/brain/calculator.js";
 import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints, saveOwnedEntityState, getOwnedEntityState } from "./src/brain/task-store.js";
 import { advanceEntityLifecycle } from "./src/brain/entity-lifecycle.mjs";
+import { evaluateInitiative, shouldInspectTaskCheckpoint, buildInitiativeInstruction } from "./src/brain/initiative-engine.mjs";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { buildResponseInstruction } from "./src/brain/response-policy.js";
 import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multilingual-proofreading-fifty.js";
@@ -4346,6 +4347,20 @@ if (path === "/tasks") {
           try { priorEntityState = await getOwnedEntityState(env, visitorId); }
           catch (stateError) { console.warn("ECHO lifecycle restore skipped:", String(stateError?.message || stateError).slice(0,160)); }
         }
+        let priorInitiativeTask = null;
+        if (memoryConsent && shouldInspectTaskCheckpoint(priorEntityState, userText)) {
+          const lastTaskId = Array.isArray(priorEntityState?.recentTaskIds) ? priorEntityState.recentTaskIds.at(-1) : "";
+          if (lastTaskId) {
+            try { priorInitiativeTask = await getOwnedTaskCheckpoint(env, visitorId, lastTaskId); }
+            catch (taskError) { console.warn("ECHO initiative task lookup skipped:", String(taskError?.message || taskError).slice(0,160)); }
+          }
+        }
+        const initiative = evaluateInitiative({
+          state:priorEntityState,
+          userText,
+          lastTask:priorInitiativeTask,
+          now:Date.now()
+        });
 
         let cognitionPlan = planCognition({
           text: userText,
@@ -4361,9 +4376,16 @@ if (path === "/tasks") {
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
         let agentPlan = planAgentTeam(cognitionPlan);
-        let taskPlan = cognitionPlan.intent === "general_question" ? null : createDynamicTaskPlan({
-          goal:userText,
-          intent:cognitionPlan.intent,
+        const initiativeFollowUp = initiative.continuationGoal;
+        const taskGoal = initiativeFollowUp
+          ? "متابعة الهدف المسجل: " + initiativeFollowUp.title + "\\nطلب المستخدم الحالي: " + userText
+          : userText;
+        const taskIntent = cognitionPlan.intent === "general_question" && initiativeFollowUp
+          ? "planning"
+          : cognitionPlan.intent;
+        let taskPlan = taskIntent === "general_question" ? null : createDynamicTaskPlan({
+          goal:taskGoal,
+          intent:taskIntent,
           taskId:"task-"+crypto.randomUUID(),
           attachmentCount:attachments.length,
           imageCount:images.length,
@@ -4461,7 +4483,7 @@ if (path === "/tasks") {
           ]
         });
 
-        let context = "";
+        let context = buildInitiativeInstruction(initiative);
         let evidenceLedger = null;
         let imageWarning = "";
         let searchSources = [];
