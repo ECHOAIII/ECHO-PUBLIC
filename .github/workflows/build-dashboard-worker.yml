@@ -119,6 +119,9 @@ jobs:
       - name: Test persistent ECHO entity lifecycle
         run: node scripts/test-entity-lifecycle.mjs
 
+      - name: Test associative memory knowledge graph
+        run: node scripts/test-memory-knowledge-graph.mjs
+
       - name: Build single-file Worker
         run: node scripts/build-worker.mjs
 
