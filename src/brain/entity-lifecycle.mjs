@@ -67,7 +67,7 @@ export function advanceEntityLifecycle(previous, event={}) {
     recentIntents: [...priorIntents.map(x=>clean(x,64)).filter(Boolean), ...(event.type === "turn_started" ? [intent] : [])].slice(-MAX_INTENTS),
     recentTaskIds: [...priorTasks.map(x=>clean(x,100)).filter(Boolean), ...(taskId ? [taskId] : [])].slice(-MAX_TASKS),
     lastIntent: event.type === "turn_started" ? intent : clean(source.lastIntent || intent,64),
-    goals: applyGoalEvent(source.goals, event.goalEvent).slice(-MAX_GOALS),
+    goals: (applyGoalEvent(source.goals, event.goalEvent) || []).slice(-MAX_GOALS),
     lastOutcome: clean(event.outcome || source.lastOutcome || "initialized",64),
     updatedAt: clean(event.at || new Date().toISOString(),40)
   };
