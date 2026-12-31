@@ -1,4 +1,5 @@
 import { normalizeUserMessage, understandUserMessage, extractMessageFeatures } from "../src/brain/message-understanding.mjs";
+import { createHybridEntityProfile, buildHybridEntityInstruction, evaluateEntityAction } from "../src/brain/hybrid-entity.mjs";
 import assert from "node:assert/strict";
 import { planCognition, buildCognitionInstruction } from "../src/brain/orchestrator.js";
 import { planAgentTeam, shouldRunAgentReview } from "../src/brain/agent-orchestrator.js";
@@ -103,5 +104,19 @@ assert.equal(preferencePlan.messageFeatures.outputFormat, "code");
 assert.equal(preferencePlan.messageFeatures.language, "english");
 assert.equal(preferencePlan.messageFeatures.responseLength, "brief");
 assert.ok(buildCognitionInstruction(preferencePlan).includes("تفضيلات صياغة مستخرجة"));
-console.log("ECHO central cognition orchestrator tests passed.");
+
+const entity = createHybridEntityProfile({ intent: "creation", memoryConsent: true, hasConversationContext: true });
+assert.equal(entity.name, "ECHO");
+assert.equal(entity.kind, "hybrid_digital_assistant_entity");
+assert.equal(entity.autonomy.databaseMutationAllowed, false);
+assert.equal(entity.autonomy.spendOrSubscribe, false);
+assert.ok(buildHybridEntityInstruction(entity).includes("أنت الكيان الرقمي ECHO نفسه"));
+assert.equal(evaluateEntityAction({ kind: "database_schema_or_data_mutation" }).allowed, false);
+assert.equal(evaluateEntityAction({ kind: "external_financial_commitment" }).requiresApproval, true);
+assert.equal(evaluateEntityAction({ kind: "ordinary_analysis" }).allowed, true);
+const entityPlan = planCognition({ text: "طور ECHO", memoryConsent: false });
+assert.equal(entityPlan.entity.memoryMode, "session_context_only");
+assert.ok(buildCognitionInstruction(entityPlan).includes("ECHO HYBRID ENTITY CORE"));
+console.log("ECHO central cognition orchestrator and hybrid entity tests passed.");
+
 
