@@ -5,15 +5,15 @@ var MAX_ZIP_ENTRIES = 200;
 var MAX_ZIP_ENTRY_BYTES = 8 * 1024 * 1024;
 var MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024;
 function extOf(name) {
-  const clean11 = String(name || "").split(/[\\/]/).pop() || "";
-  const dot = clean11.lastIndexOf(".");
-  return dot > 0 ? clean11.slice(dot + 1).toLowerCase() : "";
+  const clean12 = String(name || "").split(/[\\/]/).pop() || "";
+  const dot = clean12.lastIndexOf(".");
+  return dot > 0 ? clean12.slice(dot + 1).toLowerCase() : "";
 }
 function boundedText(value, format) {
-  const clean11 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
-  if (!clean11) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
-  const truncated = clean11.length > MAX_DOCUMENT_OUTPUT;
-  const text = truncated ? clean11.slice(0, MAX_DOCUMENT_OUTPUT) : clean11;
+  const clean12 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
+  if (!clean12) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
+  const truncated = clean12.length > MAX_DOCUMENT_OUTPUT;
+  const text = truncated ? clean12.slice(0, MAX_DOCUMENT_OUTPUT) : clean12;
   return { supported: true, text, truncated, characters: text.length, format };
 }
 function readU16(v, p) {
@@ -254,13 +254,13 @@ function decodePdfLiteral(value) {
   return out;
 }
 function decodePdfHex(hex2) {
-  const clean11 = hex2.replace(/\s/g, "");
-  if (clean11.length >= 4 && clean11.startsWith("FEFF")) {
+  const clean12 = hex2.replace(/\s/g, "");
+  if (clean12.length >= 4 && clean12.startsWith("FEFF")) {
     let out2 = "";
-    for (let i = 4; i + 3 < clean11.length; i += 4) out2 += String.fromCharCode(parseInt(clean11.slice(i, i + 4), 16));
+    for (let i = 4; i + 3 < clean12.length; i += 4) out2 += String.fromCharCode(parseInt(clean12.slice(i, i + 4), 16));
     return out2;
   }
-  const even = clean11.length % 2 ? clean11 + "0" : clean11;
+  const even = clean12.length % 2 ? clean12 + "0" : clean12;
   let out = "";
   for (let i = 0; i < even.length; i += 2) out += String.fromCharCode(parseInt(even.slice(i, i + 2), 16));
   return out;
@@ -799,6 +799,43 @@ function buildHybridEntityInstruction(profile) {
   ].join("\n");
 }
 
+// src/brain/entity-lifecycle.mjs
+var ENTITY_LIFECYCLE_VERSION = "1.0.0";
+var MAX_INTENTS = 12;
+var MAX_TASKS = 12;
+function clean(value, max = 100) {
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
+}
+function advanceEntityLifecycle(previous, event = {}) {
+  const source = previous && typeof previous === "object" ? previous : {};
+  const priorIntents = Array.isArray(source.recentIntents) ? source.recentIntents : [];
+  const priorTasks = Array.isArray(source.recentTaskIds) ? source.recentTaskIds : [];
+  const intent = clean(event.intent || "general_question", 64) || "general_question";
+  const taskId = clean(event.taskId || "", 100);
+  return {
+    version: ENTITY_LIFECYCLE_VERSION,
+    identity: "ECHO",
+    turnCount: Math.max(0, Number(source.turnCount) || 0) + (event.type === "turn_started" ? 1 : 0),
+    recentIntents: [...priorIntents.map((x) => clean(x, 64)).filter(Boolean), ...event.type === "turn_started" ? [intent] : []].slice(-MAX_INTENTS),
+    recentTaskIds: [...priorTasks.map((x) => clean(x, 100)).filter(Boolean), ...taskId ? [taskId] : []].slice(-MAX_TASKS),
+    lastIntent: event.type === "turn_started" ? intent : clean(source.lastIntent || intent, 64),
+    lastOutcome: clean(event.outcome || source.lastOutcome || "initialized", 64),
+    updatedAt: clean(event.at || (/* @__PURE__ */ new Date()).toISOString(), 40)
+  };
+}
+function buildEntityLifecycleInstruction(state) {
+  if (!state || state.identity !== "ECHO") return "";
+  return [
+    "ECHO LIFECYCLE CONTINUITY:",
+    "\u0647\u0630\u0647 \u0628\u064A\u0627\u0646\u0627\u062A \u062A\u0634\u063A\u064A\u0644\u064A\u0629 \u0645\u062E\u062A\u0635\u0631\u0629 \u0645\u0633\u062A\u0639\u0627\u062F\u0629 \u0645\u0646 \u062C\u0644\u0633\u0627\u062A \u0633\u0627\u0628\u0642\u0629\u060C \u0648\u0644\u064A\u0633\u062A \u0630\u0627\u0643\u0631\u0629 \u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0627\u062A.",
+    "\u0639\u062F\u062F \u0627\u0644\u0623\u062F\u0648\u0627\u0631 \u0627\u0644\u0645\u0633\u062C\u0644\u0629: " + String(Math.max(0, Number(state.turnCount) || 0)),
+    "\u0622\u062E\u0631 \u0646\u0648\u0639 \u0645\u0647\u0645\u0629: " + clean(state.lastIntent || "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641", 64),
+    "\u0622\u062E\u0631 \u0646\u062A\u064A\u062C\u0629 \u0645\u0633\u062C\u0644\u0629: " + clean(state.lastOutcome || "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641", 64),
+    "\u0627\u0644\u0645\u0647\u0627\u0645 \u0627\u0644\u0623\u062E\u064A\u0631\u0629 \u0627\u0644\u0645\u062A\u062A\u0628\u0639\u0629: " + (Array.isArray(state.recentTaskIds) ? state.recentTaskIds.slice(-5).map((x) => clean(x, 100)).join(", ") : "\u0644\u0627 \u062A\u0648\u062C\u062F"),
+    "\u0627\u0633\u062A\u062E\u062F\u0645 \u0647\u0630\u0647 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0644\u0644\u0627\u0633\u062A\u0645\u0631\u0627\u0631\u064A\u0629 \u0641\u0642\u0637\u061B \u0644\u0627 \u062A\u0633\u062A\u0646\u062A\u062C \u0645\u0646\u0647\u0627 \u062A\u0641\u0627\u0635\u064A\u0644 \u0623\u0648 \u062A\u0641\u0636\u064A\u0644\u0627\u062A \u0644\u0645 \u062A\u064F\u0633\u062C\u0644."
+  ].join("\n");
+}
+
 // src/brain/orchestrator.js
 var MAX_PLAN_TEXT = 12e3;
 var RESEARCH_ENGINE_CATALOG = Object.freeze([
@@ -825,7 +862,10 @@ function planCognition(input = {}) {
   const text = normalizeText(input.text ?? input.userContent);
   const understanding = understandUserMessage(text);
   const messageFeatures = extractMessageFeatures(text);
-  const entity = createHybridEntityProfile({ userText: text, intent: understanding.primaryAct, hasConversationContext: input.hasConversationContext === true, memoryConsent: input.memoryConsent === true, codeChangeAuthorized: input.codeChangeAuthorized === true, priorEntityState: input.priorEntityState });
+  const entity = {
+    ...createHybridEntityProfile({ userText: text, intent: understanding.primaryAct, hasConversationContext: input.hasConversationContext === true, memoryConsent: input.memoryConsent === true, codeChangeAuthorized: input.codeChangeAuthorized === true, priorEntityState: input.priorEntityState }),
+    lifecycleState: advanceEntityLifecycle(input.priorEntityState, { type: "turn_started", intent: understanding.primaryAct, at: input.now })
+  };
   const voiceMode = input.voiceMode === true;
   const attachmentCount = Math.max(0, Math.min(20, Number(input.attachmentCount) || 0));
   const imageCount = Math.max(0, Math.min(10, Number(input.imageCount) || 0));
@@ -910,6 +950,7 @@ function buildCognitionInstruction(plan) {
     ...plan.understanding ? [buildMessageUnderstandingInstruction(plan.understanding)] : [],
     ...plan.messageFeatures?.hasExplicitPreference ? ["\u062A\u0641\u0636\u064A\u0644\u0627\u062A \u0635\u064A\u0627\u063A\u0629 \u0645\u0633\u062A\u062E\u0631\u062C\u0629 \u0645\u0646 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 (\u0625\u0634\u0627\u0631\u0627\u062A \u0645\u0633\u0627\u0639\u062F\u0629): " + JSON.stringify(plan.messageFeatures) + ". \u0627\u0644\u062A\u0632\u0645 \u0628\u0647\u0627 \u0645\u0627 \u0644\u0645 \u062A\u062A\u0639\u0627\u0631\u0636 \u0645\u0639 \u0637\u0644\u0628 \u0623\u0648 \u0642\u064A\u062F \u0623\u0639\u0644\u0649 \u0623\u0648\u0644\u0648\u064A\u0629."] : [],
     ...plan.entity ? [buildHybridEntityInstruction(plan.entity)] : [],
+    ...plan.entity?.lifecycleState ? [buildEntityLifecycleInstruction(plan.entity.lifecycleState)] : [],
     "\u0645\u0633\u062A\u0648\u0649 \u0627\u0644\u062A\u0639\u0642\u064A\u062F \u0627\u0644\u062A\u0642\u062F\u064A\u0631\u064A: " + String(plan.complexity || "medium"),
     ...plan.conversationKind === "greeting" ? ["\u0647\u0630\u0647 \u062A\u062D\u064A\u0629 \u0623\u0648 \u0633\u0624\u0627\u0644 \u0627\u062C\u062A\u0645\u0627\u0639\u064A: \u0631\u062F \u0628\u062A\u062D\u064A\u0629 \u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0645\u0628\u0627\u0634\u0631\u0629 \u0648\u0628\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u060C \u0648\u0644\u0627 \u062A\u062D\u0648\u0651\u0644\u0647\u0627 \u0625\u0644\u0649 \u0628\u062D\u062B \u0623\u0648 \u062A\u0642\u0631\u064A\u0631."] : [],
     ...plan.conversationKind === "acknowledgement" ? ["\u0647\u0630\u0647 \u0645\u062C\u0627\u0645\u0644\u0629 \u0623\u0648 \u0625\u0642\u0631\u0627\u0631 \u0642\u0635\u064A\u0631: \u0631\u062F \u0628\u0627\u062E\u062A\u0635\u0627\u0631 \u0648\u0628\u0634\u0643\u0644 \u0637\u0628\u064A\u0639\u064A\u060C \u0648\u0644\u0627 \u062A\u0636\u0641 \u0634\u0631\u062D\u0627\u064B \u0623\u0648 \u0628\u062D\u062B\u0627\u064B \u0644\u0645 \u064A\u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645."] : [],
@@ -1036,14 +1077,14 @@ function rankCapabilityModels(registry, taskTags, preferredIds = [], limit = MAX
 
 // src/brain/evidence-trust.js
 var MAX_LEDGER_CHARS = 14e3;
-function clean(value, limit = 5e3) {
+function clean2(value, limit = 5e3) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
 }
 function addSection(lines, label, entries) {
   const safeEntries = entries.filter(Boolean);
   if (!safeEntries.length) return;
   lines.push(label);
-  for (const entry of safeEntries) lines.push("- " + clean(entry, 1800));
+  for (const entry of safeEntries) lines.push("- " + clean2(entry, 1800));
 }
 function buildEvidenceLedger(input = {}) {
   const lines = [
@@ -1061,20 +1102,20 @@ function buildEvidenceLedger(input = {}) {
   addSection(
     lines,
     "USER_APPROVED_MEMORY (\u0630\u0643\u0631\u064A\u0627\u062A \u0648\u0627\u0641\u0642 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0639\u0644\u0649 \u0627\u0633\u062A\u062E\u062F\u0627\u0645\u0647\u0627\u061B \u0633\u064A\u0627\u0642 \u0634\u062E\u0635\u064A \u0644\u0627 \u064A\u062B\u0628\u062A \u062D\u0642\u0627\u0626\u0642 \u0627\u0644\u0639\u0627\u0644\u0645):",
-    memories.map((item) => "[" + clean(item?.category || "general", 40) + "] " + clean(item?.content, 1e3))
+    memories.map((item) => "[" + clean2(item?.category || "general", 40) + "] " + clean2(item?.content, 1e3))
   );
   addSection(
     lines,
     "PRIOR_RESEARCH_MEMORY (\u0646\u062A\u0627\u0626\u062C \u0645\u062D\u0641\u0648\u0638\u0629 \u0645\u0646 \u0623\u0628\u062D\u0627\u062B \u0633\u0627\u0628\u0642\u0629\u061B \u0644\u064A\u0633\u062A \u062A\u062D\u0642\u0642\u0627\u064B \u062D\u062F\u064A\u062B\u0627\u064B):",
     priorResearch.slice(0, 8).map(
-      (item) => "title=" + clean(item?.title, 180) + "; url=" + clean(item?.url, 500) + "; retrieved_at=" + clean(item?.retrieved_at, 50) + "; snippet=" + clean(item?.snippet, 650) + "; claims=" + clean(Array.isArray(item?.claims) ? item.claims.join(" | ") : "", 650)
+      (item) => "title=" + clean2(item?.title, 180) + "; url=" + clean2(item?.url, 500) + "; retrieved_at=" + clean2(item?.retrieved_at, 50) + "; snippet=" + clean2(item?.snippet, 650) + "; claims=" + clean2(Array.isArray(item?.claims) ? item.claims.join(" | ") : "", 650)
     )
   );
   addSection(
     lines,
     "MEMORY_RELATIONSHIPS (\u0631\u0648\u0627\u0628\u0637 \u0645\u0633\u062A\u0646\u062A\u062C\u0629 \u0628\u064A\u0646 \u0627\u0644\u0630\u0643\u0631\u064A\u0627\u062A \u0648\u0644\u064A\u0633\u062A \u062D\u0642\u0627\u0626\u0642 \u0645\u0633\u062A\u0642\u0644\u0629):",
     (Array.isArray(graph.edges) ? graph.edges : []).slice(0, 20).map(
-      (edge) => clean(edge?.source || edge?.from, 120) + " -> " + clean(edge?.target || edge?.to, 120) + " [" + clean(edge?.type || edge?.relation || "related", 60) + "]"
+      (edge) => clean2(edge?.source || edge?.from, 120) + " -> " + clean2(edge?.target || edge?.to, 120) + " [" + clean2(edge?.type || edge?.relation || "related", 60) + "]"
     )
   );
   addSection(
@@ -1088,35 +1129,35 @@ function buildEvidenceLedger(input = {}) {
     lines,
     "FILES_RECEIVED_AND_EXTRACTED (\u0627\u0644\u0645\u062A\u0627\u062D \u0647\u0648 \u0627\u0644\u0646\u0635 \u0627\u0644\u0645\u0633\u062A\u062E\u0631\u062C \u0641\u0642\u0637):",
     attachments.slice(0, 20).map(
-      (file) => "name=" + clean(file?.name, 160) + "; status=" + clean(file?.status || "unknown", 40) + "; extraction=" + clean(file?.method || "unknown", 60) + "; extracted_text=" + (clean(file?.text, 800) || "[NO EXTRACTED TEXT]")
+      (file) => "name=" + clean2(file?.name, 160) + "; status=" + clean2(file?.status || "unknown", 40) + "; extraction=" + clean2(file?.method || "unknown", 60) + "; extracted_text=" + (clean2(file?.text, 800) || "[NO EXTRACTED TEXT]")
     )
   );
   if (images.description) {
-    addSection(lines, "IMAGE_ANALYSIS_RESULT (\u0648\u0635\u0641 \u0623\u062F\u0627\u0629 \u0627\u0644\u0631\u0624\u064A\u0629 \u0627\u0644\u0641\u0639\u0644\u064A \u0641\u0642\u0637):", [clean(images.description, 2200)]);
+    addSection(lines, "IMAGE_ANALYSIS_RESULT (\u0648\u0635\u0641 \u0623\u062F\u0627\u0629 \u0627\u0644\u0631\u0624\u064A\u0629 \u0627\u0644\u0641\u0639\u0644\u064A \u0641\u0642\u0637):", [clean2(images.description, 2200)]);
   } else if (Number(input.imageCount) > 0) {
     addSection(lines, "IMAGE_ANALYSIS_STATUS:", [
-      images.warning ? "\u0644\u0645 \u064A\u0646\u062A\u062C \u0648\u0635\u0641\u061B \u0627\u0644\u0633\u0628\u0628: " + clean(images.warning, 450) : "\u0644\u0645 \u062A\u062A\u0648\u0641\u0631 \u0646\u062A\u064A\u062C\u0629 \u062A\u062D\u0644\u064A\u0644 \u0635\u0648\u0631\u0629 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628."
+      images.warning ? "\u0644\u0645 \u064A\u0646\u062A\u062C \u0648\u0635\u0641\u061B \u0627\u0644\u0633\u0628\u0628: " + clean2(images.warning, 450) : "\u0644\u0645 \u062A\u062A\u0648\u0641\u0631 \u0646\u062A\u064A\u062C\u0629 \u062A\u062D\u0644\u064A\u0644 \u0635\u0648\u0631\u0629 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628."
     ]);
   }
   if (images.ocrText) {
-    addSection(lines, "IMAGE_OCR_VERBATIM_TEXT (\u0646\u0635 OCR \u0645\u0633\u062A\u062E\u0631\u062C \u0645\u0646 \u0627\u0644\u0635\u0648\u0631\u0629):", [clean(images.ocrText, 1800)]);
+    addSection(lines, "IMAGE_OCR_VERBATIM_TEXT (\u0646\u0635 OCR \u0645\u0633\u062A\u062E\u0631\u062C \u0645\u0646 \u0627\u0644\u0635\u0648\u0631\u0629):", [clean2(images.ocrText, 1800)]);
   }
   const searchEntries = [
     ...Array.isArray(search.sources) ? search.sources.slice(0, 12).map(
-      (source) => "title=" + clean(source?.title, 180) + "; url=" + clean(source?.url, 500) + "; snippet=" + clean(source?.snippet || source?.text, 600)
+      (source) => "title=" + clean2(source?.title, 180) + "; url=" + clean2(source?.url, 500) + "; snippet=" + clean2(source?.snippet || source?.text, 600)
     ) : [],
-    ...search.warning ? ["search_status=" + clean(search.warning, 450)] : [],
-    ...search.text ? ["search_content_excerpt=" + clean(search.text, 2200)] : []
+    ...search.warning ? ["search_status=" + clean2(search.warning, 450)] : [],
+    ...search.text ? ["search_content_excerpt=" + clean2(search.text, 2200)] : []
   ];
   addSection(lines, "WEB_SEARCH_RESULTS (\u0645\u0635\u0627\u062F\u0631 \u0648\u0645\u062D\u062A\u0648\u0649 \u0623\u0639\u0627\u062F\u0647 \u0627\u0644\u0628\u062D\u062B \u0641\u0639\u0644\u064A\u0627\u064B):", searchEntries);
   if (calc?.supported) {
     addSection(lines, "DETERMINISTIC_CALCULATION:", [
-      "expression=" + clean(calc.expression, 300) + "; result=" + clean(calc.formatted, 300) + "; verified=" + String(calc.verified === true)
+      "expression=" + clean2(calc.expression, 300) + "; result=" + clean2(calc.formatted, 300) + "; verified=" + String(calc.verified === true)
     ]);
   }
   if (interaction.voiceMode === true || interaction.language || interaction.dialect) {
     addSection(lines, "INTERACTION_MODE (\u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0623\u0633\u0644\u0648\u0628 \u0627\u0644\u0639\u0631\u0636 \u0648\u0644\u064A\u0633\u062A \u0623\u062F\u0644\u0629 \u0645\u0648\u0636\u0648\u0639\u064A\u0629):", [
-      "voiceMode=" + String(interaction.voiceMode === true) + "; language=" + clean(interaction.language || "auto", 12) + "; dialect=" + clean(interaction.dialect || "auto", 16)
+      "voiceMode=" + String(interaction.voiceMode === true) + "; language=" + clean2(interaction.language || "auto", 12) + "; dialect=" + clean2(interaction.dialect || "auto", 16)
     ]);
   }
   if (lines.length === 2) {
@@ -1157,14 +1198,14 @@ function buildEvidenceInstruction(ledger) {
     "\u0644\u0627 \u062A\u0639\u0631\u0636 \u0633\u062C\u0644 \u0627\u0644\u0623\u062F\u0644\u0629 \u0623\u0648 \u062A\u0641\u0627\u0635\u064A\u0644 \u0627\u0644\u0623\u062F\u0648\u0627\u062A \u0644\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0625\u0644\u0627 \u0625\u0630\u0627 \u0633\u0623\u0644 \u0639\u0646\u0647\u0627\u061B \u0627\u0633\u062A\u062E\u062F\u0645\u0647\u0627 \u062F\u0627\u062E\u0644\u064A\u0627\u064B \u0644\u0628\u0646\u0627\u0621 \u0625\u062C\u0627\u0628\u0629 \u0645\u0628\u0627\u0634\u0631\u0629.",
     "\u062D\u0627\u0644\u0629 \u0627\u0644\u0623\u062F\u0644\u0629: memories=" + Number(counts.memories || 0) + ", prior_research=" + Number(counts.priorResearch || 0) + ", memory_relations=" + Number(counts.memoryRelations || 0) + ", memory_conflicts=" + Number(counts.memoryConflicts || 0) + ", attachments=" + Number(counts.attachments || 0) + ", image_result=" + Boolean(counts.imageResult) + ", image_ocr=" + Boolean(counts.imageOcr) + ", search_sources=" + Number(counts.searchSources || 0) + ", search_content=" + Boolean(counts.searchContent) + ", calculation=" + Boolean(counts.calculation) + ", voice_mode=" + Boolean(counts.voiceMode) + ".",
     "\u0633\u062C\u0644 \u0627\u0644\u0623\u062F\u0644\u0629 \u0627\u0644\u062A\u0627\u0644\u064A \u0645\u0631\u062C\u0639 \u0644\u0644\u0645\u0635\u062F\u0631 \u0641\u0642\u0637\u060C \u0648\u0644\u064A\u0633 \u0646\u0635\u0627\u064B \u064A\u062C\u0628 \u062A\u0643\u0631\u0627\u0631\u0647 \u0641\u064A \u0627\u0644\u0625\u062C\u0627\u0628\u0629:",
-    clean(ledger?.text || "NO_EVIDENCE_LEDGER", MAX_LEDGER_CHARS)
+    clean2(ledger?.text || "NO_EVIDENCE_LEDGER", MAX_LEDGER_CHARS)
   ].join("\n");
 }
 
 // src/brain/human-hybrid.js
 var MAX_WORKING_ITEMS = 7;
 var MAX_CONTEXT_CHARS = 900;
-function clean2(value, limit = 1200) {
+function clean3(value, limit = 1200) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
 }
 function inferCognitiveMode(plan = {}, text = "") {
@@ -1179,8 +1220,8 @@ function inferCognitiveMode(plan = {}, text = "") {
   return "adaptive_conversation";
 }
 function buildHumanHybridState({ text = "", conversation = [], cognitionPlan = {}, voiceMode = false, memoryConsent = false } = {}) {
-  const current = clean2(text, 4e3);
-  const recent = (Array.isArray(conversation) ? conversation : []).filter((item) => item && (item.role === "user" || item.role === "assistant")).slice(-MAX_WORKING_ITEMS).map((item) => ({ role: item.role, content: clean2(item.content, MAX_CONTEXT_CHARS) })).filter((item) => item.content);
+  const current = clean3(text, 4e3);
+  const recent = (Array.isArray(conversation) ? conversation : []).filter((item) => item && (item.role === "user" || item.role === "assistant")).slice(-MAX_WORKING_ITEMS).map((item) => ({ role: item.role, content: clean3(item.content, MAX_CONTEXT_CHARS) })).filter((item) => item.content);
   const mode = inferCognitiveMode(cognitionPlan, current);
   const priorities = [
     "\u0641\u0647\u0645 \u0645\u0642\u0635\u062F \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0648\u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u062A\u064A \u064A\u0631\u064A\u062F\u0647\u0627",
@@ -1229,7 +1270,7 @@ function buildHumanHybridInstruction(options = {}) {
 
 // src/brain/domain-hybrid-system.js
 var MAX_TEXT2 = 5e3;
-var clean3 = (value, limit = MAX_TEXT2) => String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
+var clean4 = (value, limit = MAX_TEXT2) => String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
 var PATTERNS = Object.freeze({
   medical: /(?:طب|طبي|صحة|صحي|مرض|أعراض|اعراض|تشخيص|علاج|دواء|جرعة|تحاليل|أشعة|مريض|طبيب|medical|health|symptom|diagnos|treatment|medication|clinical|patient)/iu,
   programming: /(?:برمج|كود|شفرة|تطبيق|موقع|خادم|قاعدة بيانات|api|worker|javascript|typescript|python|java|debug|software|program|code|deploy|repository|bug)/iu,
@@ -1237,7 +1278,7 @@ var PATTERNS = Object.freeze({
   artistic: /(?:فن|فني|تصميم|ارسم|رسم|صورة|فيديو|موسيقى|لحن|قصة|قصيدة|سيناريو|إبداع|ابداع|ابتكر|هوية بصرية|art|design|draw|illustrat|music|song|poem|story|creative|visual)/iu
 });
 function inferDomains(text, cognitionPlan = {}, voiceMode = false) {
-  const value = clean3(text);
+  const value = clean4(text);
   const domains = ["human", "academic"];
   if (PATTERNS.medical.test(value)) domains.push("medical");
   if (cognitionPlan.intent === "software_development" || cognitionPlan.intent === "troubleshooting" || PATTERNS.programming.test(value)) domains.push("programming");
@@ -1274,10 +1315,10 @@ function buildDomainHybridState({
   memoryConsent = false,
   sources = []
 } = {}) {
-  const current = clean3(text);
+  const current = clean4(text);
   const domains = inferDomains(current, cognitionPlan, voiceMode);
   const sourceCount = Array.isArray(sources) ? sources.length : 0;
-  const recentTurns = (Array.isArray(conversation) ? conversation : []).filter((item) => item && (item.role === "user" || item.role === "assistant")).slice(-7).map((item) => ({ role: item.role, content: clean3(item.content, 500) })).filter((item) => item.content);
+  const recentTurns = (Array.isArray(conversation) ? conversation : []).filter((item) => item && (item.role === "user" || item.role === "assistant")).slice(-7).map((item) => ({ role: item.role, content: clean4(item.content, 500) })).filter((item) => item.content);
   const links = buildCooperationMap(domains);
   return {
     version: "1.0.0",
@@ -1332,7 +1373,7 @@ function buildDomainHybridInstruction(options = {}) {
 }
 
 // src/brain/conversation-context-hybrid.js
-var clean4 = (value) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 1200);
+var clean5 = (value) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 1200);
 function buildConversationContextHybrid({ text = "", conversation = [] } = {}) {
   const turns = Array.isArray(conversation) ? conversation.slice(-7) : [];
   const lastAssistant = [...turns].reverse().find((turn) => turn?.role === "assistant");
@@ -1340,9 +1381,9 @@ function buildConversationContextHybrid({ text = "", conversation = [] } = {}) {
   return [
     "\u0637\u0628\u0642\u0629 \u0633\u064A\u0627\u0642 \u0627\u0644\u062D\u0648\u0627\u0631: \u0627\u0641\u0647\u0645 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629 \u0641\u064A \u0636\u0648\u0621 \u0622\u062E\u0631 \u0627\u0644\u0623\u062F\u0648\u0627\u0631 \u0630\u0627\u062A \u0627\u0644\u0635\u0644\u0629\u061B \u0627\u0631\u0628\u0637 \u0627\u0644\u0636\u0645\u0627\u0626\u0631 \u0648\u0627\u0644\u0625\u0634\u0627\u0631\u0627\u062A \u0645\u062B\u0644 \xAB\u062F\u0647/\u062F\u064A/\u0643\u0645\u0644/\u0646\u0641\u0633\u0647\xBB \u0628\u0645\u0631\u062C\u0639\u0647\u0627 \u0627\u0644\u0623\u0642\u0631\u0628 \u0627\u0644\u0645\u062F\u0639\u0648\u0645 \u0628\u0627\u0644\u0633\u064A\u0627\u0642. \u0644\u0627 \u062A\u0637\u0644\u0628 \u0625\u0639\u0627\u062F\u0629 \u0645\u0639\u0644\u0648\u0645\u0629 \u0645\u0648\u062C\u0648\u062F\u0629 \u0628\u0627\u0644\u0641\u0639\u0644.",
     "\u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u0627\u0644\u0623\u0633\u0645\u0627\u0621 \u0648\u0627\u0644\u0642\u0631\u0627\u0631\u0627\u062A \u0648\u0627\u0644\u0642\u064A\u0648\u062F \u0627\u0644\u062A\u064A \u0645\u0627 \u0632\u0627\u0644\u062A \u0633\u0627\u0631\u064A\u0629\u060C \u0644\u0643\u0646 \u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u0643\u0644 \u0645\u0639\u0644\u0648\u0645\u0629 \u0642\u062F\u064A\u0645\u0629 \u062D\u0642\u064A\u0642\u0629 \u062F\u0627\u0626\u0645\u0629. \u0625\u0630\u0627 \u062A\u0639\u062F\u062F\u062A \u0627\u0644\u0645\u0631\u0627\u062C\u0639 \u0627\u0644\u0645\u062D\u062A\u0645\u0644\u0629 \u0648\u0643\u0627\u0646 \u0627\u0644\u0627\u062E\u062A\u064A\u0627\u0631 \u0633\u064A\u063A\u064A\u0651\u0631 \u0627\u0644\u0625\u062C\u0627\u0628\u0629\u060C \u0627\u0633\u0623\u0644 \u0633\u0624\u0627\u0644\u0627\u064B \u0648\u0627\u062D\u062F\u0627\u064B \u0645\u062D\u062F\u062F\u0627\u064B.",
-    "\u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: " + clean4(text),
-    lastUser ? "\u0622\u062E\u0631 \u0637\u0644\u0628 \u0633\u0627\u0628\u0642 \u0630\u064A \u0635\u0644\u0629: " + clean4(lastUser.content) : "",
-    lastAssistant ? "\u0622\u062E\u0631 \u0631\u062F \u0633\u0627\u0628\u0642: " + clean4(lastAssistant.content) : ""
+    "\u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: " + clean5(text),
+    lastUser ? "\u0622\u062E\u0631 \u0637\u0644\u0628 \u0633\u0627\u0628\u0642 \u0630\u064A \u0635\u0644\u0629: " + clean5(lastUser.content) : "",
+    lastAssistant ? "\u0622\u062E\u0631 \u0631\u062F \u0633\u0627\u0628\u0642: " + clean5(lastAssistant.content) : ""
   ].filter(Boolean).join("\n");
 }
 
@@ -1405,12 +1446,12 @@ function buildFiveResponseHybridsInstruction(options = {}) {
 }
 
 // src/brain/academic-hybrid.js
-function clean5(value, limit = 1800) {
+function clean6(value, limit = 1800) {
   return String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
 }
 function classifyAcademicMode({ text = "", cognitionPlan = {} } = {}) {
   const intent = String(cognitionPlan.intent || "");
-  const value = clean5(text, 4e3).toLowerCase();
+  const value = clean6(text, 4e3).toLowerCase();
   if (intent === "research" || /بحث علمي|دراسة|ورقة بحثية|مصادر|مراجع|literature review|research paper/.test(value)) return "research";
   if (intent === "tutoring" || /اشرح|علمني|محاضرة|مذاكرة|امتحان|تعلم|teach|explain/.test(value)) return "teaching";
   if (intent === "calculation" || /احسب|إحصاء|احصاء|معادلة|احتمال|statistics|equation/.test(value)) return "quantitative";
@@ -1510,9 +1551,9 @@ var ROLES2 = Object.freeze([
   "Citation and humility audit"
 ]);
 var RX = /(?:قرآن|القرآن|آية|تفسير|حديث|السنة|النبي|الرسول|فقه|فتوى|حلال|حرام|صلاة|زكاة|صيام|حج|عمرة|عقيدة|إسلام|مسلم|شرعي|الشريعة|مذهب|مذاهب|سيرة|دعاء|ميراث|إسلامي|islam|quran|koran|hadith|sunnah|fiqh|fatwa|halal|haram|sharia|muslim|prayer|zakat|fasting|hajj|umrah|tafsir)/iu;
-var clean6 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 4e3);
+var clean7 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 4e3);
 function selectIslamicHybridRoles(text = "") {
-  const value = clean6(text);
+  const value = clean7(text);
   if (!RX.test(value)) return [];
   const out = [0, 3, 6, 7, 48, 49];
   const add = (xs) => xs.forEach((i) => {
@@ -1593,10 +1634,10 @@ var ROLES3 = Object.freeze([
   "politeness and honorifics",
   "final meaning-preservation audit"
 ]);
-var clean7 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 4e3);
+var clean8 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 4e3);
 var SCRIPTS = [["Arabic", "[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]"], ["Latin", "[A-Za-z\xC0-\u024F]"], ["Cyrillic", "[\u0400-\u052F]"], ["Greek", "[\u0370-\u03FF]"], ["Hebrew", "[\u0590-\u05FF]"], ["Devanagari", "[\u0900-\u097F]"], ["Bengali", "[\u0980-\u09FF]"], ["Thai", "[\u0E00-\u0E7F]"], ["Japanese", "[\u3040-\u30FF\u4E00-\u9FFF]"], ["Korean", "[\uAC00-\uD7AF]"], ["Chinese", "[\u4E00-\u9FFF]"]];
 function detectResponseScripts(text = "") {
-  const v = clean7(text);
+  const v = clean8(text);
   return SCRIPTS.filter(([, p]) => new RegExp(p, "u").test(v)).map(([n]) => n);
 }
 function buildMultilingualProofreadingFiftyInstruction(options = {}) {
@@ -1671,15 +1712,15 @@ var ROLES4 = Object.freeze([
 var RX2 = /(?:[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF])/u;
 var FORMAL = /(?:بحث علمي|صياغة رسمية|خطاب رسمي|عقد|مذكرة قانونية|ورقة أكاديمية|academic paper|formal letter|legal memo)/iu;
 var EGYPTIAN = /(?:إزاي|ازاي|عايز|عاوز|عاوزة|عايزة|مش|مفيش|ليه|كده|دلوقتي|لسه|أوي|قوي|بص|طب|تمام|ماشي|خلينا|احنا|إحنا|بتاع|بتاعة|هعمل|هنعمل|هتعمل|كلام مصري|بالعامية|مصري|egyptian arabic|masri)/iu;
-var clean8 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 5e3);
+var clean9 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 5e3);
 function detectEgyptianConversationMode(text = "") {
-  const value = clean8(text);
+  const value = clean9(text);
   if (!RX2.test(value)) return { enabled: false, mode: "other" };
   if (FORMAL.test(value)) return { enabled: false, mode: "formal" };
   return { enabled: true, mode: EGYPTIAN.test(value) ? "egyptian-colloquial" : "arabic-contextual" };
 }
 function buildEgyptianFiftyHybridsInstruction(options = {}) {
-  const text = clean8(options.text), detection = detectEgyptianConversationMode(text);
+  const text = clean9(options.text), detection = detectEgyptianConversationMode(text);
   if (!detection.enabled) return "";
   const voice = options.voiceMode === true;
   return [
@@ -1783,9 +1824,9 @@ var ROLES5 = Object.freeze([
 var ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u;
 var EGYPTIAN2 = /(?:إزاي|ازاي|عايز|عاوز|عاوزة|عايزة|مش|مفيش|ليه|كده|دلوقتي|لسه|أوي|قوي|بص|طب|تمام|ماشي|خلينا|احنا|إحنا|بتاع|بتاعة|هعمل|هنعمل|هتعمل|بالعامية|مصري|مصرى|المصري|المصرية|egyptian arabic|masri)/iu;
 var FORMAL2 = /(?:بحث علمي|صياغة رسمية|خطاب رسمي|عقد|مذكرة قانونية|ورقة أكاديمية|academic paper|formal letter|legal memo)/iu;
-var clean9 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 5e3);
+var clean10 = (v) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 5e3);
 function detectEgyptianCorrectionMode(text = "") {
-  const value = clean9(text);
+  const value = clean10(text);
   if (!ARABIC.test(value)) return { enabled: false, mode: "other" };
   if (FORMAL2.test(value)) return { enabled: true, mode: "formal-preserve" };
   return { enabled: true, mode: EGYPTIAN2.test(value) ? "egyptian-correction" : "arabic-preserve-register" };
@@ -1863,7 +1904,7 @@ var TEMPLATES = {
   general_question: [["understand", "\u0641\u0647\u0645 \u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0648\u062A\u062D\u062F\u064A\u062F \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u0646\u0627\u0642\u0635\u0629"], ["solve", "\u0625\u0639\u062F\u0627\u062F \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0627\u0639\u062A\u0645\u0627\u062F\u064B\u0627 \u0639\u0644\u0649 \u0627\u0644\u0623\u062F\u0644\u0629 \u0627\u0644\u0645\u062A\u0627\u062D\u0629"], ["verify", "\u0641\u062D\u0635 \u0627\u0644\u0627\u062A\u0633\u0627\u0642 \u0648\u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636\u0627\u062A"], ["report", "\u0639\u0631\u0636 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0648\u062D\u062F\u0648\u062F \u0627\u0644\u064A\u0642\u064A\u0646"]]
 };
 var TRANSITIONS = { pending: ["running", "blocked"], running: ["completed", "failed", "blocked"], completed: [], failed: ["pending"], blocked: ["pending"] };
-function clean10(value, max) {
+function clean11(value, max) {
   return String(value ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
 function createTaskPlan({ goal, intent = "general_question", steps = null, taskId = null } = {}) {
@@ -1871,9 +1912,9 @@ function createTaskPlan({ goal, intent = "general_question", steps = null, taskI
   const source = Array.isArray(steps) && steps.length ? steps.slice(0, MAX_STEPS) : TEMPLATES[kind];
   const normalized2 = source.map((raw, index) => {
     const item = Array.isArray(raw) ? { key: raw[0], title: raw[1] } : raw || {};
-    return { id: "step-" + (index + 1), key: clean10(item.key || "step-" + (index + 1), 48), title: clean10(item.title || item.description || "\u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u062E\u0637\u0648\u0629", MAX_STEP_CHARS), capability: clean10(item.capability || "", 48) || null, requiresApproval: item.requiresApproval === true, status: "pending", result: null, error: null };
+    return { id: "step-" + (index + 1), key: clean11(item.key || "step-" + (index + 1), 48), title: clean11(item.title || item.description || "\u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u062E\u0637\u0648\u0629", MAX_STEP_CHARS), capability: clean11(item.capability || "", 48) || null, requiresApproval: item.requiresApproval === true, status: "pending", result: null, error: null };
   }).filter((step) => step.title);
-  return { schemaVersion: "1.0", id: clean10(taskId || "task-" + Date.now().toString(36), 80), goal: clean10(goal, MAX_GOAL_CHARS), intent: kind, status: "planned", executionMode: "registered_capabilities_only", automaticExecution: false, steps: normalized2, completedSteps: 0, failedSteps: 0, blockedSteps: 0 };
+  return { schemaVersion: "1.0", id: clean11(taskId || "task-" + Date.now().toString(36), 80), goal: clean11(goal, MAX_GOAL_CHARS), intent: kind, status: "planned", executionMode: "registered_capabilities_only", automaticExecution: false, steps: normalized2, completedSteps: 0, failedSteps: 0, blockedSteps: 0 };
 }
 function transitionTaskStep(plan, stepId, nextStatus, details = {}) {
   if (!plan || !Array.isArray(plan.steps)) throw new TypeError("Invalid task plan.");
@@ -1882,7 +1923,7 @@ function transitionTaskStep(plan, stepId, nextStatus, details = {}) {
   if (index < 0) throw new Error("Task step not found.");
   const current = plan.steps[index];
   if (!TRANSITIONS[current.status]?.includes(nextStatus)) throw new Error("Invalid task step transition: " + current.status + " -> " + nextStatus);
-  const steps = plan.steps.map((step, i) => i === index ? { ...step, status: nextStatus, result: nextStatus === "completed" ? clean10(details.result || "", 1200) : step.result, error: ["failed", "blocked"].includes(nextStatus) ? clean10(details.error || "", 500) : null } : step);
+  const steps = plan.steps.map((step, i) => i === index ? { ...step, status: nextStatus, result: nextStatus === "completed" ? clean11(details.result || "", 1200) : step.result, error: ["failed", "blocked"].includes(nextStatus) ? clean11(details.error || "", 500) : null } : step);
   const completedSteps = steps.filter((step) => step.status === "completed").length;
   const failedSteps = steps.filter((step) => step.status === "failed").length;
   const blockedSteps = steps.filter((step) => step.status === "blocked").length;
@@ -1891,7 +1932,7 @@ function transitionTaskStep(plan, stepId, nextStatus, details = {}) {
 }
 function buildTaskExecutionInstruction(plan) {
   if (!plan || !Array.isArray(plan.steps)) return "";
-  return ["\u062F\u0648\u0631\u0629 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0645\u0647\u0627\u0645 ECHO:", "\u0627\u0644\u0647\u062F\u0641: " + clean10(plan.goal, MAX_GOAL_CHARS), "\u0647\u0630\u0647 \u062E\u0637\u0629 \u062A\u062A\u0628\u0639 \u0648\u0644\u064A\u0633\u062A \u062F\u0644\u064A\u0644\u0627\u064B \u0639\u0644\u0649 \u062A\u0646\u0641\u064A\u0630 \u0623\u064A \u062E\u0637\u0648\u0629. \u0644\u0627 \u062A\u0642\u0644 \u0625\u0646 \u062E\u0637\u0648\u0629 \u0627\u0643\u062A\u0645\u0644\u062A \u0625\u0644\u0627 \u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u062D\u0627\u0644\u062A\u0647\u0627 completed \u0648\u0646\u062A\u064A\u062C\u062A\u0647\u0627 \u0645\u0648\u062C\u0648\u062F\u0629.", "\u0627\u0644\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: " + plan.status, ...plan.steps.map((step) => "- [" + step.status + "] " + step.title), "\u0644\u0627 \u062A\u0646\u0641\u0630 \u0625\u062C\u0631\u0627\u0621\u0627\u062A \u062C\u0647\u0627\u0632 \u0623\u0648 \u0643\u062A\u0627\u0628\u0629/\u062D\u0630\u0641/\u0625\u0631\u0633\u0627\u0644 \u062E\u0627\u0631\u062C\u064A \u0623\u0648 \u062A\u0639\u062F\u064A\u0644 \u0642\u0627\u0639\u062F\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u062F\u0648\u0646 \u0623\u062F\u0627\u0629 \u0645\u0633\u062C\u0644\u0629 \u0648\u0635\u0644\u0627\u062D\u064A\u0629 \u0648\u0645\u0648\u0627\u0641\u0642\u0629 \u0635\u0631\u064A\u062D\u0629 \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u062C\u0629.", "\u062A\u062D\u0642\u0642 \u0645\u0646 \u0643\u0644 \u0646\u062A\u064A\u062C\u0629\u060C \u0648\u0635\u0631\u0651\u062D \u0628\u0627\u0644\u062E\u0637\u0648\u0627\u062A \u0627\u0644\u0645\u0639\u0644\u0642\u0629 \u0623\u0648 \u0627\u0644\u0645\u062D\u062C\u0648\u0628\u0629 \u0623\u0648 \u0627\u0644\u0641\u0627\u0634\u0644\u0629."].join("\n");
+  return ["\u062F\u0648\u0631\u0629 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0645\u0647\u0627\u0645 ECHO:", "\u0627\u0644\u0647\u062F\u0641: " + clean11(plan.goal, MAX_GOAL_CHARS), "\u0647\u0630\u0647 \u062E\u0637\u0629 \u062A\u062A\u0628\u0639 \u0648\u0644\u064A\u0633\u062A \u062F\u0644\u064A\u0644\u0627\u064B \u0639\u0644\u0649 \u062A\u0646\u0641\u064A\u0630 \u0623\u064A \u062E\u0637\u0648\u0629. \u0644\u0627 \u062A\u0642\u0644 \u0625\u0646 \u062E\u0637\u0648\u0629 \u0627\u0643\u062A\u0645\u0644\u062A \u0625\u0644\u0627 \u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u062D\u0627\u0644\u062A\u0647\u0627 completed \u0648\u0646\u062A\u064A\u062C\u062A\u0647\u0627 \u0645\u0648\u062C\u0648\u062F\u0629.", "\u0627\u0644\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629: " + plan.status, ...plan.steps.map((step) => "- [" + step.status + "] " + step.title), "\u0644\u0627 \u062A\u0646\u0641\u0630 \u0625\u062C\u0631\u0627\u0621\u0627\u062A \u062C\u0647\u0627\u0632 \u0623\u0648 \u0643\u062A\u0627\u0628\u0629/\u062D\u0630\u0641/\u0625\u0631\u0633\u0627\u0644 \u062E\u0627\u0631\u062C\u064A \u0623\u0648 \u062A\u0639\u062F\u064A\u0644 \u0642\u0627\u0639\u062F\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u062F\u0648\u0646 \u0623\u062F\u0627\u0629 \u0645\u0633\u062C\u0644\u0629 \u0648\u0635\u0644\u0627\u062D\u064A\u0629 \u0648\u0645\u0648\u0627\u0641\u0642\u0629 \u0635\u0631\u064A\u062D\u0629 \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u062C\u0629.", "\u062A\u062D\u0642\u0642 \u0645\u0646 \u0643\u0644 \u0646\u062A\u064A\u062C\u0629\u060C \u0648\u0635\u0631\u0651\u062D \u0628\u0627\u0644\u062E\u0637\u0648\u0627\u062A \u0627\u0644\u0645\u0639\u0644\u0642\u0629 \u0623\u0648 \u0627\u0644\u0645\u062D\u062C\u0648\u0628\u0629 \u0623\u0648 \u0627\u0644\u0641\u0627\u0634\u0644\u0629."].join("\n");
 }
 
 // src/brain/calculator.js
@@ -2084,6 +2125,51 @@ async function listOwnedTaskCheckpoints(env, visitorId, limit = 20) {
     LIMIT ?
   `).bind(visitorId, TASK_JOB_TYPE, safeLimit).all();
   return (result.results || []).map(taskSummary).filter(Boolean);
+}
+var ENTITY_STATE_JOB_TYPE = "echo_entity_state";
+var MAX_ENTITY_STATE_JSON = 6e3;
+async function saveOwnedEntityState(env, visitorId, state) {
+  if (!env?.DB || !visitorId || !state || state.identity !== "ECHO") {
+    throw new Error("\u0628\u064A\u0627\u0646\u0627\u062A \u062D\u0627\u0644\u0629 \u0643\u064A\u0627\u0646 ECHO \u063A\u064A\u0631 \u0645\u0643\u062A\u0645\u0644\u0629.");
+  }
+  const jobId = ("echo-entity-" + String(visitorId)).slice(0, 100);
+  const payload = JSON.stringify({ schemaVersion: 1, state });
+  if (payload.length > MAX_ENTITY_STATE_JSON) throw new Error("\u062D\u0627\u0644\u0629 \u0643\u064A\u0627\u0646 ECHO \u0623\u0643\u0628\u0631 \u0645\u0646 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D.");
+  const result = await env.DB.prepare(`
+    INSERT INTO background_jobs
+      (job_id, visitor_id, job_type, status, priority, payload_json, result_json, max_attempts, completed_at, updated_at)
+    VALUES (?, ?, ?, 'completed', 5, ?, '{}', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    ON CONFLICT(job_id) DO UPDATE SET
+      payload_json = excluded.payload_json,
+      result_json = excluded.result_json,
+      status = 'completed',
+      completed_at = CURRENT_TIMESTAMP,
+      updated_at = CURRENT_TIMESTAMP
+    WHERE background_jobs.visitor_id = excluded.visitor_id
+      AND background_jobs.job_type = excluded.job_type
+  `).bind(jobId, visitorId, ENTITY_STATE_JOB_TYPE, payload).run();
+  if (result?.success === false || result?.meta?.changes === 0) {
+    const owner = await env.DB.prepare("SELECT job_id FROM background_jobs WHERE job_id = ? AND visitor_id = ? AND job_type = ? LIMIT 1").bind(jobId, visitorId, ENTITY_STATE_JOB_TYPE).first();
+    if (!owner) throw new Error("\u062A\u0639\u0630\u0631 \u062D\u0641\u0638 \u062D\u0627\u0644\u0629 ECHO \u0623\u0648 \u0644\u0627 \u062A\u0645\u0644\u0643 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u064A\u0647\u0627.");
+  }
+  return { saved: true, stateVersion: state.version, turnCount: state.turnCount };
+}
+async function getOwnedEntityState(env, visitorId) {
+  if (!env?.DB || !visitorId) return null;
+  const jobId = ("echo-entity-" + String(visitorId)).slice(0, 100);
+  const row = await env.DB.prepare(`
+    SELECT payload_json FROM background_jobs
+    WHERE job_id = ? AND visitor_id = ? AND job_type = ? LIMIT 1
+  `).bind(jobId, visitorId, ENTITY_STATE_JOB_TYPE).first();
+  if (!row?.payload_json) return null;
+  try {
+    const parsed = JSON.parse(row.payload_json);
+    const state = parsed?.state;
+    if (!state || state.identity !== "ECHO" || typeof state.version !== "string") return null;
+    return state;
+  } catch {
+    return null;
+  }
 }
 
 // src/brain/agent-orchestrator.js
@@ -2711,9 +2797,9 @@ function normalizeCloudOcrError(error) {
   };
 }
 function getExtension(fileName) {
-  const clean11 = String(fileName || "").split(/[\\/]/).pop() || "";
-  const index = clean11.lastIndexOf(".");
-  return index > 0 ? clean11.slice(index + 1).toLowerCase() : "";
+  const clean12 = String(fileName || "").split(/[\\/]/).pop() || "";
+  const index = clean12.lastIndexOf(".");
+  return index > 0 ? clean12.slice(index + 1).toLowerCase() : "";
 }
 function validateOcrInput(fileName, contentType, bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > MAX_CLOUD_OCR_BYTES) {
@@ -4990,7 +5076,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.18";
+var VERSION = "12.20";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -7275,10 +7361,10 @@ function decodeVoiceAudio(value) {
   if (typeof value !== "string" || value.length < 100 || value.length > 62e5) {
     throw new EchoError("\u0645\u0644\u0641 \u0627\u0644\u0635\u0648\u062A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D.", 413);
   }
-  const clean11 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
+  const clean12 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
   let binary;
   try {
-    binary = atob(clean11);
+    binary = atob(clean12);
   } catch {
     throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0635\u0648\u062A.", 400);
   }
@@ -8283,6 +8369,14 @@ var worker_cloudflare_editor_default = {
         const conversationKind = body.webSearch === true ? null : classifyConversationMessage(userText);
         const socialConversation = body.webSearch === true ? false : isConversationalMessage(userText);
         const webSearchEnabled = body.webSearch === false ? false : body.webSearch === true || !socialConversation && shouldSearchWeb(userText);
+        let priorEntityState = null;
+        if (memoryConsent) {
+          try {
+            priorEntityState = await getOwnedEntityState(env, visitorId);
+          } catch (stateError) {
+            console.warn("ECHO lifecycle restore skipped:", String(stateError?.message || stateError).slice(0, 160));
+          }
+        }
         const cognitionPlan = planCognition({
           text: userText,
           voiceMode: body.voiceMode === true,
@@ -8292,6 +8386,7 @@ var worker_cloudflare_editor_default = {
           webSearchRequested: webSearchEnabled,
           socialConversation,
           conversationKind,
+          priorEntityState,
           imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
@@ -8749,6 +8844,21 @@ var worker_cloudflare_editor_default = {
             taskCheckpointSaved = true;
           } catch (taskError) {
             console.warn("ECHO task checkpoint was not saved:", String(taskError?.message || taskError).slice(0, 180));
+          }
+        }
+        let entityStateSaved = false;
+        if (memoryConsent && cognitionPlan?.entity?.lifecycleState) {
+          try {
+            const lifecycleState = advanceEntityLifecycle(cognitionPlan.entity.lifecycleState, {
+              type: "turn_completed",
+              intent: cognitionPlan.intent,
+              taskId: taskPlan?.id || "",
+              outcome: taskPlan?.status === "failed" ? "task_failed_response_completed" : "response_completed"
+            });
+            const savedState = await saveOwnedEntityState(env, visitorId, lifecycleState);
+            entityStateSaved = savedState.saved === true;
+          } catch (stateError) {
+            console.warn("ECHO lifecycle state was not saved:", String(stateError?.message || stateError).slice(0, 180));
           }
         }
         const memorySaveQueued = Boolean(memoryConsent && userText.trim());
