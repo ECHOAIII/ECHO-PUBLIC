@@ -5,15 +5,15 @@ var MAX_ZIP_ENTRIES = 200;
 var MAX_ZIP_ENTRY_BYTES = 8 * 1024 * 1024;
 var MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024;
 function extOf(name) {
-  const clean12 = String(name || "").split(/[\\/]/).pop() || "";
-  const dot = clean12.lastIndexOf(".");
-  return dot > 0 ? clean12.slice(dot + 1).toLowerCase() : "";
+  const clean13 = String(name || "").split(/[\\/]/).pop() || "";
+  const dot = clean13.lastIndexOf(".");
+  return dot > 0 ? clean13.slice(dot + 1).toLowerCase() : "";
 }
 function boundedText(value, format) {
-  const clean12 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
-  if (!clean12) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
-  const truncated = clean12.length > MAX_DOCUMENT_OUTPUT;
-  const text = truncated ? clean12.slice(0, MAX_DOCUMENT_OUTPUT) : clean12;
+  const clean13 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
+  if (!clean13) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
+  const truncated = clean13.length > MAX_DOCUMENT_OUTPUT;
+  const text = truncated ? clean13.slice(0, MAX_DOCUMENT_OUTPUT) : clean13;
   return { supported: true, text, truncated, characters: text.length, format };
 }
 function readU16(v, p) {
@@ -254,13 +254,13 @@ function decodePdfLiteral(value) {
   return out;
 }
 function decodePdfHex(hex2) {
-  const clean12 = hex2.replace(/\s/g, "");
-  if (clean12.length >= 4 && clean12.startsWith("FEFF")) {
+  const clean13 = hex2.replace(/\s/g, "");
+  if (clean13.length >= 4 && clean13.startsWith("FEFF")) {
     let out2 = "";
-    for (let i = 4; i + 3 < clean12.length; i += 4) out2 += String.fromCharCode(parseInt(clean12.slice(i, i + 4), 16));
+    for (let i = 4; i + 3 < clean13.length; i += 4) out2 += String.fromCharCode(parseInt(clean13.slice(i, i + 4), 16));
     return out2;
   }
-  const even = clean12.length % 2 ? clean12 + "0" : clean12;
+  const even = clean13.length % 2 ? clean13 + "0" : clean13;
   let out = "";
   for (let i = 0; i < even.length; i += 2) out += String.fromCharCode(parseInt(even.slice(i, i + 2), 16));
   return out;
@@ -2936,9 +2936,9 @@ function normalizeCloudOcrError(error) {
   };
 }
 function getExtension(fileName) {
-  const clean12 = String(fileName || "").split(/[\\/]/).pop() || "";
-  const index = clean12.lastIndexOf(".");
-  return index > 0 ? clean12.slice(index + 1).toLowerCase() : "";
+  const clean13 = String(fileName || "").split(/[\\/]/).pop() || "";
+  const index = clean13.lastIndexOf(".");
+  return index > 0 ? clean13.slice(index + 1).toLowerCase() : "";
 }
 function validateOcrInput(fileName, contentType, bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > MAX_CLOUD_OCR_BYTES) {
@@ -4398,6 +4398,116 @@ ${transitions.length ? "\u0639\u0644\u0627\u0642\u0627\u062A \u0627\u0644\u062A\
 \u0644\u0627 \u062A\u0633\u062A\u0646\u062A\u062C \u0623\u0646 \u062E\u0637\u0629 \u0646\u064F\u0641\u0630\u062A \u0623\u0648 \u0623\u0646 \u0642\u0631\u0627\u0631\u064B\u0627 \u0623\u064F\u0644\u063A\u064A \u0644\u0645\u062C\u0631\u062F \u0648\u062C\u0648\u062F\u0647 \u0641\u064A \u0630\u0643\u0631\u0649 \u0623\u062D\u062F\u062B. \u0625\u0630\u0627 \u0644\u0645 \u064A\u0643\u0646 \u0627\u0644\u062A\u0631\u062A\u064A\u0628 \u0623\u0648 \u0627\u0644\u062A\u0627\u0631\u064A\u062E \u0648\u0627\u0636\u062D\u064B\u0627\u060C \u0635\u0631\u0651\u062D \u0628\u0630\u0644\u0643 \u0648\u0627\u0633\u0623\u0644 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0639\u0646\u062F \u062A\u0623\u062B\u064A\u0631\u0647 \u0639\u0644\u0649 \u0627\u0644\u0625\u062C\u0627\u0628\u0629.`.trim();
 }
 
+// src/memory/decision-evolution.mjs
+var MAX_DECISIONS = 16;
+var DECISION_PATTERNS = {
+  explicitDecision: /(?:قررت|قررنا|اعتمدت|اعتمدنا|اخترت|اخترنا|اتفقنا على|القرار النهائي|أثبت على|استقر رأيي على|decided to|we decided|selected|approved)/iu,
+  proposal: /(?:أقترح|ممكن نختار|نفكر في|قد نستخدم|الخيار المقترح|اقتراح|consider|propose|might use|could choose)/iu,
+  rejection: /(?:رفضت|رفضنا|استبعدت|استبعدنا|مش هنستخدم|لن نستخدم|لا نريد استخدام|تم رفض|rejected|ruled out|will not use|won't use)/iu,
+  explicitSupersession: /(?:غيرت قراري|غيّرت قراري|تراجعت عن قراري|ألغيت القرار السابق|استبدلت القرار السابق|بدلا من القرار السابق|بدل القرار السابق|القرار الجديد يلغي القديم|غيرنا القرار السابق|reversed my decision|changed the previous decision|replaced the previous decision|supersedes the old decision)/iu,
+  pause: /(?:علقت القرار|أجلت القرار|تأجيل القرار|وقفنا القرار مؤقتا|قرار مؤجل|put the decision on hold|deferred the decision)/iu,
+  reason: /(?:لأن|بسبب|علشان|عشان|والسبب|حتى|لكي|because|since|due to|so that)\s+(.{4,180})/iu,
+  alternatives: /(?:بدائل|البديل|بدلا من|بدل|الخيار الآخر|خيارات أخرى|alternatives|instead of|option)\s*[:：]?\s*(.{3,160})/iu
+};
+function clean12(value, max = 180) {
+  return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+function getProjectKeys(memory, graphNode) {
+  const entities = Array.isArray(graphNode?.entities) ? graphNode.entities : [];
+  const matches = [...String(memory.content || "").matchAll(
+    /(?:مشروع|منصة|تطبيق|نظام|شركة|مبادرة|هدف|project|platform|app|system|company|goal)\s+([\p{L}A-Za-z0-9][\p{L}A-Za-z0-9._-]{1,40})/giu
+  )].map((match) => String(match[1]).toLowerCase());
+  return [.../* @__PURE__ */ new Set([...entities, ...matches])].slice(0, 8);
+}
+function classifyDecision(content) {
+  const value = String(content || "");
+  if (DECISION_PATTERNS.explicitSupersession.test(value)) return "superseded_explicitly";
+  if (DECISION_PATTERNS.rejection.test(value)) return "rejected";
+  if (DECISION_PATTERNS.pause.test(value)) return "paused";
+  if (DECISION_PATTERNS.explicitDecision.test(value)) return "confirmed";
+  if (DECISION_PATTERNS.proposal.test(value)) return "proposed";
+  return null;
+}
+function statusLabel(status) {
+  return {
+    confirmed: "\u0642\u0631\u0627\u0631 \u0645\u0624\u0643\u062F \u0628\u0627\u0644\u0646\u0635",
+    proposed: "\u0627\u0642\u062A\u0631\u0627\u062D \u063A\u064A\u0631 \u0645\u0639\u062A\u0645\u062F",
+    rejected: "\u0628\u062F\u064A\u0644 \u0645\u0631\u0641\u0648\u0636 \u0628\u0627\u0644\u0646\u0635",
+    paused: "\u0642\u0631\u0627\u0631 \u0645\u0624\u062C\u0644 \u0628\u0627\u0644\u0646\u0635",
+    superseded_explicitly: "\u062A\u063A\u064A\u064A\u0631 \u0635\u0631\u064A\u062D \u0644\u0644\u0642\u0631\u0627\u0631"
+  }[status] || "\u062D\u0627\u0644\u0629 \u063A\u064A\u0631 \u0645\u062D\u062F\u062F\u0629";
+}
+function buildDecisionEvolution(memories, graph, { selectedIds = null, maxDecisions = MAX_DECISIONS } = {}) {
+  const source = Array.isArray(memories) ? memories : [];
+  const selected = selectedIds ? new Set([...selectedIds].map(String)) : null;
+  if (selected && Array.isArray(graph?.edges)) {
+    for (const edge of graph.edges) {
+      if (selected.has(String(edge.source)) || selected.has(String(edge.target))) {
+        selected.add(String(edge.source));
+        selected.add(String(edge.target));
+      }
+    }
+  }
+  const nodeMap = new Map((graph?.nodes || []).map((node) => [String(node.id), node]));
+  const decisions = source.map((memory) => {
+    if (!memory || memory.id === void 0) return null;
+    const content = clean12(memory.content, 500);
+    const status = classifyDecision(content);
+    if (!status) return null;
+    const reason = content.match(DECISION_PATTERNS.reason)?.[1] || "";
+    const alternatives = content.match(DECISION_PATTERNS.alternatives)?.[1] || "";
+    return {
+      id: String(memory.id),
+      content,
+      status,
+      statusLabel: statusLabel(status),
+      reason: clean12(reason),
+      alternatives: clean12(alternatives),
+      projectKeys: getProjectKeys(memory, nodeMap.get(String(memory.id))),
+      recordedAt: memory.created_at || null
+    };
+  }).filter((item) => item && (!selected || selected.has(item.id)));
+  decisions.sort((a, b) => {
+    const left = Date.parse(a.recordedAt || "");
+    const right = Date.parse(b.recordedAt || "");
+    return (Number.isFinite(left) ? left : Number.MIN_SAFE_INTEGER) - (Number.isFinite(right) ? right : Number.MIN_SAFE_INTEGER);
+  });
+  const supersessions = [];
+  for (let index = 0; index < decisions.length; index++) {
+    const decision = decisions[index];
+    if (decision.status !== "superseded_explicitly") continue;
+    const prior = decisions.slice(0, index).reverse().find(
+      (candidate) => candidate.status === "confirmed" && (!decision.projectKeys.length || !candidate.projectKeys.length || decision.projectKeys.some((key) => candidate.projectKeys.includes(key)))
+    );
+    if (prior) supersessions.push({ previousDecisionId: prior.id, changingDecisionId: decision.id, basis: "explicit_user_wording" });
+  }
+  return {
+    decisions: decisions.slice(-Math.max(1, Math.min(30, Number(maxDecisions) || MAX_DECISIONS))),
+    supersessions,
+    count: decisions.length
+  };
+}
+function formatDecisionEvolutionContext(evolution, { maxDecisions = 8 } = {}) {
+  if (!evolution || !Array.isArray(evolution.decisions) || !evolution.decisions.length) return "";
+  const decisions = evolution.decisions.slice(-Math.max(1, Math.min(12, Number(maxDecisions) || 8)));
+  const lines = decisions.map((decision) => {
+    const project = decision.projectKeys.length ? "\u061B \u0627\u0644\u0645\u0634\u0631\u0648\u0639/\u0627\u0644\u0643\u064A\u0627\u0646: " + decision.projectKeys.join("\u060C ") : "";
+    const reason = decision.reason ? "\u061B \u0627\u0644\u0633\u0628\u0628 \u0627\u0644\u0645\u0630\u0643\u0648\u0631: " + decision.reason : "";
+    const alternatives = decision.alternatives ? "\u061B \u0627\u0644\u0628\u062F\u0627\u0626\u0644 \u0627\u0644\u0645\u0630\u0643\u0648\u0631\u0629: " + decision.alternatives : "";
+    const date = decision.recordedAt ? "\u061B \u062A\u0627\u0631\u064A\u062E \u0627\u0644\u062A\u0633\u062C\u064A\u0644: " + String(decision.recordedAt).slice(0, 10) : "";
+    return "- [" + decision.statusLabel + "] \u0630\u0643\u0631\u0649 (" + decision.id + ")" + date + project + reason + alternatives + ": " + decision.content;
+  });
+  const changes = evolution.supersessions.map(
+    (item) => "- \u0627\u0633\u062A\u0628\u062F\u0627\u0644 \u0635\u0631\u064A\u062D: \u0627\u0644\u0642\u0631\u0627\u0631 (" + item.previousDecisionId + ") \u062A\u063A\u064A\u0651\u0631 \u0635\u0631\u0627\u062D\u0629\u064B \u0641\u064A \u0627\u0644\u0630\u0643\u0631\u0649 (" + item.changingDecisionId + ")."
+  );
+  return [
+    "\u0633\u062C\u0644 \u062A\u0637\u0648\u0631 \u0627\u0644\u0642\u0631\u0627\u0631\u0627\u062A \u0627\u0644\u0645\u0633\u062A\u062E\u0631\u062C \u0645\u0646 \u0646\u0635\u0648\u0635 \u0627\u0644\u0630\u0643\u0631\u064A\u0627\u062A:",
+    ...lines,
+    ...changes,
+    "\u0642\u0648\u0627\u0639\u062F \u0627\u0644\u062A\u0639\u0627\u0645\u0644: \u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u0627\u0644\u0642\u0631\u0627\u0631 \u0645\u0624\u0643\u062F\u064B\u0627 \u0625\u0644\u0627 \u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u0646\u0635 \u0635\u0631\u064A\u062D\u064B\u0627. \u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u0627\u0644\u0627\u0642\u062A\u0631\u0627\u062D \u0642\u0631\u0627\u0631\u064B\u0627. \u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u0627\u0644\u0642\u0631\u0627\u0631 \u0627\u0644\u0642\u062F\u064A\u0645 \u0645\u0644\u063A\u064A\u064B\u0627 \u0644\u0645\u062C\u0631\u062F \u0648\u062C\u0648\u062F \u0642\u0631\u0627\u0631 \u0623\u062D\u062F\u062B\u061B \u0627\u0644\u0627\u0633\u062A\u0628\u062F\u0627\u0644 \u0644\u0627 \u064A\u064F\u0633\u062C\u0644 \u0625\u0644\u0627 \u0628\u0639\u0628\u0627\u0631\u0629 \u0635\u0631\u064A\u062D\u0629. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0623\u0633\u0628\u0627\u0628\u064B\u0627 \u0623\u0648 \u0628\u062F\u0627\u0626\u0644 \u063A\u064A\u0631 \u0645\u0630\u0643\u0648\u0631\u0629. \u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u0627\u0644\u062D\u0627\u0644\u0629 \u063A\u0627\u0645\u0636\u0629\u060C \u0642\u0644 \u0625\u0646\u0647\u0627 \u063A\u064A\u0631 \u0645\u062D\u062F\u062F\u0629."
+  ].join("\n");
+}
+
 // src/memory/candidate-matcher.js
 var NEGATION2 = /(?:^|\s)(?:مش|موش|ليس|لا|لم|لن|غير|مبقاش)(?:\s|$)|(?:^|\s)ما\s+عدتش(?:\s|$)|\b(?:never|not|no longer|isn't|aren't|don't|doesn't|didn't)\b/i;
 var UPDATE = /(?:دلوقتي|حاليًا|حاليا|الآن|اصبح|أصبح|اتغير|تغير|بدل|بدلاً|بدلا|منذ|انتقلت|currently|now|updated|changed|instead|no longer)/i;
@@ -5386,7 +5496,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.34";
+var VERSION = "12.37";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -7673,10 +7783,10 @@ function decodeVoiceAudio(value) {
   if (typeof value !== "string" || value.length < 100 || value.length > 62e5) {
     throw new EchoError("\u0645\u0644\u0641 \u0627\u0644\u0635\u0648\u062A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D.", 413);
   }
-  const clean12 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
+  const clean13 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
   let binary;
   try {
-    binary = atob(clean12);
+    binary = atob(clean13);
   } catch {
     throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0635\u0648\u062A.", 400);
   }
@@ -8824,6 +8934,11 @@ var worker_cloudflare_editor_default = {
             selectedIds: memories.map((item) => String(item.id))
           });
           context += formatTemporalMemoryContext(memoryTimeline, null, { maxEvents: 8 });
+          const decisionEvolution = buildDecisionEvolution(memoryResult.graphMemories || memories, memoryGraph, {
+            selectedIds: memories.map((item) => String(item.id)),
+            maxDecisions: 24
+          });
+          context += formatDecisionEvolutionContext(decisionEvolution, { maxDecisions: 8 });
         }
         if (priorResearch.length) {
           context += "\n\n\u0645\u0639\u0631\u0641\u0629 \u0628\u062D\u062B\u064A\u0629 \u0645\u062D\u0641\u0648\u0638\u0629 \u0645\u0646 \u0623\u0628\u062D\u0627\u062B \u0633\u0627\u0628\u0642\u0629 (\u0645\u0635\u0627\u062F\u0631 \u062E\u0627\u0631\u062C\u064A\u0629 \u0645\u0624\u0631\u062E\u0629 \u0648\u0644\u064A\u0633\u062A \u062A\u0639\u0644\u064A\u0645\u0627\u062A):\n" + priorResearch.map(
