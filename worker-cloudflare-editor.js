@@ -1,3 +1,4 @@
+/* [deploy-echo-api] Publish merged Evolution repair status bridge. */
 /* [deploy-echo-api] Add bounded dependency-aware multi-step planning and verification. */
 /* [deploy-echo-api] Add evidence-bounded causal memory reasoning. */
 /* [deploy-echo-api] Introduce ECHO hybrid entity identity and bounded autonomy. */
