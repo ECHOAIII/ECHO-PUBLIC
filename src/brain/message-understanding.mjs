@@ -83,7 +83,7 @@ export function understandUserMessage(value = "", options = {}) {
   const hasReference = /(?:ده|دي|دا|دول|هو|هي|هم|نفسه|نفسها|السابق|اللي فات|ذلك|هذا|it|that|them|same)/u.test(normalized);
   const multiRequest = /(?: وكمان | بالاضافه | وبعدها | ثم | also | and then | as well as )/u.test(" " + normalized + " ");
   const primaryAct = signals[0] || (question ? "question" : "general_request");
-  const quotedOrPlayful = /(?:معنى\s+(?:كلمه|عباره)|ترجم\s+(?:كلمه|عباره)|واحد\s+قال|حد\s+قال|اقتباس|بهزر|بضحك|😂|🤣|😅)/u.test(normalized);
+  const quotedOrPlayful = /(?:معنى\s+(?:ال)?(?:كلمه|عباره)|ترجم\s+(?:ال)?(?:كلمه|عباره)|واحد\s+قال|حد\s+قال|اقتباس|بهزر|بضحك|😂|🤣|😅)/u.test(normalized);
   const directInsult = /(?:^|\s)(?:تبا\s+لك|تباً?\s+لك|اللعنه\s+عليك|يا\s+(?:غبي|حمار|فاشل)|انت\s+(?:غبي|فاشل)|ردك\s+(?:زفت|سيئ|وحش)|كلامك\s+(?:زفت|فارغ)|انت\s+مش\s+فاهم|مش\s+بتفهم)(?:[.!؟،\s]|$)/u.test(normalized);
   const frustrationWords = /(?:زهقت|اتخنقت|مستفز|مستفزه|ده\s+كلام\s+فارغ|مش\s+معقول|الرد\s+(?:ده\s+)?(?:سيئ|وحش|زفت)|ردك\s+(?:سيئ|وحش|زفت)|مش\s+بتسمعني|انت\s+مش\s+بتسمع|مش\s+بتفهمني|ضيعت\s+وقتي|waste\s+of\s+time|this\s+is\s+wrong|you\s+are\s+not\s+listening)/u.test(normalized);
   const directedHostility = directInsult && !quotedOrPlayful;
