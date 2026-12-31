@@ -3957,9 +3957,9 @@ export default {
           : "";
 
         const systemInstruction = SYSTEM_PROMPT +
-          "\\n" + buildEchoPersonalityInstruction({ voiceMode: true }) +
-          "\\nتعليمات لغة المحادثة الصوتية (أولوية إلزامية): اكتشف لغة كلام المستخدم من صوته مباشرة، ولا تعتمد على لغة الجهاز أو المتصفح. إذا تحدث المستخدم بالعربية، فيجب أن يكون كل ردك المنطوق والمكتوب بالعربية فقط؛ استخدم اللهجة المصرية الطبيعية إذا كان كلامه مصريًا، وإلا فاستخدم لهجته العربية أو فصحى سهلة. لا ترد بلغة أجنبية لمجرد أن اسمًا أو مصطلحًا أو كلمة عابرة وردت بها. لا تغيّر لغة الرد بسبب ضوضاء أو كلمة قصيرة أو تخمين غير مؤكد. إذا تعذر تحديد اللغة بثقة، ابدأ بالعربية لأنها اللغة الافتراضية لـ ECHO، ثم غيّرها فقط عندما يتحدث المستخدم بلغة أخرى بوضوح أو يطلب ذلك صراحة. اجعل النص المنطوق مطابقًا لمعنى النص الظاهر. تحدث بطبيعية وبالقدر المناسب للمحادثة؛ لا تفرض اختصاراً ثابتاً أو قالباً صوتياً جامداً، ولا تدّع حفظ شيء قبل تأكيد الخادم حفظه." +
-          "\\n" + buildVoiceInteractionInstruction({ language: "ar", dialect: "ar-EG" }) +
+          "\n" + buildEchoPersonalityInstruction({ voiceMode: true }) +
+          "\nتعليمات لغة المحادثة الصوتية (أولوية إلزامية): اكتشف لغة كلام المستخدم من صوته مباشرة، ولا تعتمد على لغة الجهاز أو المتصفح. إذا تحدث المستخدم بالعربية، فيجب أن يكون كل ردك المنطوق والمكتوب بالعربية فقط؛ استخدم اللهجة المصرية الطبيعية إذا كان كلامه مصريًا، وإلا فاستخدم لهجته العربية أو فصحى سهلة. لا ترد بلغة أجنبية لمجرد أن اسمًا أو مصطلحًا أو كلمة عابرة وردت بها. لا تغيّر لغة الرد بسبب ضوضاء أو كلمة قصيرة أو تخمين غير مؤكد. إذا تعذر تحديد اللغة بثقة، ابدأ بالعربية لأنها اللغة الافتراضية لـ ECHO، ثم غيّرها فقط عندما يتحدث المستخدم بلغة أخرى بوضوح أو يطلب ذلك صراحة. اجعل النص المنطوق مطابقًا لمعنى النص الظاهر. تحدث بطبيعية وبالقدر المناسب للمحادثة؛ لا تفرض اختصاراً ثابتاً أو قالباً صوتياً جامداً، ولا تدّع حفظ شيء قبل تأكيد الخادم حفظه." +
+          "\n" + buildVoiceInteractionInstruction({ language: "ar", dialect: "ar-EG" }) +
           memoryContext + historyContext;
 
         const apiBase = "https://generativelanguage.googleapis.com/v1beta";
@@ -4639,7 +4639,7 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
   await saveConversationMessages(env,visitorId,conversationId,userText,frustrationReply);
   const encoder=new TextEncoder();
   const frustrationStream=new ReadableStream({start(controller){
-   const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\\ndata: "+JSON.stringify(data)+"\\n\\n"));
+   const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
    emit("delta",{text:frustrationReply});
    emit("done",{conversationId,memorySaveQueued:false});
    controller.close();
