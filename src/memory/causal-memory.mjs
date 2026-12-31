@@ -34,6 +34,13 @@ function projectKeys(memory, node) {
 
 function extractClaim(memory) {
   const content = String(memory.content || "").slice(0, 600);
+  const ledTo = content.match(/(?:أدى|ادت|أدّى)\\s+([^.!?؛،]{2,100})\\s+إلى\\s+([^.!?؛،]{4,180})/iu);
+  if (ledTo) return {
+    kind: "explicit_causal_statement",
+    cause: clean(ledTo[1]),
+    effect: clean(ledTo[2]),
+    evidence: "أدى ... إلى"
+  };
   for (const rule of CAUSE_PATTERNS) {
     const match = content.match(rule.regex);
     if (!match) continue;
@@ -83,7 +90,7 @@ export function buildCausalMemoryGraph(memories, graph, {
     const ranked = candidates.map(memory => {
       const keys = projectKeys(memory, nodeMap.get(String(memory.id)));
       const sameProject = claim.projectKeys.length && keys.some(key => claim.projectKeys.includes(key));
-      const score = Math.max(overlap(memory.content, claim.cause), overlap(memory.content, claim.effect));
+      const score = overlap(memory.content, claim.cause);
       return { memory, score, sameProject: Boolean(sameProject) };
     }).filter(item => item.score >= minLinkOverlap && (item.sameProject || !claim.projectKeys.length))
       .sort((a, b) => b.score - a.score)
