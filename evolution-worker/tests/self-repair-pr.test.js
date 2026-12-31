@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import {
   validateSelfRepairDiagnostic,
-  validateSelfRepairEdit
+  validateSelfRepairEdit,
+  createSelfRepairPullRequest,
+  getSelfRepairPullRequestStatus
 } from "../src/self-repair-pr.js";
 
 function diagnostic(overrides = {}) {
@@ -92,4 +95,109 @@ test("rejects ambiguous source matches and database mutations", () => {
     after: "await db.prepare('DELETE FROM users').run();",
     reason: "A reason."
   }, before));
+});
+
+
+test("creates a draft repair PR without merging or deploying", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const source = "const MAX_ROUTE = 96;\nconst MAX_ERROR = 500;\n";
+  const baseSha = "a".repeat(40);
+  const fileSha = "b".repeat(40);
+  const commitSha = "c".repeat(40);
+  const headSha = "d".repeat(40);
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || "GET";
+    const parsed = new URL(url);
+    calls.push({ method, path: parsed.pathname, body: init.body ? JSON.parse(init.body) : null });
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+      return new Response(JSON.stringify({
+        type: "file",
+        content: Buffer.from(source, "utf8").toString("base64"),
+        sha: fileSha
+      }), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.endsWith("/git/ref/heads/cloudflare-dashboard-build")) {
+      return new Response(JSON.stringify({ object: { sha: baseSha } }), { status: 200 });
+    }
+    if (method === "POST" && parsed.pathname.endsWith("/git/refs")) {
+      return new Response(JSON.stringify({ ref: "refs/heads/echo-self-repair/test" }), { status: 201 });
+    }
+    if (method === "PUT" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+      return new Response(JSON.stringify({ commit: { sha: commitSha } }), { status: 200 });
+    }
+    if (method === "POST" && parsed.pathname.endsWith("/pulls")) {
+      return new Response(JSON.stringify({
+        number: 123,
+        html_url: "https://github.com/ECHOAIII/ECHO-PUBLIC/pull/123"
+      }), { status: 201 });
+    }
+    throw new Error("Unexpected mocked GitHub request: " + method + " " + parsed.pathname);
+  };
+  try {
+    const result = await createSelfRepairPullRequest({
+      GITHUB_TOKEN: "test-token",
+      AI: {
+        async run() {
+          return { response: JSON.stringify({
+            path: "src/brain/self-improvement-engine.mjs",
+            before: "const MAX_ROUTE = 96;",
+            after: "const MAX_ROUTE = 100;",
+            reason: "Align the route bound with the documented maximum."
+          }) };
+        }
+      }
+    }, {
+      diagnostic: diagnostic()
+    });
+    assert.equal(result.accepted, true);
+    assert.equal(result.mode, "draft_pull_request");
+    assert.equal(result.pullRequestNumber, 123);
+    assert.equal(result.autoMerge, false);
+    assert.equal(result.autoDeploy, false);
+    assert.equal(result.databaseChangesAllowed, false);
+    const prCall = calls.find(item => item.method === "POST" && item.path.endsWith("/pulls"));
+    assert.equal(prCall.body.draft, true);
+    assert.equal(prCall.body.base, "cloudflare-dashboard-build");
+    assert.match(prCall.body.head, /^echo-self-repair\//);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("reports PR checks separately from symptom verification", async () => {
+  const originalFetch = globalThis.fetch;
+  const sha = "e".repeat(40);
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/pulls/123")) {
+      return new Response(JSON.stringify({
+        html_url: "https://github.com/ECHOAIII/ECHO-PUBLIC/pull/123",
+        head: {
+          ref: "echo-self-repair/inc_test",
+          sha,
+          repo: { full_name: "ECHOAIII/ECHO-PUBLIC" }
+        },
+        base: {
+          ref: "cloudflare-dashboard-build",
+          repo: { full_name: "ECHOAIII/ECHO-PUBLIC" }
+        }
+      }), { status: 200 });
+    }
+    if (parsed.pathname.endsWith("/check-runs")) {
+      return new Response(JSON.stringify({
+        check_runs: [{ name: "validate-repair", status: "completed", conclusion: "success" }]
+      }), { status: 200 });
+    }
+    throw new Error("Unexpected mocked status request: " + parsed.pathname);
+  };
+  try {
+    const result = await getSelfRepairPullRequestStatus({ GITHUB_TOKEN: "test-token" }, 123);
+    assert.equal(result.status, "checks_passed");
+    assert.equal(result.checksPassed, true);
+    assert.equal(result.verified, false);
+    assert.equal(result.symptomResolution, "not_measured");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
