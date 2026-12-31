@@ -105,7 +105,7 @@ export function toAnthropicMessagesRequest({
   if (typeof model !== "string" || !model.trim()) throw new TypeError("EUMP model is required");
   const normalized = normalizeEumpMessages(messages);
   const system = normalized.filter(item => item.role === "system")
-    .map(item => item.content).join("\\n\\n").slice(0, 30000);
+    .map(item => item.content).join("\n\n").slice(0, 30000);
   const conversation = normalized.filter(item => item.role !== "system").map(item => ({
     role: item.role,
     content: item.content
@@ -116,7 +116,7 @@ export function toAnthropicMessagesRequest({
   const merged = [];
   for (const item of conversation) {
     const previous = merged[merged.length - 1];
-    if (previous?.role === item.role) previous.content += "\\n\\n" + item.content;
+    if (previous?.role === item.role) previous.content += "\n\n" + item.content;
     else merged.push({ ...item });
   }
   return {
