@@ -12,16 +12,16 @@ export function normalizeUserMessage(value = "") {
     .replace(/[ـ]/g, "")
     .replace(/[“”„]/g, '"')
     .replace(/[‘’]/g, "'")
-    .replace(/(.)\\1{2,}/gu, "$1$1")
-    .replace(/\\s+/g, " ")
+    .replace(/(.)\1{2,}/gu, "$1$1")
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_TEXT);
 }
 
 const patterns = [
-  ["correction", /(?:لا مش|مش قصدي|اقصد|قصدي|غلط|مش كده|مش ده|عد\\s*ل|صحح|بدل ذلك|actually|i meant|not that)/u],
-  ["continuation", /^(?:كمل|كمل بقى|تابع|استمر|كم\\s*ل|continue|go on|next|وبعدين|بعد كده)[.!؟?\\s]*$/u],
-  ["comparison", /(?:قارن|مقارنه|الفرق بين|ايهما افضل|انهي احسن|مميزات وعيوب|compare|versus|\\bvs\\b)/u],
+  ["correction", /(?:لا مش|مش قصدي|اقصد|قصدي|غلط|مش كده|مش ده|عد\s*ل|صحح|بدل ذلك|actually|i meant|not that)/u],
+  ["continuation", /^(?:كمل|كمل بقى|تابع|استمر|كم\s*ل|continue|go on|next|وبعدين|بعد كده)[.!؟?\s]*$/u],
+  ["comparison", /(?:قارن|مقارنه|الفرق بين|ايهما افضل|انهي احسن|مميزات وعيوب|compare|versus|\bvs\b)/u],
   ["explanation", /(?:اشرح|فهمني|وضح|يعني ايه|ما معنى|ازاي|كيف|ليه|لماذا|explain|what does|how does|why)/u],
   ["troubleshooting", /(?:مش شغال|مش بيشتغل|فيه مشكله|حل المشكله|اصلح|صلح|خطا|ايرور|error|bug|debug|not working|fails?)/u],
   ["creation", /(?:اعمل|انشئ|اكتب|صمم|ابني|طور|نفذ|ضيف|اضف|جهز|create|build|write|design|develop|implement|add)/u],
@@ -37,8 +37,8 @@ export function understandUserMessage(value = "") {
   const normalized = normalizeUserMessage(value);
   const signals = [];
   for (const [name, pattern] of patterns) if (pattern.test(normalized)) signals.push(name);
-  const question = /[؟?]/u.test(normalized) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)\\b/u.test(normalized);
-  const negation = /(?:مش|ليس|لا|مفيش|بدون|never|not|no)\\b/u.test(normalized);
+  const question = /[؟?]/u.test(normalized) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)\b/u.test(normalized);
+  const negation = /(?:مش|ليس|لا|مفيش|بدون|never|not|no)\b/u.test(normalized);
   const urgency = /(?:حالاً|فورا|بسرعه|مستعجل|دلوقتي|urgent|asap|right now)/u.test(normalized);
   const hasReference = /(?:ده|دي|دا|دول|هو|هي|هم|نفسه|نفسها|السابق|اللي فات|ذلك|هذا|it|that|them|same)/u.test(normalized);
   const multiRequest = /(?: وكمان | بالاضافه | وبعدها | ثم | also | and then | as well as )/u.test(" " + normalized + " ");
@@ -70,5 +70,5 @@ export function buildMessageUnderstandingInstruction(result) {
     "إذا كانت النية غير محسومة وكان اختلاف التفسير سيغيّر التنفيذ أو النتيجة، اسأل سؤالاً واحداً محدداً؛ وإلا تابع بأقرب تفسير معقول واذكر الافتراض عند الحاجة.",
     "لا تعتبر أخطاء الإملاء أو اللهجة المصرية أو اختصارات الكتابة دليلاً على ضعف المعنى، ولا تطلب من المستخدم إعادة صياغة رسالة مفهومة."
   ];
-  return lines.join("\\n");
+  return lines.join("\n");
 }
