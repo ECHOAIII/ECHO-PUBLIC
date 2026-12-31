@@ -15,6 +15,7 @@ const ambiguous={identity:"ECHO",goals:[
 ]};
 const unclear=evaluateInitiative({state:ambiguous,userText:"اكمل",now});
 assert.equal(unclear.continuationGoal,null);
+assert.equal(unclear.selectedGoals.length,2);
 assert.ok(unclear.instruction.includes("عدة أهداف نشطة"));
 const chosen=evaluateInitiative({state:ambiguous,userText:"كمل تطوير ECHO",now});
 assert.equal(chosen.continuationGoal.title,"تطوير ECHO");
@@ -30,6 +31,11 @@ const blocked=evaluateInitiative({
 });
 assert.equal(blocked.blockedTask.taskId,"task-1");
 assert.ok(blocked.instruction.includes("deploy failed"));
+
+const unrelated=evaluateInitiative({state:recent,userText:"ما عاصمة فرنسا؟",now});
+assert.equal(unrelated.mode,"observe");
+assert.equal(unrelated.instruction,"");
+assert.equal(unrelated.needsReviewGoals.length,0);
 
 const noGoals=evaluateInitiative({state:null,userText:"اكمل",now});
 assert.equal(noGoals.mode,"inactive");
