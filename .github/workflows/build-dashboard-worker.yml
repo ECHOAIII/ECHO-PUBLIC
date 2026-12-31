@@ -116,6 +116,9 @@ jobs:
       - name: Test brain orchestrator
         run: node scripts/test-brain-orchestrator.mjs
 
+      - name: Test bounded multi-step planning and task runtime
+        run: node scripts/test-task-runtime.mjs
+
       - name: Test persistent ECHO entity lifecycle
         run: node scripts/test-entity-lifecycle.mjs
 
