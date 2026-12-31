@@ -4022,9 +4022,10 @@ async function retrieveRelevantMemories({
     }
   }
   const ranked = rankMemories(source, query, queryVector, limit);
+  const graphMemories = rankMemories(source, query, queryVector, 40);
   return {
     memories: ranked,
-    graphMemories: ranked.slice(0, 40),
+    graphMemories,
     method: queryVector ? "hybrid" : "keyword",
     embedded
   };
@@ -4049,7 +4050,9 @@ var UPDATE_MARKERS = [
   "instead"
 ];
 var MAX_NODES = 100;
-var MAX_EDGES = 40;
+var MAX_EDGES = 60;
+var ENTITY_MARKERS = /(?:مشروع|منصة|تطبيق|نظام|شركة|جامعة|مبادرة|هدف|project|platform|app|system|company|university|goal)\s+([\p{L}A-Za-z0-9][\p{L}A-Za-z0-9._-]{1,40})/giu;
+var ENTITY_STOP_WORDS = /* @__PURE__ */ new Set(["\u062A\u0637\u0648\u064A\u0631", "\u0628\u0646\u0627\u0621", "\u0639\u0645\u0644", "\u062C\u062F\u064A\u062F", "\u0642\u062F\u064A\u0645", "\u0643\u0628\u064A\u0631", "\u0635\u063A\u064A\u0631", "\u062E\u0627\u0635", "\u0639\u0627\u0645", "the", "new", "old", "my", "our", "your", "software", "development", "system"]);
 function tokenSet(content) {
   return new Set(tokenizeMemoryText(content));
 }
@@ -4059,6 +4062,19 @@ function overlapRatio(left, right) {
   for (const token of left) if (right.has(token)) shared++;
   return shared / Math.max(1, Math.min(left.size, right.size));
 }
+function extractNamedEntities(content) {
+  const value = String(content || "").normalize("NFKC");
+  const entities = /* @__PURE__ */ new Set();
+  for (const match of value.matchAll(ENTITY_MARKERS)) {
+    const entity = String(match[1] || "").trim().toLowerCase();
+    if (entity.length >= 2 && !ENTITY_STOP_WORDS.has(entity)) entities.add(entity);
+  }
+  for (const match of value.matchAll(/\b[A-Z][A-Za-z0-9._-]{1,30}\b/g)) {
+    const entity = String(match[0]).toLowerCase();
+    if (!ENTITY_STOP_WORDS.has(entity)) entities.add(entity);
+  }
+  return [...entities].slice(0, 12);
+}
 function hasNegation(content) {
   const words = String(content || "").toLowerCase().match(/[\p{L}]+/gu) || [];
   return words.some((word) => NEGATION.has(word));
@@ -4067,8 +4083,8 @@ function hasUpdateMarker(content) {
   const value = String(content || "").toLowerCase();
   return UPDATE_MARKERS.some((marker) => value.includes(marker));
 }
-function relationFor(left, right, lexical, semantic) {
-  const related = semantic !== null ? semantic >= 0.76 || semantic >= 0.66 && lexical >= 0.24 : lexical >= 0.34;
+function relationFor(left, right, lexical, semantic, sharedEntities = []) {
+  const related = sharedEntities.length > 0 || (semantic !== null ? semantic >= 0.76 || semantic >= 0.66 && lexical >= 0.24 : lexical >= 0.34);
   if (!related) return null;
   const leftNegated = hasNegation(left.content);
   const rightNegated = hasNegation(right.content);
@@ -4086,6 +4102,14 @@ function relationFor(left, right, lexical, semantic) {
       warning: "\u0642\u062F \u062A\u0643\u0648\u0646 \u0625\u062D\u062F\u0649 \u0627\u0644\u0630\u0643\u0631\u064A\u0627\u062A \u062A\u062D\u062F\u064A\u062B\u064B\u0627 \u0644\u0644\u0623\u062E\u0631\u0649"
     };
   }
+  if (sharedEntities.length) {
+    return {
+      type: "same_entity",
+      confidence: 0.88,
+      warning: "\u064A\u0634\u064A\u0631 \u0627\u0644\u0646\u0635\u0627\u0646 \u0625\u0644\u0649 \u0643\u064A\u0627\u0646 \u0645\u0633\u0645\u0649 \u0645\u0634\u062A\u0631\u0643",
+      sharedEntities
+    };
+  }
   return {
     type: "related",
     confidence: semantic === null ? Math.min(0.8, 0.5 + lexical * 0.4) : Math.min(0.95, semantic),
@@ -4098,7 +4122,8 @@ function buildMemoryKnowledgeGraph(memories, { maxEdges = MAX_EDGES } = {}) {
     content: String(item.content).slice(0, 500),
     category: String(item.category || "general"),
     created_at: item.created_at || null,
-    embedding: item.embedding || null
+    embedding: item.embedding || null,
+    entities: extractNamedEntities(item.content)
   }));
   const edges = [];
   for (let i = 0; i < nodes.length && edges.length < Math.min(MAX_EDGES, Math.max(1, Number(maxEdges) || MAX_EDGES)); i++) {
@@ -4107,19 +4132,25 @@ function buildMemoryKnowledgeGraph(memories, { maxEdges = MAX_EDGES } = {}) {
       const right = nodes[j];
       const lexical = overlapRatio(tokenSet(left.content), tokenSet(right.content));
       const semantic = left.embedding && right.embedding ? cosineSimilarity(left.embedding, right.embedding) : null;
-      const relation = relationFor(left, right, lexical, semantic);
+      const sharedEntities = left.entities.filter((entity) => right.entities.includes(entity));
+      const relation = relationFor(left, right, lexical, semantic, sharedEntities);
       if (!relation) continue;
       edges.push({
         source: left.id,
         target: right.id,
         type: relation.type,
         confidence: Number(relation.confidence.toFixed(3)),
-        warning: relation.warning
+        warning: relation.warning,
+        sharedEntities: relation.sharedEntities || []
       });
     }
   }
   return {
     nodes: nodes.map(({ embedding, ...node }) => node),
+    entityIndex: Object.fromEntries([...new Set(nodes.flatMap((node) => node.entities))].map((entity) => [
+      entity,
+      nodes.filter((node) => node.entities.includes(entity)).map((node) => node.id)
+    ]).filter(([, ids]) => ids.length > 1)),
     edges,
     possibleConflicts: edges.filter((edge) => edge.type === "possible_conflict"),
     possibleUpdates: edges.filter((edge) => edge.type === "possible_update")
@@ -4135,8 +4166,9 @@ function formatMemoryGraphContext(graph, selectedMemories, { maxRelations = 6 } 
     const left = nodeById.get(edge.source);
     const right = nodeById.get(edge.target);
     if (!left || !right) return "";
-    const label = edge.type === "possible_conflict" ? "\u0627\u062D\u062A\u0645\u0627\u0644 \u062A\u0639\u0627\u0631\u0636" : edge.type === "possible_update" ? "\u0627\u062D\u062A\u0645\u0627\u0644 \u062A\u062D\u062F\u064A\u062B" : "\u0627\u0631\u062A\u0628\u0627\u0637 \u0645\u0648\u0636\u0648\u0639\u064A";
-    return `- [${label}] \u0630\u0643\u0631\u0649 (${edge.source}): ${left.content} | \u0630\u0643\u0631\u0649 (${edge.target}): ${right.content}`;
+    const label = edge.type === "possible_conflict" ? "\u0627\u062D\u062A\u0645\u0627\u0644 \u062A\u0639\u0627\u0631\u0636" : edge.type === "possible_update" ? "\u0627\u062D\u062A\u0645\u0627\u0644 \u062A\u062D\u062F\u064A\u062B" : edge.type === "same_entity" ? "\u0643\u064A\u0627\u0646 \u0645\u0634\u062A\u0631\u0643" : "\u0627\u0631\u062A\u0628\u0627\u0637 \u0645\u0648\u0636\u0648\u0639\u064A";
+    const entityNote = Array.isArray(edge.sharedEntities) && edge.sharedEntities.length ? "\u061B \u0627\u0644\u0643\u064A\u0627\u0646: " + edge.sharedEntities.join("\u060C ") : "";
+    return `- [${label}${entityNote}] \u0630\u0643\u0631\u0649 (${edge.source}): ${left.content} | \u0630\u0643\u0631\u0649 (${edge.target}): ${right.content}`;
   }).filter(Boolean);
   return lines.length ? "\n\n\u0631\u0648\u0627\u0628\u0637 \u0645\u0633\u062A\u0646\u062A\u062C\u0629 \u0645\u0624\u0642\u062A\u064B\u0627 \u0628\u064A\u0646 \u0627\u0644\u0630\u0643\u0631\u064A\u0627\u062A (\u0644\u064A\u0633\u062A \u062D\u0642\u0627\u0626\u0642 \u0645\u0624\u0643\u062F\u0629 \u0648\u0644\u0627 \u062A\u063A\u064A\u0651\u0631 \u0623\u064A \u0630\u0643\u0631\u0649):\n" + lines.join("\n") + "\n\u0625\u0630\u0627 \u0638\u0647\u0631 \u062A\u0639\u0627\u0631\u0636 \u0645\u062D\u062A\u0645\u0644\u060C \u0627\u0630\u0643\u0631\u0647 \u0644\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u0635\u064A\u063A\u0629 \u0627\u062D\u062A\u0645\u0627\u0644\u064A\u0629 \u0648\u0627\u0637\u0644\u0628 \u062A\u0648\u0636\u064A\u062D\u064B\u0627 \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u062C\u0629. \u0644\u0627 \u062A\u0633\u062A\u0628\u062F\u0644 \u0623\u0648 \u062A\u062D\u0630\u0641 \u0630\u0643\u0631\u0649 \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627." : "";
 }
