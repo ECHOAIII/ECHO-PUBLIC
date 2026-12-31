@@ -66,7 +66,7 @@ const dynamicResearch=createDynamicTaskPlan({
 });
 assert.equal(dynamicResearch.schemaVersion,"1.2");
 assert.equal(dynamicResearch.strategy,"adaptive_request_specific_plan");
-assert.equal(dynamicResearch.planner.mode,"deterministic_signal_adaptive");
+assert.equal(dynamicResearch.planner.mode,"adaptive_signal_plus_model_refinement");
 assert.ok(dynamicResearch.steps.some(step=>step.key==="collect"&&step.capabilityAvailability==="available"));
 assert.ok(dynamicResearch.steps.some(step=>step.key==="cross_check"));
 assert.ok(dynamicResearch.steps.some(step=>step.key.startsWith("deliverable-")));
