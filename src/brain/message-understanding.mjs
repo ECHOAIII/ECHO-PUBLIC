@@ -43,9 +43,13 @@ export function understandUserMessage(value = "") {
   const hasReference = /(?:ده|دي|دا|دول|هو|هي|هم|نفسه|نفسها|السابق|اللي فات|ذلك|هذا|it|that|them|same)/u.test(normalized);
   const multiRequest = /(?: وكمان | بالاضافه | وبعدها | ثم | also | and then | as well as )/u.test(" " + normalized + " ");
   const primaryAct = signals[0] || (question ? "question" : "general_request");
+  const directedHostility = /(?:^|\\s)(?:تبا\\s+لك|تباً?\\s+لك|اللعنه\\s+عليك|يا\\s+(?:غبي|حمار|فاشل)|انت\\s+(?:غبي|فاشل)|ردك\\s+(?:زفت|سيئ|وحش)|كلامك\\s+(?:زفت|فارغ)|انت\\s+مش\\s+فاهم|مش\\s+بتفهم)(?:[.!؟،\\s]|$)/u.test(normalized);
+  const frustration = directedHostility || /(?:زهقت|اتخنقت|مستفز|مستفزه|ده\\s+كلام\\s+فارغ|مش\\s+معقول|انت\\s+مش\\s+بتسمع|مش\\s+بتفهمني|ضيعت\\s+وقتي|waste\\s+of\\s+time|this\\s+is\\s+wrong|you\\s+are\\s+not\\s+listening)/u.test(normalized);
+  const tone = { state: frustration ? "frustrated" : "neutral", directedAtAssistant: directedHostility };
   return {
     normalized,
     signals,
+    tone,
     primaryAct,
     question,
     negation,
@@ -118,6 +122,10 @@ export function buildMessageUnderstandingInstruction(result) {
     ...(result.shortFollowUp ? ["يبدو أن الرسالة متابعة قصيرة أو إحالة إلى شيء سابق؛ اربطها بالسياق الأقرب قبل تفسيرها كطلب مستقل."] : []),
     ...(result.negation ? ["انتبه للنفي والتصحيح: لا تقلب معنى الجملة ولا تتجاهل ما نفاه المستخدم."] : []),
     ...(result.urgency ? ["هناك إشارة استعجال؛ ابدأ بالنتيجة أو الإجراء المطلوب مباشرةً دون مقدمات طويلة."] : []),
+    ...(result.tone?.state === "frustrated" ? [
+      "تظهر في الرسالة علامة إحباط أو غضب. لا تتعامل معها كتحية أو مجاملة أو طلب تهنئة؛ اعترف بسبب الانزعاج الظاهر باختصار، وابقَ في موضوع المحادثة، ثم أصلح الخطأ أو اسأل عما يحتاج تصحيحاً.",
+      ...(result.tone.directedAtAssistant ? ["الغضب موجّه إلى المساعد على الأرجح: لا تجادل المستخدم ولا ترد بإهانة أو مزاح أو تبرير دفاعي. تحمّل مسؤولية الرد السابق إذا كان هو السبب، وقدم رداً هادئاً ومباشراً باللهجة نفسها."] : [])
+    ] : []),
     ...(result.question ? ["إذا كان السؤال يطلب معلومة، أجب عن السؤال نفسه قبل إضافة أي اقتراح."] : []),
     "إذا كانت النية غير محسومة وكان اختلاف التفسير سيغيّر التنفيذ أو النتيجة، اسأل سؤالاً واحداً محدداً؛ وإلا تابع بأقرب تفسير معقول واذكر الافتراض عند الحاجة.",
     "لا تعتبر أخطاء الإملاء أو اللهجة المصرية أو اختصارات الكتابة دليلاً على ضعف المعنى، ولا تطلب من المستخدم إعادة صياغة رسالة مفهومة."
