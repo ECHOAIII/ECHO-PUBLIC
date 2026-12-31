@@ -3600,8 +3600,11 @@ export default {
 
       // Authenticated, owner-session-scoped Evolution repair status.
       if (path === "/evolution/repair-status") {
-        const commitSha = url.searchParams.get("commitSha") || "";
-        const repairStatus = await fetchRepairStatusFromEvolution(env, commitSha);
+        const pullRequestValue = url.searchParams.get("pullRequestNumber");
+        const repairIdentifier = pullRequestValue !== null
+          ? { pullRequestNumber: Number(pullRequestValue) }
+          : url.searchParams.get("commitSha") || "";
+        const repairStatus = await fetchRepairStatusFromEvolution(env, repairIdentifier);
         const responseStatus = repairStatus.status === "invalid" ? 400
           : repairStatus.status === "unavailable" ? 503 : 200;
         return json({
