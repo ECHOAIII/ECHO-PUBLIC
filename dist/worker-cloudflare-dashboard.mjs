@@ -6145,7 +6145,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.45";
+var VERSION = "12.46";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -9670,6 +9670,8 @@ var worker_cloudflare_editor_default = {
           if (!plan) return plan;
           const step = plan.steps.find((item) => item.id === stepId);
           if (!step || step.status !== "pending") return plan;
+          const dependenciesReady2 = (step.dependsOn || []).every((id) => plan.steps.find((item) => item.id === id)?.status === "completed");
+          if (!dependenciesReady2) return plan;
           const started = transitionTaskStep(plan, stepId, "running");
           return transitionTaskStep(started, stepId, "completed", { result: typeof result === "string" ? result : JSON.stringify(result) });
         };
