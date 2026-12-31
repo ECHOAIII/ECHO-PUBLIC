@@ -21,6 +21,7 @@ import { calculateFromUserText } from "./src/brain/calculator.js";
 import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints, saveOwnedEntityState, getOwnedEntityState } from "./src/brain/task-store.js";
 import { advanceEntityLifecycle } from "./src/brain/entity-lifecycle.mjs";
 import { evaluateInitiative, shouldInspectTaskCheckpoint, buildInitiativeInstruction } from "./src/brain/initiative-engine.mjs";
+import { buildSelfImprovementPlan, toEvolutionDiagnostic } from "./src/brain/self-improvement-engine.mjs";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { buildResponseInstruction } from "./src/brain/response-policy.js";
 import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multilingual-proofreading-fifty.js";
@@ -536,7 +537,8 @@ async function reportErrorToEchoEvolution(env, details) {
     route: getSafeErrorRoute(details?.route),
     appVersion: VERSION,
     requestId: randomToken(12),
-    occurredAt: new Date().toISOString()
+    occurredAt: new Date().toISOString(),
+    ...(details?.diagnostic ? { diagnostic: toEvolutionDiagnostic(details.diagnostic) } : {})
   };
 
   const rawBody = JSON.stringify(report);
@@ -5035,13 +5037,19 @@ if (memoryConsent && cognitionPlan?.entity?.lifecycleState) {
 
       let evolutionRepair = null;
       if (status >= 500) {
+        const selfImprovementPlan = buildSelfImprovementPlan({
+          status,
+          route:path,
+          errorName:error?.name || "Error",
+          errorMessage:error?.message || ""
+        });
         let reportResult = null;
         try {
-          // Await this bounded five-second report so the current chat response
-          // can carry the accepted repair identifier back to the signed-in UI.
+          // Only bounded diagnostic codes are forwarded; raw exceptions and user content stay local.
           reportResult = await reportErrorToEchoEvolution(env, {
             status,
-            route: path
+            route: path,
+            diagnostic:selfImprovementPlan
           });
         } catch (reportError) {
           console.error("Evolution repair tracking failed:", reportError?.message || "Unknown error");
@@ -5052,6 +5060,7 @@ if (memoryConsent && cognitionPlan?.entity?.lifecycleState) {
           repairAccepted: reportResult?.repairAccepted === true,
           nextStep: typeof reportResult?.nextStep === "string" ? reportResult.nextStep : "report_unavailable",
           repairTracking: reportResult?.repairTracking || null,
+          selfImprovement: selfImprovementPlan,
           userNotice: typeof reportResult?.userNotice === "string"
             ? reportResult.userNotice
             : "تعذر إرسال تقرير العطل إلى Evolution؛ لا يوجد تأكيد على بدء الإصلاح أو حل المشكلة."
