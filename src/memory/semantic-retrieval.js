@@ -115,9 +115,12 @@ export async function retrieveRelevantMemories({
   }
 
   const ranked = rankMemories(source, query, queryVector, limit);
+  // Keep a wider, still relevance-ranked set for relationship discovery.
+  // The assistant receives only the smaller selected memory set as direct facts.
+  const graphMemories = rankMemories(source, query, queryVector, 40);
   return {
     memories: ranked,
-    graphMemories: ranked.slice(0, 40),
+    graphMemories,
     method: queryVector ? "hybrid" : "keyword",
     embedded
   };
