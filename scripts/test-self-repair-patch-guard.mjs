@@ -42,6 +42,12 @@ assert.equal(validateSelfRepairPatch({
 }).ok,false);
 
 assert.equal(validateSelfRepairPatch({
+ branch:"echo-self-repair/d1-write",
+ files:["src/brain/example.mjs"],
+ diff:"+await env.DB.prepare(\"UPDATE users SET role=?\").bind(role).run();"
+}).ok,false);
+
+assert.equal(validateSelfRepairPatch({
  branch:"echo-self-repair/schema",
  files:["src/brain/example.mjs"],
  diff:"+ALTER TABLE users ADD COLUMN admin INTEGER;"
