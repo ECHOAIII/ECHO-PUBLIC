@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac, webcrypto } from "node:crypto";
-import worker from "../worker-cloudflare-editor.js";
+import worker, { reportErrorToEchoEvolution } from "../worker-cloudflare-editor.js";
+import { buildSelfImprovementPlan } from "../src/brain/self-improvement-engine.mjs";
 import {
   extractRepairTracking,
   fetchRepairStatusFromEvolution,
@@ -52,6 +53,39 @@ const expectedSignature = createHmac("sha256", secret)
   .update(timestamp + "." + requestBody)
   .digest("hex");
 assert.equal(capturedRequest.headers.get("x-echo-signature"), expectedSignature);
+
+
+let capturedIncident = null;
+const incidentPlan = buildSelfImprovementPlan({
+  status:500,
+  route:"/chat?private=query",
+  errorName:"TypeError",
+  errorMessage:"sensitive-token-must-not-leak"
+});
+const reported = await reportErrorToEchoEvolution({
+  EVOLUTION_REPORT_URL:env.EVOLUTION_REPORT_URL,
+  EVOLUTION_INGEST_SECRET:secret,
+  EVOLUTION:{
+    async fetch(request) {
+      capturedIncident=request;
+      return new Response(JSON.stringify({ accepted:true, nextStep:"diagnosis_completed" }), {
+        status:200, headers:{"content-type":"application/json"}
+      });
+    }
+  }
+},{status:500,route:"/chat?private=query",diagnostic:incidentPlan});
+assert.equal(reported.accepted,true);
+const incidentBody=JSON.parse(await capturedIncident.clone().text());
+assert.equal(incidentBody.diagnostic.incidentCode,"APPLICATION_RUNTIME_ERROR");
+assert.equal(incidentBody.diagnostic.route,"/chat");
+assert.equal(incidentBody.diagnostic.databaseChangesAllowed,false);
+assert.equal(JSON.stringify(incidentBody).includes("sensitive-token-must-not-leak"),false);
+assert.equal(JSON.stringify(incidentBody).includes("private=query"),false);
+const incidentTimestamp=capturedIncident.headers.get("x-echo-timestamp");
+const incidentSignature=createHmac("sha256",secret)
+  .update(incidentTimestamp+"."+JSON.stringify(incidentBody))
+  .digest("hex");
+assert.equal(capturedIncident.headers.get("x-echo-signature"),incidentSignature);
 
 let networkCalls = 0;
 const invalid = await fetchRepairStatusFromEvolution({
