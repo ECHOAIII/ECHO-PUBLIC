@@ -60,6 +60,14 @@ export function buildTemporalMemoryTimeline(memories, graph, {
   const source = Array.isArray(memories) ? memories : [];
   const nodeMap = new Map((graph?.nodes || []).map(node => [String(node.id), node]));
   const selected = selectedIds ? new Set([...selectedIds].map(String)) : null;
+  if (selected && Array.isArray(graph?.edges)) {
+    for (const edge of graph.edges) {
+      if (selected.has(String(edge.source)) || selected.has(String(edge.target))) {
+        selected.add(String(edge.source));
+        selected.add(String(edge.target));
+      }
+    }
+  }
   const events = source
     .filter(memory => memory && memory.id !== undefined && String(memory.content || "").trim())
     .filter(memory => !selected || selected.has(String(memory.id)))
@@ -80,8 +88,6 @@ export function buildTemporalMemoryTimeline(memories, graph, {
         recordedAt,
         recordedTimestamp,
         eventDate,
-        timelineTimestamp: eventDate ? Date.parse(eventDate + "T00:00:00.000Z") : recordedTimestamp,
-        orderBasis: eventDate ? "explicit_event_date" : recordedTimestamp !== null ? "recorded_at" : "unknown",
         relativeCue,
         projectKeys: extractProjectKeys(content, node),
         temporalConfidence: eventDate ? 0.95 : recordedTimestamp !== null ? 0.65 : 0.25,
@@ -90,7 +96,7 @@ export function buildTemporalMemoryTimeline(memories, graph, {
     });
 
   events.sort((a, b) =>
-    (a.timelineTimestamp ?? Number.MIN_SAFE_INTEGER) - (b.timelineTimestamp ?? Number.MIN_SAFE_INTEGER) ||
+    (a.recordedTimestamp ?? Number.MIN_SAFE_INTEGER) - (b.recordedTimestamp ?? Number.MIN_SAFE_INTEGER) ||
     Number(a.id) - Number(b.id)
   );
 
@@ -108,13 +114,12 @@ export function buildTemporalMemoryTimeline(memories, graph, {
       const left = events.find(event => event.id === String(edge.source));
       const right = events.find(event => event.id === String(edge.target));
       if (!left || !right) return null;
-      const leftTime = left.timelineTimestamp;
-      const rightTime = right.timelineTimestamp;
+      const leftTime = left.recordedTimestamp;
+      const rightTime = right.recordedTimestamp;
       return {
         earlierId: leftTime !== null && rightTime !== null && leftTime > rightTime ? right.id : left.id,
         laterId: leftTime !== null && rightTime !== null && leftTime > rightTime ? left.id : right.id,
         type: edge.type,
-        orderBasis: left.orderBasis === "explicit_event_date" || right.orderBasis === "explicit_event_date" ? "event_date_or_recorded_date" : "recorded_at",
         confidence: Number(edge.confidence) || 0
       };
     }).filter(Boolean);
@@ -137,7 +142,7 @@ export function formatTemporalMemoryContext(timeline, selectedIds = null, { maxE
 
   const lines = events.map(event => {
     const recorded = event.recordedAt ? String(event.recordedAt).slice(0, 10) : "تاريخ التسجيل غير متاح";
-    const orderBasis = event.orderBasis === "explicit_event_date" ? "؛ ترتيب زمني حسب تاريخ حدث صريح" : "";
+    const orderBasis = "؛ ترتيب القائمة حسب تاريخ تسجيل الذكرى";
     const actual = event.eventDate ? `؛ تاريخ الحدث المذكور: ${event.eventDate}` : "";
     const relative = event.relativeCue ? `؛ إشارة زمنية بالنص: ${event.relativeCue}` : "";
     const projects = event.projectKeys.length ? `؛ الكيان/المشروع: ${event.projectKeys.join("، ")}` : "";
@@ -154,6 +159,6 @@ export function formatTemporalMemoryContext(timeline, selectedIds = null, { maxE
  
 التسلسل الزمني المستنتج من الذكريات (ميّز بين تاريخ التسجيل وتاريخ الحدث):
 ${lines.join("\n")}
-${transitions.length ? "علاقات التغيير المحتملة:\\n" + transitions.join("\\n") : ""}
+${transitions.length ? "علاقات التغيير المحتملة:\n" + transitions.join("\n") : ""}
 لا تستنتج أن خطة نُفذت أو أن قرارًا أُلغي لمجرد وجوده في ذكرى أحدث. إذا لم يكن الترتيب أو التاريخ واضحًا، صرّح بذلك واسأل المستخدم عند تأثيره على الإجابة.`.trim();
 }
