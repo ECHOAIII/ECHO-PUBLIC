@@ -408,6 +408,15 @@ export default {
       // The incoming protocol is validated against server-side constants.
       // Database, secrets, workflows, production Worker, merge, and deploy changes are excluded.
       if (Object.hasOwn(body, "diagnostic")) {
+        if (!Number.isInteger(report.status) || report.status < 500) {
+          return send({
+            service: "ECHO Evolution",
+            version: VERSION,
+            accepted: true,
+            repairAccepted: false,
+            nextStep: "self_repair_requires_server_error"
+          }, 200, origin);
+        }
         const proposal = await createSelfRepairPullRequest(env, { diagnostic: body.diagnostic });
         const repairTracking = proposal.accepted ? {
           pullRequestNumber: proposal.pullRequestNumber,
