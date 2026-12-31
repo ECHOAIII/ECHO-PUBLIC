@@ -129,7 +129,7 @@ jobs:
             if (!source.includes('id: "' + model + '"')) throw new Error("Missing managed model: " + model);
           }
           if (!source.includes("hasImagePayload")) throw new Error("Image-aware model routing is missing.");
-          const versionMatch = source.match(/const VERSION = "(\\d+)\\.(\\d+)";/);
+          const versionMatch = source.match(/const VERSION = "(\d+)\.(\d+)";/);
           const workerVersion = versionMatch
             ? { major: Number(versionMatch[1]), minor: Number(versionMatch[2]) }
             : null;
