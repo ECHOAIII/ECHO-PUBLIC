@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
-import { advanceEntityLifecycle, buildEntityLifecycleInstruction } from "../src/brain/entity-lifecycle.mjs";
+import { advanceEntityLifecycle, buildEntityLifecycleInstruction, extractGoalEvent } from "../src/brain/entity-lifecycle.mjs";
 import { planCognition, buildCognitionInstruction } from "../src/brain/orchestrator.js";
 import { saveOwnedEntityState, getOwnedEntityState } from "../src/brain/task-store.js";
+
+
+const goalCreate = extractGoalEvent("هدفي طويل المدى: تطوير ECHO ليصبح مساعدًا مستقلًا ومستمرًا");
+assert.equal(goalCreate.action,"create");
+const withGoal = advanceEntityLifecycle(null,{type:"turn_started",intent:"planning",goalEvent:goalCreate,at:"2026-12-31T20:00:00.000Z"});
+assert.equal(withGoal.goals.length,1);
+assert.equal(withGoal.goals[0].status,"active");
+assert.ok(buildEntityLifecycleInstruction(withGoal).includes("تطوير ECHO"));
+const pause = extractGoalEvent("أوقف الهدف: تطوير ECHO ليصبح مساعدًا مستقلًا ومستمرًا");
+assert.equal(pause.action,"pause");
+const paused = advanceEntityLifecycle(withGoal,{type:"turn_started",intent:"general_question",goalEvent:pause});
+assert.equal(paused.goals[0].status,"paused");
+const resume = extractGoalEvent("استأنف الهدف: تطوير ECHO ليصبح مساعدًا مستقلًا ومستمرًا");
+assert.equal(resume.action,"resume");
+const resumed = advanceEntityLifecycle(paused,{type:"turn_started",intent:"general_question",goalEvent:resume});
+assert.equal(resumed.goals[0].status,"active");
+const complete = extractGoalEvent("أنهيت الهدف: تطوير ECHO ليصبح مساعدًا مستقلًا ومستمرًا");
+const completed = advanceEntityLifecycle(resumed,{type:"turn_started",intent:"general_question",goalEvent:complete});
+assert.equal(completed.goals[0].status,"completed");
 
 const first = advanceEntityLifecycle(null,{type:"turn_started",intent:"planning",at:"2026-12-31T20:00:00.000Z"});
 assert.equal(first.identity,"ECHO");
@@ -26,6 +45,7 @@ const saved=await saveOwnedEntityState(env,"visitor-123",next);
 assert.equal(saved.saved,true);
 const loaded=await getOwnedEntityState(env,"visitor-123");
 assert.equal(loaded.turnCount,2);
+assert.equal(loaded.goals.length,0);
 assert.ok(calls[0].sql.includes("background_jobs"));
 assert.ok(calls[0].sql.includes("ON CONFLICT(job_id)"));
 assert.ok(!calls[0].sql.toLowerCase().includes("create table"));
