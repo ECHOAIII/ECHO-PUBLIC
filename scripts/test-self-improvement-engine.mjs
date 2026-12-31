@@ -32,6 +32,14 @@ assert.equal(unknown.autoPatchAllowed,false);
 const diagnostic=toEvolutionDiagnostic(timeout);
 assert.equal(diagnostic.route,"/chat");
 assert.equal(diagnostic.databaseChangesAllowed,false);
+assert.equal(diagnostic.repairProtocol.repository,"ECHOAIII/ECHO-PUBLIC");
+assert.equal(diagnostic.repairProtocol.baseBranch,"cloudflare-dashboard-build");
+assert.equal(diagnostic.repairProtocol.delivery,"draft_pull_request_only");
+assert.equal(diagnostic.repairProtocol.autoMerge,false);
+assert.equal(diagnostic.repairProtocol.autoDeploy,false);
+assert.equal(diagnostic.repairProtocol.databaseChangesAllowed,false);
+assert.ok(diagnostic.repairProtocol.allowedPaths.every(path=>!path.includes("database")));
+
 assert.equal(JSON.stringify(diagnostic).includes("SHOULD_NOT_LEAK"),false);
 assert.equal(JSON.stringify(diagnostic).includes("secret"),false);
 assert.equal(buildSelfImprovementPlan({status:401,route:"/auth",errorMessage:"private"}).eligible,false);
