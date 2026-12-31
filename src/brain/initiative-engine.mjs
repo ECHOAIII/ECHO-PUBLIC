@@ -1,14 +1,14 @@
-const CONTINUE_CUES = /(?:^|[\\s،,.!?])(?:اكمل|أكمل|كمل|كمّل|تابع|استمر|ابدأ|ابدا|ابدأ التنفيذ|الخطوه التاليه|الخطوة التالية|نكمل|continue|proceed|resume|next step)(?:$|[\\s،,.!?])/iu;
+const CONTINUE_CUES = /(?:^|[\s،,.!?])(?:اكمل|أكمل|كمل|كمّل|تابع|استمر|ابدأ|ابدا|ابدأ التنفيذ|الخطوه التاليه|الخطوة التالية|نكمل|continue|proceed|resume|next step)(?:$|[\s،,.!?])/iu;
 const REVIEW_CUES = /(?:راجع|مراجعه|مراجعة|اهدافي|أهدافي|الأهداف النشطه|الأهداف النشطة|ما الخطوه التاليه|ما الخطوة التالية|ايه الخطوه الجايه|إيه الخطوة الجاية|what next|review my goals|review goals)/iu;
 const STOP_WORDS = new Set(["الهدف","هدفي","هدف","تطوير","عمل","عمله","مشروع","نظام","منصة","برنامج","عايز","اريد","أريد","على","الى","إلى","من","في","مع","the","and","for","project","goal","build","make"]);
 const MAX_GOALS = 8;
 const MAX_TASK_ERRORS = 4;
 
 function clean(value, max=180) {
-  return String(value ?? "").replace(/[\\u0000-\\u001f\\u007f]/g," ").replace(/\\s+/g," ").trim().slice(0,max);
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);
 }
 function tokens(value) {
-  return [...new Set((String(value ?? "").toLowerCase().match(/[a-z0-9_]{3,}|[\\u0600-\\u06ff]{3,}/giu) || [])
+  return [...new Set((String(value ?? "").toLowerCase().match(/[a-z0-9_]{3,}|[\u0600-\u06ff]{3,}/giu) || [])
     .filter(token => !STOP_WORDS.has(token)))].slice(0,40);
 }
 function overlap(a,b) {
