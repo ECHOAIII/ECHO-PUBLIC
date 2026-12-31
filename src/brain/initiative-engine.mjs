@@ -46,7 +46,7 @@ export function evaluateInitiative({ state=null, userText="", lastTask=null, now
     continuationGoal:null, needsReviewGoals:[], blockedTask:null, instruction:""
   };
 
-  const needsReviewGoals=goals.filter(goal => {
+  const needsReviewGoals=(reviewRequested ? goals : []).filter(goal => {
     const age=ageDays(goal.updatedAt || goal.createdAt, now);
     return age !== null && age >= 7;
   }).map(goal=>({id:clean(goal.id,64),title:clean(goal.title,140),ageDays:Math.floor(ageDays(goal.updatedAt || goal.createdAt,now))}));
@@ -56,6 +56,7 @@ export function evaluateInitiative({ state=null, userText="", lastTask=null, now
   if(reviewRequested) selectedGoals=goals;
   else if(ranked[0]?.score >= 0.2) selectedGoals=[ranked[0].goal];
   else if(continuationRequested && goals.length===1) selectedGoals=[goals[0]];
+  else if(continuationRequested && goals.length>1) selectedGoals=goals;
 
   const continuationGoal=continuationRequested && selectedGoals.length===1 ? selectedGoals[0] : null;
   let blockedTask=null;
