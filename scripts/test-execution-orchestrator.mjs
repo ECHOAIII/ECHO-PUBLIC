@@ -19,7 +19,7 @@ const registry = {
     verify: value => value.sources.length > 0 && value.text.length > 0
   },
   file_reader: {
-    execute: async () => ({ files: 2, readable: true }),
+    execute: async () => { active++; peak = Math.max(peak, active); await new Promise(resolve => setTimeout(resolve, 15)); active--; return { files: 2, readable: true }; },
     verify: value => value.files === 2 && value.readable
   }
 };
@@ -65,7 +65,7 @@ assert.equal(recovery.replanned, true);
 assert.equal(recovery.plan.steps[0].status, "pending");
 assert.equal(recovery.plan.replans, 1);
 
-assert.throws(() => runTaskExecutionOrchestrator({
+await assert.rejects(() => runTaskExecutionOrchestrator({
   goal: "cycle",
   steps: [
     { id: "a", status: "pending", capability: "x", dependsOn: ["b"] },
