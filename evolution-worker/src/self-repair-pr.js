@@ -8,12 +8,12 @@ const MAX_CHANGED_LINES = 1200;
 
 function clean(value, max = 180) {
   return typeof value === "string"
-    ? value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, max)
+    ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max)
     : "";
 }
 
 function decodeBase64Utf8(value) {
-  const binary = atob(String(value || "").replace(/\\s/g, ""));
+  const binary = atob(String(value || "").replace(/\s/g, ""));
   const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
@@ -52,8 +52,8 @@ async function github(env, path, options = {}) {
 
 function parseModelObject(raw) {
   const text = String(raw || "").trim()
-    .replace(/^\x60{3}(?:json)?\\s*/i, "")
-    .replace(/\\s*\x60{3}$/i, "");
+    .replace(/^\x60{3}(?:json)?\s*/i, "")
+    .replace(/\s*\x60{3}$/i, "");
   const first = text.indexOf("{");
   const last = text.lastIndexOf("}");
   if (first < 0 || last <= first) throw new Error("Model did not return a JSON object.");
@@ -119,20 +119,20 @@ export function validateSelfRepairEdit(candidate, source) {
     throw new Error("Repair match must be unique.");
   }
   const updated = source.slice(0, first) + after + source.slice(first + before.length);
-  const diff = "@@\\n-" + before + "\\n+" + after;
+  const diff = "@@\n-" + before + "\n+" + after;
   const diffBytes = new TextEncoder().encode(diff).length;
-  const changedLines = diff.split("\\n").filter(line =>
+  const changedLines = diff.split("\n").filter(line =>
     (line.startsWith("+") && !line.startsWith("+++")) ||
     (line.startsWith("-") && !line.startsWith("---"))
   ).length;
   const forbidden = [
     /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
-    /(?:api[_-]?key|access[_-]?token|client[_-]?secret)\\s*[:=]\\s*["'][^"']{12,}/i,
-    /\\b(?:DROP|TRUNCATE)\\s+(?:TABLE|DATABASE)\\b/i,
-    /\\bALTER\\s+TABLE\\b/i,
-    /\\bCREATE\\s+TABLE\\b/i,
-    /\\b(?:INSERT\\s+INTO|DELETE\\s+FROM)\\b/i,
-    /\\.\\s*(?:run|exec|batch)\\s*\\(/i
+    /(?:api[_-]?key|access[_-]?token|client[_-]?secret)\s*[:=]\s*["'][^"']{12,}/i,
+    /\b(?:DROP|TRUNCATE)\s+(?:TABLE|DATABASE)\b/i,
+    /\bALTER\s+TABLE\b/i,
+    /\bCREATE\s+TABLE\b/i,
+    /\b(?:INSERT\s+INTO|DELETE\s+FROM)\b/i,
+    /\.\s*(?:run|exec|batch)\s*\(/i
   ];
   if (forbidden.some(pattern => pattern.test(diff))) {
     throw new Error("Database or secret mutation detected.");
@@ -168,7 +168,7 @@ export async function createSelfRepairPullRequest(env, input) {
     "If no safe, justified change exists, return empty path/before/after and reason 'No safe change'.",
     "DIAGNOSTIC: " + JSON.stringify(checked.diagnostic),
     "SOURCE: " + source
-  ].join("\\n");
+  ].join("\n");
 
   const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
     messages: [
@@ -236,7 +236,7 @@ export async function createSelfRepairPullRequest(env, input) {
           "- Required PR validation must pass before human review.",
           "",
           "The original symptom remains unverified until independently reproduced and checked."
-        ].join("\\n")
+        ].join("\n")
       })
     });
     if (!Number.isInteger(pull.number) || typeof pull.html_url !== "string") {
