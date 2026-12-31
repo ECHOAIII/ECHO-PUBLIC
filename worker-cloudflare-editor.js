@@ -15,7 +15,8 @@ import { buildEvidenceLedger, buildEvidenceInstruction } from "./src/brain/evide
 import { buildAdaptiveHybridStackInstruction } from "./src/brain/adaptive-hybrid-stack.js";
 import { createTaskPlan, buildTaskExecutionInstruction, transitionTaskStep } from "./src/brain/task-runtime.js";
 import { calculateFromUserText } from "./src/brain/calculator.js";
-import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints } from "./src/brain/task-store.js";
+import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints, saveOwnedEntityState, getOwnedEntityState } from "./src/brain/task-store.js";
+import { advanceEntityLifecycle } from "./src/brain/entity-lifecycle.mjs";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { buildResponseInstruction } from "./src/brain/response-policy.js";
 import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multilingual-proofreading-fifty.js";
@@ -4329,6 +4330,14 @@ if (path === "/tasks") {
         const socialConversation = body.webSearch === true ? false : isConversationalMessage(userText);
         const webSearchEnabled = body.webSearch === false ? false : body.webSearch === true || (!socialConversation && shouldSearchWeb(userText));
 
+        // Restore only owner-scoped operational state when memory consent is enabled.
+        // This state contains no message text and uses the existing background_jobs table.
+        let priorEntityState = null;
+        if (memoryConsent) {
+          try { priorEntityState = await getOwnedEntityState(env, visitorId); }
+          catch (stateError) { console.warn("ECHO lifecycle restore skipped:", String(stateError?.message || stateError).slice(0,160)); }
+        }
+
         const cognitionPlan = planCognition({
           text: userText,
           voiceMode: body.voiceMode === true,
@@ -4338,6 +4347,7 @@ if (path === "/tasks") {
           webSearchRequested: webSearchEnabled,
           socialConversation,
           conversationKind,
+          priorEntityState,
           imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
@@ -4735,6 +4745,22 @@ if (taskPlan) {
     taskCheckpointSaved = true;
   } catch (taskError) {
     console.warn("ECHO task checkpoint was not saved:", String(taskError?.message || taskError).slice(0, 180));
+  }
+}
+// Persist ECHO's operational lifecycle after a successful response. No message text is retained.
+let entityStateSaved = false;
+if (memoryConsent && cognitionPlan?.entity?.lifecycleState) {
+  try {
+    const lifecycleState = advanceEntityLifecycle(cognitionPlan.entity.lifecycleState, {
+      type: "turn_completed",
+      intent: cognitionPlan.intent,
+      taskId: taskPlan?.id || "",
+      outcome: taskPlan?.status === "failed" ? "task_failed_response_completed" : "response_completed"
+    });
+    const savedState = await saveOwnedEntityState(env, visitorId, lifecycleState);
+    entityStateSaved = savedState.saved === true;
+  } catch (stateError) {
+    console.warn("ECHO lifecycle state was not saved:", String(stateError?.message || stateError).slice(0,180));
   }
 }
 // Memory extraction is non-critical background work.
