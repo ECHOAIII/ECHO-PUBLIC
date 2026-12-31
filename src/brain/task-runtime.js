@@ -84,6 +84,8 @@ function normalizeStep(raw, index, priorIds = []) {
     key:clean(item.key || id,48),
     title:clean(item.title || item.description || "تنفيذ الخطوة",MAX_STEP_CHARS),
     capability:clean(item.capability || "",48) || null,
+    capabilityAvailability:clean(item.capabilityAvailability || "",24) || "unknown",
+    rationale:clean(item.rationale || "",MAX_STEP_CHARS),
     dependsOn:[...new Set(dependencies)],
     expectedOutput:clean(item.expectedOutput || "مخرج موثق لهذه الخطوة",MAX_STEP_CHARS),
     verificationCriterion:clean(item.verificationCriterion || "مطابقة المخرج مع المطلوب ودليل التنفيذ",MAX_STEP_CHARS),
@@ -197,12 +199,158 @@ export async function executeTaskPlan(plan,{handlers={},allowedCapabilities=[],a
   return current;
 }
 
+
+// Builds a request-specific plan from the actual task signals. No model call is
+// required: the planner stays deterministic, bounded, and cheap on simple turns.
+function explicitDeliverables(goal) {
+  const lines = String(goal || "").split(/\r?\n/);
+  const items = lines.map(line => line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+?)\s*$/)?.[1])
+    .filter(Boolean).map(value => clean(value,180)).filter(Boolean);
+  return [...new Set(items)].slice(0,3);
+}
+
+export function createDynamicTaskPlan({
+  goal,
+  intent="general_question",
+  taskId=null,
+  attachmentCount=0,
+  imageCount=0,
+  webSearchEnabled=false,
+  imageAnalysisAvailable=false,
+  explicitReview=false,
+  availableCapabilities=[]
+}={}) {
+  const kind = String(intent || "general_question");
+  const available = new Set(Array.isArray(availableCapabilities) ? availableCapabilities : []);
+  const can = capability => available.has(capability);
+  const steps = [];
+  const add = (key,title,capability,expectedOutput,verificationCriterion,rationale="") => {
+    if (steps.length >= MAX_STEPS) return;
+    steps.push({
+      key,title,capability:capability || null,
+      capabilityAvailability:capability ? (can(capability) ? "available" : "unavailable") : "not_required",
+      expectedOutput,verificationCriterion,rationale
+    });
+  };
+  const deliverables = explicitDeliverables(goal);
+  const hasFiles = Number(attachmentCount) > 0;
+  const hasImages = Number(imageCount) > 0;
+
+  if (kind === "research") {
+    add("scope","تحديد سؤال البحث ونطاقه",null,"سؤال ونطاق محددان","هل يطابق النطاق طلب المستخدم؟");
+    add("collect","جمع الأدلة والمصادر", "web_search","مصادر ونتائج بحث فعلية","هل توجد نتائج ومصادر قابلة للتحقق؟");
+    add("evaluate","تقييم موثوقية وحداثة الأدلة","web_search","تقييم المصادر وحدودها","هل تم فصل الحقائق عن الاستنتاجات؟");
+    add("synthesize","مقارنة الأدلة وصياغة النتائج","model_reasoning","نتائج مدعومة بالمصادر","هل كل نتيجة مرتبطة بدليل؟");
+    if (explicitReview) add("cross_check","مراجعة التناقضات والفجوات","model_reasoning","مراجعة مستقلة","هل تم فحص الادعاءات المتعارضة؟");
+    add("report","عرض النتائج والمصادر والقيود",null,"إجابة موثقة","هل تظهر المصادر والقيود بوضوح؟");
+  } else if (kind === "file_analysis") {
+    add("inspect","فحص الملفات وأنواعها وحالة القراءة","file_reader","قائمة ملفات وحالة استخراجها","هل فُحص كل ملف دون افتراض محتواه؟");
+    add("extract","استخراج المحتوى القابل للقراءة","file_reader","محتوى مستخرج مع فجواته","هل تم توضيح الأجزاء غير المقروءة؟");
+    add("analyze","تحليل المحتوى وفق سؤال المستخدم","model_reasoning","نتائج مرتبطة بمحتوى الملفات","هل كل نتيجة مستندة إلى نص مستخرج؟");
+    add("verify","مطابقة النتائج مع المحتوى الأصلي المستخرج","model_reasoning","نتائج تحقق أو اختلافات","هل يمكن تتبع النتائج إلى الملف؟");
+    if (explicitReview) add("cross_check","مراجعة الاستنتاجات والاستثناءات","model_reasoning","مراجعة مستقلة","هل تم فحص الحالات المخالفة؟");
+    add("report","عرض التحليل وحدود الاستخراج",null,"ملخص واضح","هل ذُكرت حدود قراءة الملفات؟");
+  } else if (kind === "calculation") {
+    add("model","تحديد المعطيات والوحدات","model_reasoning","معطيات وتعبير حسابي","هل المعطيات والوحدات واضحة؟");
+    add("compute","الحساب باستخدام المحرك الآمن","calculator","قيمة محسوبة من المحرك","هل توجد نتيجة فعلية من المحرك؟");
+    add("verify","إعادة فحص الحساب والوحدات","calculator","نتيجة تحقق مستقلة","هل تطابقت إعادة الحساب والوحدات؟");
+    add("report","عرض النتيجة وطريقة الحساب",null,"نتيجة قابلة للمراجعة","هل تتطابق الإجابة مع ناتج المحرك؟");
+  } else if (kind === "software_development") {
+    add("requirements","تحويل الطلب إلى متطلبات وحدود","model_reasoning","متطلبات قابلة للفحص","هل حُدد ما يجب تغييره وما يجب حمايته؟");
+    add("inspect","فحص الملفات والبنية الحالية","repository_access","خريطة ملفات ونقاط دمج","هل تم فحص المصدر قبل التعديل؟");
+    add("implement","تنفيذ التغيير المحدد","repository_write","تغييرات محدودة","هل التغيير يحقق المطلوب دون آثار جانبية؟");
+    add("test","تشغيل الاختبارات ذات الصلة","test_runner","نتائج اختبارات فعلية","هل نجحت الاختبارات المطلوبة؟");
+    if (explicitReview) add("review","مراجعة الفروقات والأمان والتوافق","repository_access","نتيجة مراجعة","هل لا توجد تغييرات غير مقصودة؟");
+    add("report","عرض الملفات والتغييرات ونتائج التحقق",null,"تقرير وروابط","هل يميز التقرير بين التعديل والنشر؟");
+  } else if (kind === "planning") {
+    add("clarify","تحديد النتيجة والقيود","model_reasoning","هدف وحدود واضحة","هل الهدف قابل للتحقق؟");
+    add("decompose","تفكيك الهدف إلى مهام صغيرة","model_reasoning","قائمة مهام مستقلة","هل تغطي المهام المطلوب؟");
+    add("dependencies","ترتيب المهام واعتمادياتها","model_reasoning","خريطة اعتماديات","هل لا توجد تبعيات دائرية؟");
+    add("resources","مطابقة المهام مع الموارد المتاحة","capability_registry","خريطة قدرات متاحة وناقصة","هل كل قدرة متاحة فعلًا؟");
+    if (explicitReview) add("risk_review","مراجعة المخاطر والبدائل","model_reasoning","مخاطر وخيارات تخفيف","هل عولجت المخاطر الأساسية؟");
+    add("report","عرض الخطة ومعايير الإنجاز",null,"خطة قابلة للمتابعة","هل لكل مهمة مخرج ومعيار نجاح؟");
+  } else if (kind === "device_action") {
+    add("understand","تحديد الإجراء والجهاز المقصود","model_reasoning","إجراء محدد","هل الهدف والجهاز واضحان؟");
+    add("authorize","التحقق من التفويض والموافقة","device_control","حالة تفويض فعلية","هل توجد أداة وصلاحية وموافقة لازمة؟");
+    add("execute","تنفيذ الإجراء عبر وسيط جهاز مقيد","device_control","نتيجة من الجهاز","هل تم التنفيذ عبر وسيط مصرح؟");
+    add("verify","التحقق من الحالة بعد الإجراء","device_control","حالة فعلية بعد التنفيذ","هل تم التحقق من النتيجة؟");
+    add("report","توضيح ما تم وما تعذر",null,"تقرير صريح","هل يفرق التقرير بين المحاولة والتنفيذ؟");
+  } else if (kind === "image_understanding" || hasImages) {
+    add("inspect","فحص الصور المرفقة وجودتها","image_analysis","حالة الصور المتاحة","هل الصور وصلت ويمكن قراءتها؟");
+    add("analyze","تحليل العناصر الظاهرة","image_analysis","وصف وتحليل مستند للصورة","هل لا يتجاوز التحليل ما يظهر؟");
+    add("verify","مراجعة الاستنتاجات وحدود الرؤية","model_reasoning","نتيجة مراجعة","هل تم تمييز غير الواضح؟");
+    add("report","عرض التحليل والقيود",null,"إجابة واضحة","هل ذُكرت حدود الصورة؟");
+  } else if (kind === "deep_reasoning") {
+    add("frame","صياغة المسألة والافتراضات","model_reasoning","تعريف للمسألة","هل عُزلت الافتراضات؟");
+    add("reason","بناء الاستدلال خطوة بخطوة","model_reasoning","سلسلة استدلال مترابطة","هل كل خطوة تتبع من سابقتها؟");
+    add("challenge","اختبار الاستدلال بحالات مضادة","model_reasoning","اعتراضات واختبارات","هل تم البحث عن مثال ناقض؟");
+    add("verify","فحص الاتساق والنتيجة","model_reasoning","نتيجة مدققة","هل صمدت النتيجة أمام الفحص؟");
+    add("report","عرض النتيجة وحدودها",null,"إجابة مبررة","هل ذُكرت حدود الاستدلال؟");
+  } else {
+    add("understand","تحديد المطلوب والسياق","model_reasoning","صياغة واضحة للمطلوب","هل تم فهم السؤال دون افتراضات؟");
+    add("solve","إعداد إجابة مدعومة","model_reasoning","إجابة مرتبطة بالأدلة","هل كل معلومة مدعومة؟");
+    add("verify","فحص الاتساق والافتراضات","model_reasoning","مراجعة اتساق","هل لا توجد تناقضات؟");
+    add("report","عرض الإجابة وحدود اليقين",null,"إجابة نهائية","هل ذُكرت القيود المهمة؟");
+  }
+
+  // Explicit user bullet/numbered deliverables are preserved as separate
+  // checkpoints, within the global eight-step bound.
+  if (deliverables.length > 1 && steps.length < MAX_STEPS - 1) {
+    const insertAt = Math.max(1,steps.length - 1);
+    const extra = deliverables.slice(0,Math.min(3,MAX_STEPS - steps.length)).map((item,index)=>({
+      key:"deliverable-"+(index+1),
+      title:"إنجاز المطلوب الفرعي: "+item,
+      capability:"model_reasoning",
+      capabilityAvailability:can("model_reasoning") ? "available" : "unavailable",
+      expectedOutput:"نتيجة مستقلة للمطلوب الفرعي",
+      verificationCriterion:"مطابقة النتيجة للنص المحدد في المطلوب الفرعي",
+      rationale:"تم استخلاص هذه الخطوة من قائمة صريحة كتبها المستخدم."
+    }));
+    steps.splice(insertAt,0,...extra);
+  }
+
+  if (hasFiles && kind !== "file_analysis" && steps.length < MAX_STEPS) {
+    steps.splice(1,0,{
+      key:"attachment_context",title:"فحص سياق الملفات المرفقة",capability:"file_reader",
+      capabilityAvailability:can("file_reader") ? "available" : "unavailable",
+      expectedOutput:"ملفات مقروءة أو مواضع تعذر قراءتها",
+      verificationCriterion:"عدم نسبة معلومة إلى ملف لم يُقرأ",
+      rationale:"يوجد ملف مرفق في الطلب."
+    });
+  }
+
+  const plan = createTaskPlan({
+    goal,intent:kind,taskId,steps:steps.slice(0,MAX_STEPS),
+    maxRetries:DEFAULT_MAX_RETRIES
+  });
+  return {
+    ...plan,
+    intent:kind,
+    schemaVersion:"1.2",
+    strategy:"adaptive_request_specific_plan",
+    planner:{
+      mode:"deterministic_signal_adaptive",
+      signals:{
+        attachmentCount:Math.max(0,Math.min(20,Number(attachmentCount)||0)),
+        imageCount:Math.max(0,Math.min(10,Number(imageCount)||0)),
+        webSearchEnabled:webSearchEnabled===true,
+        explicitReview:explicitReview===true,
+        explicitDeliverables:deliverables.length
+      },
+      rationale:"اختير مسار الخطوات من نوع المهمة والملفات والصور والبحث وطلب المراجعة والقائمة الصريحة."
+    },
+    availableCapabilities:[...available].slice(0,20)
+  };
+}
+
 export function buildTaskExecutionInstruction(plan) {
   if (!plan || !Array.isArray(plan.steps)) return "";
   const lines = [
     "محرك التخطيط والتنفيذ متعدد الخطوات في ECHO:",
     "الهدف: "+clean(plan.goal,MAX_GOAL_CHARS),
     "الاستراتيجية: "+clean(plan.strategy || "bounded_sequential_with_dependency_checks",80),
+    "نوع المخطط: "+clean(plan.planner?.mode || "fixed_template",80),
+    ...(plan.planner?.rationale ? ["سبب اختيار الخطة: "+clean(plan.planner.rationale,MAX_STEP_CHARS)] : []),
     "هذه خطة تتبع وليست دليلاً على تنفيذ أي خطوة. لا تقل إن خطوة اكتملت إلا إذا كانت حالتها completed ونتيجتها موجودة.",
     "نفّذ ذهنيًا خطوات الفهم والتفكيك وتحديد الموارد، لكن لا تدّع استخدام أداة إلا إذا ظهر ناتجها الفعلي.",
     "لكل خطوة مخرج متوقع ومعيار تحقق؛ قارن الإجابة أو نتيجة الأداة بهما قبل إعلان النجاح.",
