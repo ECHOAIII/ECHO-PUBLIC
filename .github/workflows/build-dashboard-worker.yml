@@ -128,6 +128,9 @@ jobs:
       - name: Test explicit decision evolution
         run: node scripts/test-decision-evolution.mjs
 
+      - name: Test causal memory evidence boundaries
+        run: node scripts/test-causal-memory.mjs
+
       - name: Build single-file Worker
         run: node scripts/build-worker.mjs
 
