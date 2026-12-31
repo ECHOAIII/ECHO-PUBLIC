@@ -1,0 +1,40 @@
+name: Validate ECHO Evolution PR status bridge
+
+on:
+  pull_request:
+    branches:
+      - cloudflare-dashboard-build
+
+permissions:
+  contents: read
+
+jobs:
+  validate-status-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout proposed changes without write credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install isolated test dependency
+        run: npm install --no-save --package-lock=false --ignore-scripts @aws-sdk/client-s3@3.800.0
+
+      - name: Test Evolution repair tracking and authenticated status route
+        run: node scripts/test-evolution-repair-status.mjs
+
+      - name: Test self-improvement diagnostic protocol
+        run: node scripts/test-self-improvement-engine.mjs
+
+      - name: Test model routing regression suite
+        run: node scripts/test-model-router.mjs
+
+      - name: Build Worker bundle without deployment
+        run: node scripts/build-worker.mjs
