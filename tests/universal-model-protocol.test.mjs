@@ -5,7 +5,9 @@ import {
   toOpenAICompatibleRequest,
   fromOpenAICompatibleResponse,
   toGeminiGenerateContentRequest,
-  fromGeminiGenerateContentResponse
+  fromGeminiGenerateContentResponse,
+  toAnthropicMessagesRequest,
+  fromAnthropicMessagesResponse
 } from "../src/brain/universal-model-protocol.mjs";
 
 test("EUMP normalizes adjacent turns and preserves role order", () => {
@@ -46,5 +48,23 @@ test("EUMP translates system and assistant turns to Gemini roles", () => {
   assert.deepEqual(request.contents.map(item => item.role), ["user", "model", "user"]);
   assert.equal(fromGeminiGenerateContentResponse({
     candidates: [{ content: { parts: [{ text: "done" }] }, finishReason: "STOP" }]
+  }).content, "done");
+});
+
+test("EUMP translates system instructions to Anthropic messages", () => {
+  const request = toAnthropicMessagesRequest({
+    model: "claude-test",
+    messages: [
+      { role: "system", content: "be useful" },
+      { role: "user", content: "hello" },
+      { role: "assistant", content: "hi" },
+      { role: "user", content: "continue" }
+    ]
+  });
+  assert.equal(request.system, "be useful");
+  assert.deepEqual(request.messages.map(item => item.role), ["user", "assistant", "user"]);
+  assert.equal(fromAnthropicMessagesResponse({
+    content: [{ type: "text", text: "done" }],
+    stop_reason: "end_turn"
   }).content, "done");
 });
