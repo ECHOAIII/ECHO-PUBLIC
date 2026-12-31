@@ -329,7 +329,7 @@ export function createDynamicTaskPlan({
     schemaVersion:"1.2",
     strategy:"adaptive_request_specific_plan",
     planner:{
-      mode:"deterministic_signal_adaptive",
+      mode:"adaptive_signal_plus_model_refinement",
       signals:{
         attachmentCount:Math.max(0,Math.min(20,Number(attachmentCount)||0)),
         imageCount:Math.max(0,Math.min(10,Number(imageCount)||0)),
@@ -351,6 +351,7 @@ export function buildTaskExecutionInstruction(plan) {
     "الاستراتيجية: "+clean(plan.strategy || "bounded_sequential_with_dependency_checks",80),
     "نوع المخطط: "+clean(plan.planner?.mode || "fixed_template",80),
     ...(plan.planner?.rationale ? ["سبب اختيار الخطة: "+clean(plan.planner.rationale,MAX_STEP_CHARS)] : []),
+    "هذه خطة أولية مبنية على إشارات الطلب؛ خصص تسلسل التفكير والخطوات الفرعية بما يلائم نص المستخدم الفعلي، واحذف ما لا ينطبق وأضف ما يلزم داخل حدود الخطوات. لا تخترع أداة أو قدرة.",
     "هذه خطة تتبع وليست دليلاً على تنفيذ أي خطوة. لا تقل إن خطوة اكتملت إلا إذا كانت حالتها completed ونتيجتها موجودة.",
     "نفّذ ذهنيًا خطوات الفهم والتفكيك وتحديد الموارد، لكن لا تدّع استخدام أداة إلا إذا ظهر ناتجها الفعلي.",
     "لكل خطوة مخرج متوقع ومعيار تحقق؛ قارن الإجابة أو نتيجة الأداة بهما قبل إعلان النجاح.",
@@ -358,7 +359,7 @@ export function buildTaskExecutionInstruction(plan) {
     "المحاولات الآلية محدودة بمحاولة إصلاح إضافية واحدة كحد أقصى عند وجود معالج أداة مسجل؛ لا تكرر الفشل بلا تغيير.",
     "لا تنفذ إجراءات جهاز أو كتابة/حذف/إرسال خارجي أو تعديل قاعدة بيانات دون أداة مسجلة وصلاحية وموافقة صريحة عند الحاجة.",
     "الحالة الحالية: "+plan.status,
-    ...plan.steps.map(step=>"- ["+step.status+"] "+step.title+" | يعتمد على: "+((step.dependsOn||[]).join(", ")||"لا شيء")+" | المخرج: "+clean(step.expectedOutput,MAX_STEP_CHARS)+" | التحقق: "+clean(step.verificationCriterion,MAX_STEP_CHARS)+" | المحاولات: "+String(step.attempts||0))
+    ...plan.steps.map(step=>"- ["+step.status+"] "+step.title+" | يعتمد على: "+((step.dependsOn||[]).join(", ")||"لا شيء")+" | المخرج: "+clean(step.expectedOutput,MAX_STEP_CHARS)+" | التحقق: "+clean(step.verificationCriterion,MAX_STEP_CHARS)+" | القدرة: "+clean(step.capability || "لا تحتاج أداة",48)+" ("+clean(step.capabilityAvailability || "unknown",24)+") | المحاولات: "+String(step.attempts||0))
   ];
   return lines.join("\n");
 }
