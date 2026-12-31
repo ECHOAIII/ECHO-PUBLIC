@@ -77,8 +77,8 @@ export function understandUserMessage(value = "", options = {}) {
   const dialect = detectArabicDialect(value);
   const signals = [];
   for (const [name, pattern] of patterns) if (pattern.test(normalized)) signals.push(name);
-  const question = /[؟?]/u.test(normalized) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)\b/u.test(normalized);
-  const negation = /(?:مش|ليس|لا|مفيش|بدون|never|not|no)\b/u.test(normalized);
+  const question = /[؟?]/u.test(normalized) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)(?=$|[^\\p{L}\\p{N}])/u.test(normalized);
+  const negation = /(?:^|[^\\p{L}\\p{N}])(?:مش|ليس|لا|مفيش|بدون|never|not|no)(?=$|[^\\p{L}\\p{N}])/u.test(normalized);
   const urgency = /(?:حالاً|فورا|بسرعه|مستعجل|دلوقتي|urgent|asap|right now)/u.test(normalized);
   const hasReference = /(?:ده|دي|دا|دول|هو|هي|هم|نفسه|نفسها|السابق|اللي فات|ذلك|هذا|it|that|them|same)/u.test(normalized);
   const multiRequest = /(?: وكمان | بالاضافه | وبعدها | ثم | also | and then | as well as )/u.test(" " + normalized + " ");
