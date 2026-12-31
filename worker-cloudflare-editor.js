@@ -7,6 +7,7 @@
 import { extractCloudDocument, extractPptxImages, isCloudDocumentFile } from "./src/files/cloud-document-extractor.js";
 import { analyzeImagesWithVision } from "./src/vision/multimodal.js";
 import { planCognition, buildCognitionInstruction } from "./src/brain/orchestrator.js";
+import { toOpenAICompatibleRequest, fromOpenAICompatibleResponse, toGeminiGenerateContentRequest, fromGeminiGenerateContentResponse } from "./src/brain/universal-model-protocol.mjs";
 import { rankCapabilityModels } from "./src/brain/capability-router.js";
 import { buildEvidenceLedger, buildEvidenceInstruction } from "./src/brain/evidence-trust.js";
 import { buildAdaptiveHybridStackInstruction } from "./src/brain/adaptive-hybrid-stack.js";
@@ -2031,10 +2032,9 @@ function emitOperationalMetric(event, fields = {}) {
 }
 
 function extractModelReply(result) {
-  return result?.choices?.[0]?.message?.content ||
-    result?.response ||
-    result?.result ||
-    "";
+  const normalized = fromOpenAICompatibleResponse(result);
+  if (normalized.content) return normalized.content;
+  return result?.response || result?.result || "";
 }
 
 /**
@@ -2055,22 +2055,14 @@ export async function generateWithGeminiFallback(env, conversation, options = {}
     report({ reason: "invalid_conversation" });
     return "";
   }
-  const systemText = conversation.find(message => message?.role === "system")?.content;
-  // Gemini requires user/model roles. Merge adjacent turns with the same role
-  // so tool/context assembly cannot create an invalid multi-turn request.
-  const contents = [];
-  for (const message of conversation) {
-    if (!message || message.role === "system" ||
-        !["user", "assistant"].includes(message.role) ||
-        typeof message.content !== "string" || !message.content.trim()) continue;
-    const role = message.role === "assistant" ? "model" : "user";
-    const content = message.content.slice(0, 30000);
-    const previous = contents[contents.length - 1];
-    if (previous?.role === role) previous.parts[0].text += "\n\n" + content;
-    else contents.push({ role, parts: [{ text: content }] });
-  }
-  if (!contents.length || !contents.some(message => message.role === "user") ||
-      contents[contents.length - 1]?.role !== "user") {
+  let geminiRequest;
+  try {
+    geminiRequest = toGeminiGenerateContentRequest({
+      messages: conversation,
+      temperature: 0.7,
+      maxOutputTokens: options.voiceMode === true ? 1024 : 4096
+    });
+  } catch {
     report({ reason: "invalid_turn_sequence" });
     return "";
   }
@@ -2085,16 +2077,7 @@ export async function generateWithGeminiFallback(env, conversation, options = {}
           "Content-Type": "application/json",
           "x-goog-api-key": env.GEMINI_API_KEY
         },
-        body: JSON.stringify({
-          ...(typeof systemText === "string" && systemText.trim()
-            ? { systemInstruction: { parts: [{ text: systemText.slice(0, 30000) }] } }
-            : {}),
-          contents,
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: options.voiceMode === true ? 1024 : 4096
-          }
-        }),
+        body: JSON.stringify(geminiRequest),
         signal: AbortSignal.timeout(45000)
       }
     );
@@ -2112,10 +2095,7 @@ export async function generateWithGeminiFallback(env, conversation, options = {}
     return "";
   }
   const candidate = payload?.candidates?.[0];
-  const text = (candidate?.content?.parts || [])
-    .map(part => typeof part?.text === "string" ? part.text : "")
-    .join("")
-    .trim();
+  const text = fromGeminiGenerateContentResponse(payload).content;
   if (!text) {
     report({
       reason: "empty_candidate",
@@ -2173,11 +2153,12 @@ export async function generateWithGroqFallback(env, conversation, options = {}) 
     .slice(-10)
     .map(message => ({ role: message.role, content: message.content.slice(-6000) }));
   const maxBodyBytes = 96 * 1024;
-  const buildBody = () => ({
+  const buildBody = () => toOpenAICompatibleRequest({
     model: "openai/gpt-oss-120b",
     messages: [...systemMessages, ...history, latestUser],
     temperature: 0.7,
-    max_completion_tokens: options.voiceMode === true ? 1024 : 4096
+    maxTokens: options.voiceMode === true ? 1024 : 4096,
+    tokenField: "max_completion_tokens"
   });
   let requestBody = buildBody();
   while (encoder.encode(JSON.stringify(requestBody)).byteLength > maxBodyBytes && history.length) {
@@ -2265,12 +2246,13 @@ export async function generateWithOpenRouterFallback(env, conversation, options 
   const latestUser = { ...messages[messages.length - 1], content: messages[messages.length - 1].content.slice(-16000) };
   const history = messages.filter(message => message.role !== "system").slice(0, -1)
     .slice(-8).map(message => ({ role: message.role, content: message.content.slice(-4000) }));
-  const buildBody = () => ({
+  const buildBody = () => toOpenAICompatibleRequest({
     model: "openrouter/free",
     messages: [...(system ? [{ role: "system", content: system.content.slice(0, 12000) }] : []), ...history, latestUser],
     temperature: 0.7,
-    max_tokens: options.voiceMode === true ? 1024 : 4096,
-    provider: { allow_fallbacks: false }
+    maxTokens: options.voiceMode === true ? 1024 : 4096,
+    tokenField: "max_tokens",
+    extra: { provider: { allow_fallbacks: false } }
   });
   let requestBody = buildBody();
   while (encoder.encode(JSON.stringify(requestBody)).byteLength > 96 * 1024 && history.length) {
