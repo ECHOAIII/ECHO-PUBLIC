@@ -104,7 +104,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.23"; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
+const VERSION = "12.24"; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
