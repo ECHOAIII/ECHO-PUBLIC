@@ -22,6 +22,16 @@ assert.deepEqual(extractRepairTracking({
   verification: "pending_ci_and_deployment"
 });
 assert.equal(extractRepairTracking({ repairTracking: { commitSha: "bad", incidentKey } }), null);
+const pullRequestUrl = "https://github.com/ECHOAIII/ECHO-PUBLIC/pull/41";
+assert.deepEqual(extractRepairTracking({
+  repairTracking: { pullRequestNumber: 41, pullRequestUrl, incidentKey, statusPath: "/repair/status" }
+}), {
+  pullRequestNumber: 41,
+  pullRequestUrl,
+  incidentKey,
+  verification: "pending_pr_checks"
+});
+assert.match(formatRepairStatusForChat({ status: "checks_passed" }), /مراجعة بشرية/);
 assert.match(formatRepairStatusForChat({ status: "deployment_verified" }), /لم يثبت بعد زوال العطل الأصلي/);
 assert.match(formatRepairStatusForChat({ status: "pending" }), /لم يتم اعتبار المشكلة محلولة/);
 
@@ -53,6 +63,28 @@ const expectedSignature = createHmac("sha256", secret)
   .update(timestamp + "." + requestBody)
   .digest("hex");
 assert.equal(capturedRequest.headers.get("x-echo-signature"), expectedSignature);
+let capturedPrRequest = null;
+const prStatus = await fetchRepairStatusFromEvolution({
+  EVOLUTION_REPORT_URL: env.EVOLUTION_REPORT_URL,
+  EVOLUTION_INGEST_SECRET: secret,
+  EVOLUTION: {
+    async fetch(request) {
+      capturedPrRequest = request;
+      return new Response(JSON.stringify({
+        status: "checks_passed",
+        verified: true,
+        pullRequestUrl,
+        checks: [{ name: "validate-repair", status: "completed", conclusion: "success" }],
+        symptomResolution: "not_measured"
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  }
+}, { pullRequestNumber: 41 });
+assert.equal(prStatus.status, "checks_passed");
+assert.equal(prStatus.pullRequestNumber, 41);
+assert.equal(prStatus.symptomResolution, "not_measured");
+assert.deepEqual(JSON.parse(await capturedPrRequest.clone().text()), { pullRequestNumber: 41 });
+
 
 
 let capturedIncident = null;
@@ -68,13 +100,15 @@ const reported = await reportErrorToEchoEvolution({
   EVOLUTION:{
     async fetch(request) {
       capturedIncident=request;
-      return new Response(JSON.stringify({ accepted:true, nextStep:"diagnosis_completed" }), {
+      return new Response(JSON.stringify({ accepted:true, repairAccepted:true, repair:{accepted:true}, repairTracking:{pullRequestNumber:41,pullRequestUrl,incidentKey}, nextStep:"draft_pr_created_required_checks_pending_no_merge_no_deploy" }), {
         status:200, headers:{"content-type":"application/json"}
       });
     }
   }
 },{status:500,route:"/chat?private=query",diagnostic:incidentPlan});
 assert.equal(reported.accepted,true);
+assert.equal(reported.repairAccepted,true);
+assert.equal(reported.repairTracking.pullRequestNumber,41);
 const incidentBody=JSON.parse(await capturedIncident.clone().text());
 assert.equal(incidentBody.diagnostic.incidentCode,"APPLICATION_RUNTIME_ERROR");
 assert.equal(incidentBody.diagnostic.route,"/chat");
@@ -136,5 +170,14 @@ const authenticated = await worker.fetch(new Request(
 assert.equal(authenticated.status, 200);
 const authenticatedBody = await authenticated.json();
 assert.equal(authenticatedBody.repairStatus.status, "pending");
+
+const authenticatedPr = await worker.fetch(new Request(
+  "https://echo-api.example/evolution/repair-status?pullRequestNumber=41",
+  { headers: { Authorization: "Bearer " + "session-token-that-is-long-enough" } }
+), workerEnv);
+assert.equal(authenticatedPr.status, 200);
+const authenticatedPrBody = await authenticatedPr.json();
+assert.equal(authenticatedPrBody.repairStatus.status, "pending");
+assert.equal(authenticatedPrBody.repairStatus.pullRequestNumber, 41);
 
 console.log("ECHO repair-status bridge and authenticated route tests passed.");
