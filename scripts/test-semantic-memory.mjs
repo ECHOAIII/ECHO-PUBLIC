@@ -64,6 +64,19 @@ const lexical = await retrieveRelevantMemories({
 assert.equal(lexical.method, "keyword");
 assert.equal(lexical.memories[0].id, 21);
 
+const wideGraph = await retrieveRelevantMemories({
+  query: "مشروع ECHO",
+  memories: Array.from({ length: 12 }, (_, index) => ({
+    id: 100 + index,
+    content: "مشروع ECHO وتطوير مساعد ذكي رقم " + index,
+    embedding: null
+  })),
+  limit: 3,
+  embed: null
+});
+assert.equal(wideGraph.memories.length, 3);
+assert.equal(wideGraph.graphMemories.length, 12);
+
 const calls = [];
 const db = {
   prepare(sql) {
