@@ -224,11 +224,12 @@ export function createDynamicTaskPlan({
   const available = new Set(Array.isArray(availableCapabilities) ? availableCapabilities : []);
   const can = capability => available.has(capability);
   const steps = [];
-  const add = (key,title,capability,expectedOutput,verificationCriterion,rationale="") => {
+  const add = (key,title,capability,expectedOutput,verificationCriterion,rationale="",dependsOn=null) => {
     if (steps.length >= MAX_STEPS) return;
     steps.push({
       key,title,capability:capability || null,
       capabilityAvailability:capability ? (can(capability) ? "available" : "unavailable") : "not_required",
+      ...(Array.isArray(dependsOn) ? { dependsOn } : {}),
       expectedOutput,verificationCriterion,rationale
     });
   };
@@ -238,13 +239,13 @@ export function createDynamicTaskPlan({
 
   if (kind === "research") {
     add("scope","تحديد سؤال البحث ونطاقه",null,"سؤال ونطاق محددان","هل يطابق النطاق طلب المستخدم؟");
-    add("collect","جمع الأدلة والمصادر", "web_search","مصادر ونتائج بحث فعلية","هل توجد نتائج ومصادر قابلة للتحقق؟");
+    add("collect","جمع الأدلة والمصادر", "web_search","مصادر ونتائج بحث فعلية","هل توجد نتائج ومصادر قابلة للتحقق؟","",[]);
     add("evaluate","تقييم موثوقية وحداثة الأدلة","web_search","تقييم المصادر وحدودها","هل تم فصل الحقائق عن الاستنتاجات؟");
     add("synthesize","مقارنة الأدلة وصياغة النتائج","model_reasoning","نتائج مدعومة بالمصادر","هل كل نتيجة مرتبطة بدليل؟");
     if (explicitReview) add("cross_check","مراجعة التناقضات والفجوات","model_reasoning","مراجعة مستقلة","هل تم فحص الادعاءات المتعارضة؟");
     add("report","عرض النتائج والمصادر والقيود",null,"إجابة موثقة","هل تظهر المصادر والقيود بوضوح؟");
   } else if (kind === "file_analysis") {
-    add("inspect","فحص الملفات وأنواعها وحالة القراءة","file_reader","قائمة ملفات وحالة استخراجها","هل فُحص كل ملف دون افتراض محتواه؟");
+    add("inspect","فحص الملفات وأنواعها وحالة القراءة","file_reader","قائمة ملفات وحالة استخراجها","هل فُحص كل ملف دون افتراض محتواه؟","",[]);
     add("extract","استخراج المحتوى القابل للقراءة","file_reader","محتوى مستخرج مع فجواته","هل تم توضيح الأجزاء غير المقروءة؟");
     add("analyze","تحليل المحتوى وفق سؤال المستخدم","model_reasoning","نتائج مرتبطة بمحتوى الملفات","هل كل نتيجة مستندة إلى نص مستخرج؟");
     add("verify","مطابقة النتائج مع المحتوى الأصلي المستخرج","model_reasoning","نتائج تحقق أو اختلافات","هل يمكن تتبع النتائج إلى الملف؟");
@@ -252,7 +253,7 @@ export function createDynamicTaskPlan({
     add("report","عرض التحليل وحدود الاستخراج",null,"ملخص واضح","هل ذُكرت حدود قراءة الملفات؟");
   } else if (kind === "calculation") {
     add("model","تحديد المعطيات والوحدات","model_reasoning","معطيات وتعبير حسابي","هل المعطيات والوحدات واضحة؟");
-    add("compute","الحساب باستخدام المحرك الآمن","calculator","قيمة محسوبة من المحرك","هل توجد نتيجة فعلية من المحرك؟");
+    add("compute","الحساب باستخدام المحرك الآمن","calculator","قيمة محسوبة من المحرك","هل توجد نتيجة فعلية من المحرك؟","",[]);
     add("verify","إعادة فحص الحساب والوحدات","calculator","نتيجة تحقق مستقلة","هل تطابقت إعادة الحساب والوحدات؟");
     add("report","عرض النتيجة وطريقة الحساب",null,"نتيجة قابلة للمراجعة","هل تتطابق الإجابة مع ناتج المحرك؟");
   } else if (kind === "software_development") {
@@ -276,7 +277,7 @@ export function createDynamicTaskPlan({
     add("verify","التحقق من الحالة بعد الإجراء","device_control","حالة فعلية بعد التنفيذ","هل تم التحقق من النتيجة؟");
     add("report","توضيح ما تم وما تعذر",null,"تقرير صريح","هل يفرق التقرير بين المحاولة والتنفيذ؟");
   } else if (kind === "image_understanding" || hasImages) {
-    add("inspect","فحص الصور المرفقة وجودتها","image_analysis","حالة الصور المتاحة","هل الصور وصلت ويمكن قراءتها؟");
+    add("inspect","فحص الصور المرفقة وجودتها","image_analysis","حالة الصور المتاحة","هل الصور وصلت ويمكن قراءتها؟","",[]);
     add("analyze","تحليل العناصر الظاهرة","image_analysis","وصف وتحليل مستند للصورة","هل لا يتجاوز التحليل ما يظهر؟");
     add("verify","مراجعة الاستنتاجات وحدود الرؤية","model_reasoning","نتيجة مراجعة","هل تم تمييز غير الواضح؟");
     add("report","عرض التحليل والقيود",null,"إجابة واضحة","هل ذُكرت حدود الصورة؟");
@@ -315,7 +316,8 @@ export function createDynamicTaskPlan({
       capabilityAvailability:can("file_reader") ? "available" : "unavailable",
       expectedOutput:"ملفات مقروءة أو مواضع تعذر قراءتها",
       verificationCriterion:"عدم نسبة معلومة إلى ملف لم يُقرأ",
-      rationale:"يوجد ملف مرفق في الطلب."
+      rationale:"يوجد ملف مرفق في الطلب.",
+      dependsOn:[]
     });
   }
 
