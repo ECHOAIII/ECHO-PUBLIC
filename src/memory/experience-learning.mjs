@@ -62,7 +62,6 @@ export function buildExperienceLearningContext(memories, currentText, {
     ...item,
     relevance: similarity(query, item.sourceText),
     queryProjectMatch: Boolean(item.project && tokens(query).has(item.project))
-      item.project.replace(/[.*+?^\u0024{}()|[\\]\\\\]/g, "\\\\$&"), "iu").test(query)
   })).filter(item => item.relevance >= minSimilarity || item.queryProjectMatch)
     .sort((a, b) => Number(b.queryProjectMatch) - Number(a.queryProjectMatch) ||
       b.relevance - a.relevance ||
