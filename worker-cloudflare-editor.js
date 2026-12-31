@@ -104,7 +104,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.24"; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
+const VERSION = "12.25"; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -4340,7 +4340,7 @@ if (path === "/tasks") {
           catch (stateError) { console.warn("ECHO lifecycle restore skipped:", String(stateError?.message || stateError).slice(0,160)); }
         }
 
-        const cognitionPlan = planCognition({
+        let cognitionPlan = planCognition({
           text: userText,
           voiceMode: body.voiceMode === true,
           attachmentCount: attachments.length,
@@ -4353,7 +4353,7 @@ if (path === "/tasks") {
           imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
-        const agentPlan = planAgentTeam(cognitionPlan);
+        let agentPlan = planAgentTeam(cognitionPlan);
         let taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
         let taskInstruction = "";
 
@@ -4401,6 +4401,26 @@ if (path === "/tasks") {
             content: userText
           }
         ];
+
+        // Re-evaluate the current turn with owner-scoped conversation history.
+        // The first lightweight plan only determines whether search is needed;
+        // this contextual plan drives the actual response and specialist routing.
+        cognitionPlan = planCognition({
+          text: userText,
+          voiceMode: body.voiceMode === true,
+          attachmentCount: attachments.length,
+          imageCount: images.length,
+          memoryConsent,
+          webSearchRequested: webSearchEnabled,
+          socialConversation,
+          conversationKind,
+          priorEntityState,
+          recentMessages: trustedHistory,
+          imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
+          imageAnalysisConsent: body.imageAnalysisConsent !== false
+        });
+        agentPlan = planAgentTeam(cognitionPlan);
+        taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
 
         let context = "";
         let evidenceLedger = null;
