@@ -59,7 +59,7 @@ function extractStablePreferences(text = "", previous = {}) {
   if (/(?:بالمصري|باللهجه المصريه|بالعاميه المصريه)/iu.test(source)) next.language = "egyptian_arabic";
   else if (/(?:بالعربي|باللغه العربيه)/iu.test(source)) next.language = "arabic";
   else if (/(?:بالانجليزي|باللغه الانجليزيه|english)/iu.test(source)) next.language = "english";
-  if (/(?:اختصر|مختصر|من غير تفاصيل|brief|concise)/iu.test(source)) next.responseLength = "brief";
+  if (/(?:اختصر|اختصار|باختصار|مختصر|من غير تفاصيل|brief|concise)/iu.test(source)) next.responseLength = "brief";
   else if (/(?:بالتفصيل|شرح مفصل|بعمق|detailed)/iu.test(source)) next.responseLength = "detailed";
   if (/(?:من الصفر|للمبتدئين|ببساطه|بشكل بسيط|beginner)/iu.test(source)) next.explanationLevel = "beginner";
   else if (/(?:مستوى متقدم|للمتخصصين|advanced)/iu.test(source)) next.explanationLevel = "advanced";
