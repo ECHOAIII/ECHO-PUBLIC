@@ -78,7 +78,7 @@ export function extractMessageFeatures(value = "") {
   ]);
   const tone = detectPreference(text, [
     ["formal", /(?:رسمي|بصيغه رسميه|professional|formal tone)/u],
-    ["simple", /(?:ببساطه|بشكل بسيط|فهمني|للمبتدئين|simple words|beginner)/u],
+    ["simple", /(?:ببساطه|بشكل بسيط|فهمني|simple words|beginner)/u],
     ["casual", /(?:بالعاميه|بالمصري|بطريقه عاديه|casual|conversational)/u]
   ]);
   const language = detectPreference(text, [
