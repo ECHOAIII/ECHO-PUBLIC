@@ -33,8 +33,48 @@ const patterns = [
   ["planning", /(?:خطه|خطة|رتب|جدول|خطوات|مراحل|roadmap|schedule|plan)/u]
 ];
 
-export function understandUserMessage(value = "") {
+function analyzeConversationContext(messages = [], currentText = "") {
+  const history = Array.isArray(messages)
+    ? messages.filter(item => item && (item.role === "user" || item.role === "assistant")).slice(-8)
+    : [];
+  const previousUser = [...history].reverse().find(item => item.role === "user");
+  const previousAssistant = [...history].reverse().find(item => item.role === "assistant");
+  const current = normalizeUserMessage(currentText);
+  const hasHistory = Boolean(previousUser || previousAssistant);
+  const referencesPrior = /(?:^|\s)(?:ده|دي|دا|دول|هو|هي|هم|هما|التاني|التانيه|الاول|الاولى|نفسه|نفسها|كده|هناك|ذلك|هذا|اللي|السابق|it|that|them|the other|same)(?:\s|$|[؟?])/u.test(current);
+  const continuation = /^(?:كمل|كمل بقى|تابع|استمر|وسع|زود|كمل من هنا|continue|go on|next)(?:[.!؟?\s]*)$/u.test(current);
+  const formatChange = /(?:اختصر|بالتفصيل|في جدول|على شكل نقاط|بالمصري|بالعربي|بالانجليزي|من غير مقدمات|بدون مقدمات|بمثال|مثال عملي|simpler|shorter|in a table|bullet points)/u.test(current);
+  const correction = /(?:لا مش قصدي|مش قصدي|قصدي|اقصد|انا اقصد|ده مش اللي طلبته|مش ده اللي عايزه|فهمتني غلط|انت فهمت غلط|not what i meant|i meant|you misunderstood)/u.test(current);
+  const assistantAskedQuestion = Boolean(previousAssistant && /[؟?]\s*$/.test(String(previousAssistant.content || "").trim()));
+  const previousTopic = previousUser ? String(previousUser.content || "").trim().slice(0, 320) : "";
+  const previousAnswer = previousAssistant ? String(previousAssistant.content || "").trim().slice(0, 320) : "";
+  let followUpKind = "none";
+  if (correction) followUpKind = "correction";
+  else if (continuation) followUpKind = "continuation";
+  else if (formatChange) followUpKind = "format_change";
+  else if (referencesPrior || (current.length <= 24 && hasHistory)) followUpKind = "contextual_reference";
+  else if (assistantAskedQuestion && current.length <= 80) followUpKind = "answer_to_assistant_question";
+  return { hasHistory, followUpKind, referencesPrior, assistantAskedQuestion, previousTopic, previousAnswer, shouldUseRecentContext: hasHistory && followUpKind !== "none" };
+}
+
+function detectArabicDialect(value = "") {
+  const text = normalizeUserMessage(value);
+  const scores = {
+    egyptian: (text.match(/\b(?:عايز|عاوزه|عاوز|ازاي|دلوقتي|بتاع|بتاعة|كده|بقى|معلش|لسه|اوي|مش|انت|احنا)\b/gu) || []).length,
+    gulf: (text.match(/\b(?:ابغى|وش|شلون|الحين|تبغى|كذا|مو|وايد|زين)\b/gu) || []).length,
+    levantine: (text.match(/\b(?:بدي|شو|هلأ|هلق|كتير|هيك|بدك|كيفك)\b/gu) || []).length,
+    maghrebi: (text.match(/\b(?:بغيت|واش|دابا|علاش|بزاف|شنو)\b/gu) || []).length
+  };
+  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  return ranked[0][1] > 0 && ranked[0][1] > ranked[1][1]
+    ? { name: ranked[0][0], confidence: ranked[0][1] >= 2 ? "moderate" : "low" }
+    : { name: "undetermined", confidence: "low" };
+}
+
+export function understandUserMessage(value = "", options = {}) {
   const normalized = normalizeUserMessage(value);
+  const conversation = analyzeConversationContext(options.recentMessages, value);
+  const dialect = detectArabicDialect(value);
   const signals = [];
   for (const [name, pattern] of patterns) if (pattern.test(normalized)) signals.push(name);
   const question = /[؟?]/u.test(normalized) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)\b/u.test(normalized);
@@ -43,13 +83,18 @@ export function understandUserMessage(value = "") {
   const hasReference = /(?:ده|دي|دا|دول|هو|هي|هم|نفسه|نفسها|السابق|اللي فات|ذلك|هذا|it|that|them|same)/u.test(normalized);
   const multiRequest = /(?: وكمان | بالاضافه | وبعدها | ثم | also | and then | as well as )/u.test(" " + normalized + " ");
   const primaryAct = signals[0] || (question ? "question" : "general_request");
-  const directedHostility = /(?:^|\s)(?:تبا\s+لك|تباً?\s+لك|اللعنه\s+عليك|يا\s+(?:غبي|حمار|فاشل)|انت\s+(?:غبي|فاشل)|ردك\s+(?:زفت|سيئ|وحش)|كلامك\s+(?:زفت|فارغ)|انت\s+مش\s+فاهم|مش\s+بتفهم)(?:[.!؟،\s]|$)/u.test(normalized);
-  const frustration = directedHostility || /(?:زهقت|اتخنقت|مستفز|مستفزه|ده\s+كلام\s+فارغ|مش\s+معقول|انت\s+مش\s+بتسمع|مش\s+بتفهمني|ضيعت\s+وقتي|waste\s+of\s+time|this\s+is\s+wrong|you\s+are\s+not\s+listening)/u.test(normalized);
-  const tone = { state: frustration ? "frustrated" : "neutral", directedAtAssistant: directedHostility };
+  const quotedOrPlayful = /(?:معنى\s+(?:كلمه|عباره)|ترجم\s+(?:كلمه|عباره)|واحد\s+قال|حد\s+قال|اقتباس|بهزر|بضحك|😂|🤣|😅)/u.test(normalized);
+  const directInsult = /(?:^|\s)(?:تبا\s+لك|تباً?\s+لك|اللعنه\s+عليك|يا\s+(?:غبي|حمار|فاشل)|انت\s+(?:غبي|فاشل)|ردك\s+(?:زفت|سيئ|وحش)|كلامك\s+(?:زفت|فارغ)|انت\s+مش\s+فاهم|مش\s+بتفهم)(?:[.!؟،\s]|$)/u.test(normalized);
+  const frustrationWords = /(?:زهقت|اتخنقت|مستفز|مستفزه|ده\s+كلام\s+فارغ|مش\s+معقول|الرد\s+(?:ده\s+)?(?:سيئ|وحش|زفت)|ردك\s+(?:سيئ|وحش|زفت)|مش\s+بتسمعني|انت\s+مش\s+بتسمع|مش\s+بتفهمني|ضيعت\s+وقتي|waste\s+of\s+time|this\s+is\s+wrong|you\s+are\s+not\s+listening)/u.test(normalized);
+  const directedHostility = directInsult && !quotedOrPlayful;
+  const frustration = (directedHostility || frustrationWords) && !quotedOrPlayful;
+  const tone = { state: quotedOrPlayful ? "quoted_or_playful" : frustration ? "frustrated" : "neutral", directedAtAssistant: directedHostility, quotedOrPlayful };
   return {
     normalized,
     signals,
     tone,
+    dialect,
+    conversation,
     primaryAct,
     question,
     negation,
@@ -120,6 +165,21 @@ export function buildMessageUnderstandingInstruction(result) {
     "الفعل التواصلي المحتمل: " + String(result.primaryAct || "general_request"),
     ...(result.signals?.length > 1 ? ["توجد مقاصد متعددة محتملة: " + result.signals.join("، ") + ". نفّذ كل الأجزاء المطلوبة بالترتيب ولا تختزلها في نية واحدة."] : []),
     ...(result.shortFollowUp ? ["يبدو أن الرسالة متابعة قصيرة أو إحالة إلى شيء سابق؛ اربطها بالسياق الأقرب قبل تفسيرها كطلب مستقل."] : []),
+    ...(result.conversation?.shouldUseRecentContext ? [
+      "نوع المتابعة من سياق المحادثة: " + String(result.conversation.followUpKind || "contextual_reference") + ".",
+      result.conversation.followUpKind === "correction"
+        ? "التصحيح الحالي يغيّر فهم الطلب السابق؛ اعتمد الصياغة الجديدة ولا تتمسك بتفسيرك السابق."
+        : result.conversation.followUpKind === "format_change"
+          ? "المستخدم يعدّل شكل الإجابة أو مستوى التفصيل؛ حافظ على نفس الموضوع وغيّر طريقة العرض فقط."
+          : result.conversation.followUpKind === "continuation"
+            ? "أكمل من آخر نقطة فعلية توقفت عندها، ولا تعِد البداية."
+            : result.conversation.followUpKind === "answer_to_assistant_question"
+              ? "فسّر الرسالة كإجابة محتملة عن سؤالك السابق، واستخدمها لتقدم الحوار."
+              : "حلّ الإشارات والضمائر بالرجوع إلى آخر موضوع وردّ ذي صلة؛ لا تخترع مرجعاً إذا تعددت الاحتمالات."
+    ] : []),
+    ...(result.dialect?.name && result.dialect.name !== "undetermined" ? [
+      "مؤشر اللهجة من ألفاظ المستخدم: " + result.dialect.name + " (الثقة: " + result.dialect.confidence + "). استخدمها بصورة طبيعية دون مبالغة أو تحويل اللهجة إلى قالب مصطنع."
+    ] : []),
     ...(result.negation ? ["انتبه للنفي والتصحيح: لا تقلب معنى الجملة ولا تتجاهل ما نفاه المستخدم."] : []),
     ...(result.urgency ? ["هناك إشارة استعجال؛ ابدأ بالنتيجة أو الإجراء المطلوب مباشرةً دون مقدمات طويلة."] : []),
     ...(result.tone?.state === "frustrated" ? [
