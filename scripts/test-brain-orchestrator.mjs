@@ -1,4 +1,4 @@
-import { normalizeUserMessage, understandUserMessage } from "../src/brain/message-understanding.mjs";
+import { normalizeUserMessage, understandUserMessage, extractMessageFeatures } from "../src/brain/message-understanding.mjs";
 import assert from "node:assert/strict";
 import { planCognition, buildCognitionInstruction } from "../src/brain/orchestrator.js";
 import { planAgentTeam, shouldRunAgentReview } from "../src/brain/agent-orchestrator.js";
@@ -88,4 +88,20 @@ const plannedUnderstanding = planCognition({ text: "مش شغال، صلح ال�
 assert.ok(plannedUnderstanding.understanding.signals.includes("troubleshooting"));
 assert.ok(buildCognitionInstruction(plannedUnderstanding).includes("افهم مقصد المستخدم"));
 
+
+const preferences = extractMessageFeatures("اشرحلي بالتفصيل وبالمصري في جدول وللمبتدئين");
+assert.equal(preferences.outputFormat, "table");
+assert.equal(preferences.responseLength, "detailed");
+assert.equal(preferences.tone, "casual");
+assert.equal(preferences.audience, "beginner");
+assert.ok(preferences.hasExplicitPreference);
+const costConstraint = extractMessageFeatures("عايز حل مجاني وبدون انترنت");
+assert.ok(costConstraint.constraints.includes("no_cost"));
+assert.ok(costConstraint.constraints.includes("offline"));
+const preferencePlan = planCognition({ text: "اكتب الكود كامل بالانجليزي وباختصار" });
+assert.equal(preferencePlan.messageFeatures.outputFormat, "code");
+assert.equal(preferencePlan.messageFeatures.language, "english");
+assert.equal(preferencePlan.messageFeatures.responseLength, "brief");
+assert.ok(buildCognitionInstruction(preferencePlan).includes("تفضيلات صياغة مستخرجة"));
 console.log("ECHO central cognition orchestrator tests passed.");
+
