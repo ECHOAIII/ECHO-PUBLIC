@@ -6,7 +6,9 @@ const UPDATE_MARKERS = [
   "currently", "now", "updated", "changed", "used to", "instead"
 ];
 const MAX_NODES = 100;
-const MAX_EDGES = 40;
+const MAX_EDGES = 60;
+const ENTITY_MARKERS = /(?:مشروع|منصة|تطبيق|نظام|شركة|جامعة|مبادرة|هدف|project|platform|app|system|company|university|goal)\\s+([\\p{L}A-Za-z0-9][\\p{L}A-Za-z0-9._-]{1,40})/giu;
+const ENTITY_STOP_WORDS = new Set(["تطوير","بناء","عمل","جديد","قديم","كبير","صغير","خاص","عام","the","new","old","my","our","your","software","development","system"]);
 
 function tokenSet(content) {
   return new Set(tokenizeMemoryText(content));
@@ -19,6 +21,20 @@ function overlapRatio(left, right) {
   return shared / Math.max(1, Math.min(left.size, right.size));
 }
 
+function extractNamedEntities(content) {
+  const value = String(content || "").normalize("NFKC");
+  const entities = new Set();
+  for (const match of value.matchAll(ENTITY_MARKERS)) {
+    const entity = String(match[1] || "").trim().toLowerCase();
+    if (entity.length >= 2 && !ENTITY_STOP_WORDS.has(entity)) entities.add(entity);
+  }
+  for (const match of value.matchAll(/\\b[A-Z][A-Za-z0-9._-]{1,30}\\b/g)) {
+    const entity = String(match[0]).toLowerCase();
+    if (!ENTITY_STOP_WORDS.has(entity)) entities.add(entity);
+  }
+  return [...entities].slice(0, 12);
+}
+
 function hasNegation(content) {
   const words = String(content || "").toLowerCase().match(/[\p{L}]+/gu) || [];
   return words.some(word => NEGATION.has(word));
@@ -29,10 +45,10 @@ function hasUpdateMarker(content) {
   return UPDATE_MARKERS.some(marker => value.includes(marker));
 }
 
-function relationFor(left, right, lexical, semantic) {
-  const related = semantic !== null
+function relationFor(left, right, lexical, semantic, sharedEntities = []) {
+  const related = sharedEntities.length > 0 || (semantic !== null
     ? semantic >= 0.76 || (semantic >= 0.66 && lexical >= 0.24)
-    : lexical >= 0.34;
+    : lexical >= 0.34);
   if (!related) return null;
 
   const leftNegated = hasNegation(left.content);
@@ -53,6 +69,15 @@ function relationFor(left, right, lexical, semantic) {
     };
   }
 
+  if (sharedEntities.length) {
+    return {
+      type: "same_entity",
+      confidence: 0.88,
+      warning: "يشير النصان إلى كيان مسمى مشترك",
+      sharedEntities
+    };
+  }
+
   return {
     type: "related",
     confidence: semantic === null ? Math.min(0.8, 0.5 + lexical * 0.4) : Math.min(0.95, semantic),
@@ -69,7 +94,8 @@ export function buildMemoryKnowledgeGraph(memories, { maxEdges = MAX_EDGES } = {
       content: String(item.content).slice(0, 500),
       category: String(item.category || "general"),
       created_at: item.created_at || null,
-      embedding: item.embedding || null
+      embedding: item.embedding || null,
+      entities: extractNamedEntities(item.content)
     }));
 
   const edges = [];
@@ -81,20 +107,26 @@ export function buildMemoryKnowledgeGraph(memories, { maxEdges = MAX_EDGES } = {
       const semantic = left.embedding && right.embedding
         ? cosineSimilarity(left.embedding, right.embedding)
         : null;
-      const relation = relationFor(left, right, lexical, semantic);
+      const sharedEntities = left.entities.filter(entity => right.entities.includes(entity));
+      const relation = relationFor(left, right, lexical, semantic, sharedEntities);
       if (!relation) continue;
       edges.push({
         source: left.id,
         target: right.id,
         type: relation.type,
         confidence: Number(relation.confidence.toFixed(3)),
-        warning: relation.warning
+        warning: relation.warning,
+        sharedEntities: relation.sharedEntities || []
       });
     }
   }
 
   return {
     nodes: nodes.map(({ embedding, ...node }) => node),
+    entityIndex: Object.fromEntries([...new Set(nodes.flatMap(node => node.entities))].map(entity => [
+      entity,
+      nodes.filter(node => node.entities.includes(entity)).map(node => node.id)
+    ]).filter(([, ids]) => ids.length > 1)),
     edges,
     possibleConflicts: edges.filter(edge => edge.type === "possible_conflict"),
     possibleUpdates: edges.filter(edge => edge.type === "possible_update")
@@ -116,8 +148,12 @@ export function formatMemoryGraphContext(graph, selectedMemories, { maxRelations
     if (!left || !right) return "";
     const label = edge.type === "possible_conflict" ? "احتمال تعارض"
       : edge.type === "possible_update" ? "احتمال تحديث"
+      : edge.type === "same_entity" ? "كيان مشترك"
       : "ارتباط موضوعي";
-    return `- [${label}] ذكرى (${edge.source}): ${left.content} | ذكرى (${edge.target}): ${right.content}`;
+    const entityNote = Array.isArray(edge.sharedEntities) && edge.sharedEntities.length
+      ? "؛ الكيان: " + edge.sharedEntities.join("، ")
+      : "";
+    return `- [${label}${entityNote}] ذكرى (${edge.source}): ${left.content} | ذكرى (${edge.target}): ${right.content}`;
   }).filter(Boolean);
 
   return lines.length
