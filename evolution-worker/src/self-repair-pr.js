@@ -132,9 +132,16 @@ export function validateSelfRepairEdit(candidate, source) {
     /\bALTER\s+TABLE\b/i,
     /\bCREATE\s+TABLE\b/i,
     /\b(?:INSERT\s+INTO|DELETE\s+FROM)\b/i,
-    /\.\s*(?:run|exec|batch)\s*\(/i
+    /\.\s*(?:prepare|run|exec|batch)\s*\(/i,
+    /\b(?:fetch|WebSocket|XMLHttpRequest|eval|Function|require|process|globalThis|Deno|Bun|crypto|document|localStorage|sessionStorage|indexedDB|WebAssembly|importScripts)\b/i,
+    /^\s*import\s/m,
+    /\bimport\s*\(/i,
+    /\b(?:setTimeout|setInterval|queueMicrotask)\s*\(/i,
+    /\b(?:while|for)\s*\(/i,
+    /\b(?:async|await|Promise)\b/i,
+    /\b(?:constructor|prototype)\b/i
   ];
-  if (forbidden.some(pattern => pattern.test(diff))) {
+  if (forbidden.some(pattern => pattern.test(after))) {
     throw new Error("Database or secret mutation detected.");
   }
   if (diffBytes > MAX_PATCH_BYTES || changedLines > MAX_CHANGED_LINES || updated === source) {
