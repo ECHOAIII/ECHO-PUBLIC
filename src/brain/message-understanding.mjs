@@ -60,10 +60,10 @@ function analyzeConversationContext(messages = [], currentText = "") {
 function detectArabicDialect(value = "") {
   const text = normalizeUserMessage(value);
   const scores = {
-    egyptian: (text.match(/\b(?:عايز|عاوزه|عاوز|ازاي|دلوقتي|بتاع|بتاعة|كده|بقى|معلش|لسه|اوي|مش|انت|احنا)\b/gu) || []).length,
-    gulf: (text.match(/\b(?:ابغى|وش|شلون|الحين|تبغى|كذا|مو|وايد|زين)\b/gu) || []).length,
-    levantine: (text.match(/\b(?:بدي|شو|هلأ|هلق|كتير|هيك|بدك|كيفك)\b/gu) || []).length,
-    maghrebi: (text.match(/\b(?:بغيت|واش|دابا|علاش|بزاف|شنو)\b/gu) || []).length
+    egyptian: (text.match(/(?:^|[^\\p{L}\\p{N}])(?:عايز|عاوزه|عاوز|ازاي|دلوقتي|بتاع|بتاعة|كده|بقى|معلش|لسه|اوي|مش|انت|احنا)(?=$|[^\\p{L}\\p{N}])/gu) || []).length,
+    gulf: (text.match(/(?:^|[^\\p{L}\\p{N}])(?:ابغى|وش|شلون|الحين|تبغى|كذا|مو|وايد|زين)(?=$|[^\\p{L}\\p{N}])/gu) || []).length,
+    levantine: (text.match(/(?:^|[^\\p{L}\\p{N}])(?:بدي|شو|هلأ|هلق|كتير|هيك|بدك|كيفك)(?=$|[^\\p{L}\\p{N}])/gu) || []).length,
+    maghrebi: (text.match(/(?:^|[^\\p{L}\\p{N}])(?:بغيت|واش|دابا|علاش|بزاف|شنو)(?=$|[^\\p{L}\\p{N}])/gu) || []).length
   };
   const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
   return ranked[0][1] > 0 && ranked[0][1] > ranked[1][1]
