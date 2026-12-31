@@ -99,12 +99,56 @@ export function fromGeminiGenerateContentResponse(payload) {
   };
 }
 
+export function toAnthropicMessagesRequest({
+  model, messages, temperature = 0.7, maxTokens = 4096, extra = {}
+}) {
+  if (typeof model !== "string" || !model.trim()) throw new TypeError("EUMP model is required");
+  const normalized = normalizeEumpMessages(messages);
+  const system = normalized.filter(item => item.role === "system")
+    .map(item => item.content).join("\\n\\n").slice(0, 30000);
+  const conversation = normalized.filter(item => item.role !== "system").map(item => ({
+    role: item.role,
+    content: item.content
+  }));
+  if (!conversation.length || conversation[conversation.length - 1].role !== "user") {
+    throw new TypeError("Anthropic requires the latest EUMP turn to be a user message");
+  }
+  const merged = [];
+  for (const item of conversation) {
+    const previous = merged[merged.length - 1];
+    if (previous?.role === item.role) previous.content += "\\n\\n" + item.content;
+    else merged.push({ ...item });
+  }
+  return {
+    model: model.trim(),
+    ...(system ? { system } : {}),
+    messages: merged,
+    max_tokens: Math.max(1, Math.min(8192, Number(maxTokens) || 4096)),
+    temperature,
+    ...extra
+  };
+}
+
+export function fromAnthropicMessagesResponse(payload) {
+  const content = (Array.isArray(payload?.content) ? payload.content : [])
+    .map(block => block?.type === "text" && typeof block.text === "string" ? block.text : "")
+    .join("").trim();
+  return {
+    protocol: "eump/1",
+    content,
+    model: typeof payload?.model === "string" ? payload.model : null,
+    finishReason: payload?.stop_reason ?? null,
+    usage: payload?.usage && typeof payload.usage === "object" ? payload.usage : null
+  };
+}
+
 export function describeEumpAdapters() {
   return {
     protocol: EUMP_VERSION,
     adapters: [
       { id: "openai-compatible", supports: "chat-completions", requiresProviderEndpointAndCredentials: true },
       { id: "google-gemini", supports: "generateContent", requiresGeminiApiKey: true },
+      { id: "anthropic", supports: "messages", requiresAnthropicApiKey: true },
       { id: "cloudflare-workers-ai", supports: "Workers AI binding", requiresCloudflareAiBinding: true }
     ]
   };
