@@ -902,6 +902,35 @@ function applyGoalEvent(goals, event) {
   list[index] = { ...list[index], status, updatedAt: clean(event.at || (/* @__PURE__ */ new Date()).toISOString(), 40) };
   return list;
 }
+var DURABLE_PREFERENCE_MARKER = /(?:من دلوقتي|دايما|دائما|في كل مرة|كل مرة|always|from now on|going forward)/iu;
+function extractStablePreferences(text = "", previous = {}) {
+  const source = clean(text, 1200);
+  if (!DURABLE_PREFERENCE_MARKER.test(source)) return sanitizePreferences(previous);
+  const next = sanitizePreferences(previous);
+  if (/(?:بالمصري|باللهجه المصريه|بالعاميه المصريه)/iu.test(source)) next.language = "egyptian_arabic";
+  else if (/(?:بالعربي|باللغه العربيه)/iu.test(source)) next.language = "arabic";
+  else if (/(?:بالانجليزي|باللغه الانجليزيه|english)/iu.test(source)) next.language = "english";
+  if (/(?:اختصر|اختصار|باختصار|مختصر|من غير تفاصيل|brief|concise)/iu.test(source)) next.responseLength = "brief";
+  else if (/(?:بالتفصيل|شرح مفصل|بعمق|detailed)/iu.test(source)) next.responseLength = "detailed";
+  if (/(?:من الصفر|للمبتدئين|ببساطه|بشكل بسيط|beginner)/iu.test(source)) next.explanationLevel = "beginner";
+  else if (/(?:مستوى متقدم|للمتخصصين|advanced)/iu.test(source)) next.explanationLevel = "advanced";
+  if (/(?:من غير مقدمات|بدون مقدمات|ادخل في الموضوع|مباشره|directly)/iu.test(source)) next.openingStyle = "direct";
+  return sanitizePreferences(next);
+}
+function sanitizePreferences(value = {}) {
+  const source = value && typeof value === "object" ? value : {};
+  const allowed = {
+    language: ["egyptian_arabic", "arabic", "english"],
+    responseLength: ["brief", "detailed"],
+    explanationLevel: ["beginner", "advanced"],
+    openingStyle: ["direct"]
+  };
+  const result = {};
+  for (const [key, values] of Object.entries(allowed)) {
+    if (values.includes(source[key])) result[key] = source[key];
+  }
+  return result;
+}
 function clean(value, max = 100) {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 }
@@ -919,6 +948,7 @@ function advanceEntityLifecycle(previous, event = {}) {
     recentTaskIds: [...priorTasks.map((x) => clean(x, 100)).filter(Boolean), ...taskId ? [taskId] : []].slice(-MAX_TASKS),
     lastIntent: event.type === "turn_started" ? intent : clean(source.lastIntent || intent, 64),
     goals: (applyGoalEvent(source.goals, event.goalEvent) || []).slice(-MAX_GOALS),
+    preferences: extractStablePreferences(event.userText || "", source.preferences),
     lastOutcome: clean(event.outcome || source.lastOutcome || "initialized", 64),
     updatedAt: clean(event.at || (/* @__PURE__ */ new Date()).toISOString(), 40)
   };
@@ -933,6 +963,8 @@ function buildEntityLifecycleInstruction(state) {
     "\u0622\u062E\u0631 \u0646\u062A\u064A\u062C\u0629 \u0645\u0633\u062C\u0644\u0629: " + clean(state.lastOutcome || "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641", 64),
     "\u0627\u0644\u0645\u0647\u0627\u0645 \u0627\u0644\u0623\u062E\u064A\u0631\u0629 \u0627\u0644\u0645\u062A\u062A\u0628\u0639\u0629: " + (Array.isArray(state.recentTaskIds) ? state.recentTaskIds.slice(-5).map((x) => clean(x, 100)).join(", ") : "\u0644\u0627 \u062A\u0648\u062C\u062F"),
     "\u0627\u0644\u0623\u0647\u062F\u0627\u0641 \u0637\u0648\u064A\u0644\u0629 \u0627\u0644\u0645\u062F\u0649 \u0627\u0644\u0645\u0633\u062C\u0644\u0629: " + (Array.isArray(state.goals) && state.goals.length ? state.goals.map((goal) => clean(goal.title, MAX_GOAL_TITLE) + " [" + clean(goal.status, 16) + "]").join("\u061B ") : "\u0644\u0627 \u062A\u0648\u062C\u062F \u0623\u0647\u062F\u0627\u0641 \u0645\u0633\u062C\u0644\u0629"),
+    "\u062A\u0641\u0636\u064A\u0644\u0627\u062A \u0627\u0644\u062A\u0641\u0627\u0639\u0644 \u0627\u0644\u062F\u0627\u0626\u0645\u0629 \u0627\u0644\u062A\u064A \u0637\u0644\u0628\u0647\u0627 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0635\u0631\u0627\u062D\u0629\u064B: " + (Object.keys(sanitizePreferences(state.preferences)).length ? JSON.stringify(sanitizePreferences(state.preferences)) : "\u0644\u0627 \u062A\u0648\u062C\u062F \u062A\u0641\u0636\u064A\u0644\u0627\u062A \u062F\u0627\u0626\u0645\u0629 \u0645\u0633\u062C\u0644\u0629"),
+    "\u0627\u0644\u062A\u0632\u0645 \u0628\u0627\u0644\u062A\u0641\u0636\u064A\u0644\u0627\u062A \u0627\u0644\u062F\u0627\u0626\u0645\u0629 \u0645\u0627 \u0644\u0645 \u064A\u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u062E\u0644\u0627\u0641\u0647\u0627 \u0641\u064A \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u062D\u0627\u0644\u064A\u0629.",
     "\u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u0627\u0644\u0647\u062F\u0641 \u0645\u0646\u062C\u0632\u0627\u064B \u0623\u0648 \u0645\u062A\u0642\u062F\u0645\u0627\u064B \u0625\u0644\u0627 \u0625\u0630\u0627 \u0633\u064F\u062C\u0644 \u0630\u0644\u0643 \u0635\u0631\u0627\u062D\u0629\u064B\u061B \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u062A\u0642\u062F\u0645\u0627\u064B \u0623\u0648 \u0645\u0648\u0627\u0639\u064A\u062F \u0646\u0647\u0627\u0626\u064A\u0629.",
     "\u0627\u0633\u062A\u062E\u062F\u0645 \u0647\u0630\u0647 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0644\u0644\u0627\u0633\u062A\u0645\u0631\u0627\u0631\u064A\u0629 \u0641\u0642\u0637\u061B \u0644\u0627 \u062A\u0633\u062A\u0646\u062A\u062C \u0645\u0646\u0647\u0627 \u062A\u0641\u0627\u0635\u064A\u0644 \u0623\u0648 \u062A\u0641\u0636\u064A\u0644\u0627\u062A \u0644\u0645 \u062A\u064F\u0633\u062C\u0644."
   ].join("\n");
@@ -966,7 +998,7 @@ function planCognition(input = {}) {
   const messageFeatures = extractMessageFeatures(text);
   const entity = {
     ...createHybridEntityProfile({ userText: text, intent: understanding.primaryAct, hasConversationContext: input.hasConversationContext === true, memoryConsent: input.memoryConsent === true, codeChangeAuthorized: input.codeChangeAuthorized === true, priorEntityState: input.priorEntityState }),
-    lifecycleState: advanceEntityLifecycle(input.priorEntityState, { type: "turn_started", intent: understanding.primaryAct, goalEvent: extractGoalEvent(text), at: input.now })
+    lifecycleState: advanceEntityLifecycle(input.priorEntityState, { type: "turn_started", intent: understanding.primaryAct, goalEvent: extractGoalEvent(text), userText: text, at: input.now })
   };
   const voiceMode = input.voiceMode === true;
   const attachmentCount = Math.max(0, Math.min(20, Number(input.attachmentCount) || 0));
@@ -5183,7 +5215,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.29";
+var VERSION = "12.31";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
