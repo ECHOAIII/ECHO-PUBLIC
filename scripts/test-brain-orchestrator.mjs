@@ -83,6 +83,14 @@ const contextHistory = [
   { role: "user", content: "اشرح لي الفرق بين قواعد البيانات العلائقية وغير العلائقية" },
   { role: "assistant", content: "العلائقية تعتمد على جداول مترابطة، وغير العلائقية تستخدم نماذج تخزين متنوعة." }
 ];
+const negatedArabic = understandUserMessage("مش عايز أبحث عن ده");
+assert.equal(negatedArabic.negation, true);
+const assistantQuestionHistory = [
+  { role: "user", content: "عايز أختار تخصص" },
+  { role: "assistant", content: "هل تفضّل البرمجة أم تحليل البيانات؟" }
+];
+const answerToQuestion = understandUserMessage("البرمجة", { recentMessages: assistantQuestionHistory });
+assert.equal(answerToQuestion.conversation.followUpKind, "answer_to_assistant_question");
 const contextualFollowUp = understandUserMessage("طب والتاني؟", { recentMessages: contextHistory });
 assert.equal(contextualFollowUp.conversation.followUpKind, "contextual_reference");
 assert.equal(contextualFollowUp.conversation.shouldUseRecentContext, true);
