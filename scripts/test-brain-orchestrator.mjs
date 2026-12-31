@@ -79,6 +79,35 @@ assert.ok(typoArabic.includes("ازااي"));
 const correction = understandUserMessage("لا مش قصدي كده، أنا عايز ترجمة");
 assert.ok(correction.signals.includes("correction"));
 assert.ok(correction.signals.includes("translation"));
+const contextHistory = [
+  { role: "user", content: "اشرح لي الفرق بين قواعد البيانات العلائقية وغير العلائقية" },
+  { role: "assistant", content: "العلائقية تعتمد على جداول مترابطة، وغير العلائقية تستخدم نماذج تخزين متنوعة." }
+];
+const contextualFollowUp = understandUserMessage("طب والتاني؟", { recentMessages: contextHistory });
+assert.equal(contextualFollowUp.conversation.followUpKind, "contextual_reference");
+assert.equal(contextualFollowUp.conversation.shouldUseRecentContext, true);
+const contextualCorrection = understandUserMessage("لا، قصدي الفرق في الأداء", { recentMessages: contextHistory });
+assert.equal(contextualCorrection.conversation.followUpKind, "correction");
+const contextualFormat = understandUserMessage("اختصر", { recentMessages: contextHistory });
+assert.equal(contextualFormat.conversation.followUpKind, "format_change");
+const contextualContinuation = understandUserMessage("كمل", { recentMessages: contextHistory });
+assert.equal(contextualContinuation.conversation.followUpKind, "continuation");
+const egyptianDialect = understandUserMessage("عايز أفهم إزاي أعمل ده دلوقتي");
+assert.equal(egyptianDialect.dialect.name, "egyptian");
+const gulfDialect = understandUserMessage("أبغى أعرف وش أسوي الحين");
+assert.equal(gulfDialect.dialect.name, "gulf");
+const quotedInsult = understandUserMessage("ترجم العبارة: تبا لك");
+assert.equal(quotedInsult.tone.state, "quoted_or_playful");
+assert.equal(quotedInsult.tone.directedAtAssistant, false);
+const directComplaint = understandUserMessage("الرد ده سيئ ومش فاهمني");
+assert.equal(directComplaint.tone.state, "frustrated");
+assert.equal(directComplaint.tone.directedAtAssistant, false);
+const contextualPlan = planCognition({
+  text: "طب والتاني؟",
+  recentMessages: contextHistory
+});
+assert.ok(buildCognitionInstruction(contextualPlan).includes("حلّ الإشارات والضمائر"));
+assert.ok(buildCognitionInstruction(contextualPlan).includes("مؤشر اللهجة") === false);
 const angry = understandUserMessage("تبا لك");
 assert.equal(angry.tone.state, "frustrated");
 assert.equal(angry.tone.directedAtAssistant, true);
