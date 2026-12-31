@@ -125,6 +125,9 @@ jobs:
       - name: Test chronological memory context
         run: node scripts/test-temporal-memory-context.mjs
 
+      - name: Test explicit decision evolution
+        run: node scripts/test-decision-evolution.mjs
+
       - name: Build single-file Worker
         run: node scripts/build-worker.mjs
 
