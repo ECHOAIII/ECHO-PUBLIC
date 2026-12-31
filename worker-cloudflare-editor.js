@@ -16,6 +16,7 @@ import { rankCapabilityModels } from "./src/brain/capability-router.js";
 import { buildEvidenceLedger, buildEvidenceInstruction } from "./src/brain/evidence-trust.js";
 import { buildAdaptiveHybridStackInstruction } from "./src/brain/adaptive-hybrid-stack.js";
 import { createTaskPlan, createDynamicTaskPlan, buildTaskExecutionInstruction, transitionTaskStep } from "./src/brain/task-runtime.js";
+import { runTaskExecutionOrchestrator, replanTaskExecution } from "./src/brain/execution-orchestrator.mjs";
 import { calculateFromUserText } from "./src/brain/calculator.js";
 import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints, saveOwnedEntityState, getOwnedEntityState } from "./src/brain/task-store.js";
 import { advanceEntityLifecycle } from "./src/brain/entity-lifecycle.mjs";
@@ -4649,31 +4650,75 @@ const blockTaskStep = (plan, stepId, reason) => {
   if (!step || step.status !== "pending") return plan;
   return transitionTaskStep(plan, stepId, "blocked", { error: reason });
 };
-if (taskPlan?.intent === "research") {
-  taskPlan = completeTaskStep(taskPlan, "step-1", "تم تحديد نطاق السؤال.");
-  if (webSearch.text) {
-    taskPlan = completeTaskStep(taskPlan, "step-2", { searchCompleted: true, sourceCount: searchSources.length, groundedTextAvailable: true });
-  } else if (webSearch.warning) {
-    taskPlan = blockTaskStep(taskPlan, "step-2", webSearch.warning);
-  }
-} else if (taskPlan?.intent === "file_analysis") {
-  taskPlan = completeTaskStep(taskPlan, "step-1", { filesReceived: attachments.length, files: attachments.map(file => ({ name: file.name, status: file.status, method: file.method })) });
-  const readableFiles = attachments.filter(file => file.text && !file.text.startsWith("لم يتم استخراج محتوى نصي من الملف."));
-  if (attachments.length && readableFiles.length === attachments.length) {
-    taskPlan = completeTaskStep(taskPlan, "step-2", { extractedFiles: readableFiles.length, characters: readableFiles.reduce((sum, file) => sum + file.text.length, 0) });
-  } else if (attachments.length) {
-    taskPlan = blockTaskStep(taskPlan, "step-2", "بعض الملفات لم ينتج عنها نص قابل للتحليل؛ لم نفترض محتواها.");
-  }
-} else if (taskPlan?.intent === "calculation") {
+if (taskPlan?.intent === "calculation") {
   calculationResult = calculateFromUserText(userText);
   if (calculationResult.supported) {
-    taskPlan = completeTaskStep(taskPlan, "step-1", "تم استخراج التعبير الحسابي: " + calculationResult.expression);
-    taskPlan = completeTaskStep(taskPlan, "step-2", "النتيجة المحسوبة: " + calculationResult.formatted);
-    taskPlan = completeTaskStep(taskPlan, "step-3", "أعيد الحساب داخل المحرك وتطابقت النتيجتان.");
     context += "\n\nنتيجة أداة الحساب الحتمية في ECHO (هي المرجع الحسابي):\nالتعبير: " + calculationResult.expression + "\nالنتيجة: " + calculationResult.formatted + "\nالتحقق: نجح تكرار الحساب ومطابقة النتيجة. لا تغيّر القيمة الرقمية دون سبب رياضي واضح.";
   } else {
-    taskPlan = blockTaskStep(taskPlan, "step-2", calculationResult.reason);
     context += "\n\nلم يستطع محرك الحساب الآمن استخراج تعبير رياضي واضح. لا تدّعِ إجراء حساب آلي.";
+  }
+}
+
+if (taskPlan) {
+  const capabilityRegistry = {
+    web_search: {
+      execute: async () => ({ text:webSearch.text || "", sources:searchSources, warning:webSearch.warning || "" }),
+      verify: (result) => ({ ok:Boolean(result.text && result.sources.length), reason:result.warning || "لم تتوفر أدلة بحث قابلة للتحقق." })
+    },
+    file_reader: {
+      execute: async () => attachments.map(file => ({
+        name:file.name, readable:Boolean(file.text && !file.text.startsWith("لم يتم استخراج محتوى نصي من الملف.")),
+        characters:String(file.text || "").length, status:file.status || "unknown"
+      })),
+      verify: (files, { step }) => {
+        if (step.key === "inspect") return { ok:files.length > 0, reason:"لا توجد ملفات مرفقة لفحصها." };
+        if (step.key === "attachment_context") return { ok:files.some(file => file.readable), reason:"لا يوجد نص مقروء في الملفات المرفقة." };
+        return { ok:files.length > 0 && files.every(file => file.readable), reason:"تعذر استخراج نص قابل للقراءة من ملف واحد أو أكثر." };
+      }
+    },
+    image_analysis: {
+      execute: async () => ({ imageCount:images.length, description:imageAnalysis?.description || "", warning:imageAnalysis?.warning || "" }),
+      verify: (result, { step }) => step.key === "inspect"
+        ? { ok:result.imageCount > 0, reason:"لم تصل صور قابلة للفحص." }
+        : { ok:Boolean(result.description), reason:result.warning || "لم ينتج محلل الصور وصفًا يمكن التحقق منه." }
+    },
+    calculator: {
+      execute: async () => calculationResult,
+      verify: result => ({ ok:result?.supported === true && Boolean(result.formatted), reason:result?.reason || "لم ينتج محرك الحساب قيمة مدعومة." })
+    }
+  };
+  const allowedCapabilities = [
+    ...(webSearchEnabled ? ["web_search"] : []),
+    ...(attachments.length ? ["file_reader"] : []),
+    ...(images.length && body.imageAnalysisConsent !== false ? ["image_analysis"] : []),
+    ...(calculationResult?.supported ? ["calculator"] : [])
+  ];
+  taskPlan = await runTaskExecutionOrchestrator(taskPlan, {
+    registry:capabilityRegistry,
+    allowedCapabilities,
+    deferredCapabilities:["model_reasoning"],
+    concurrency:3,
+    maxRetries:1
+  });
+
+  if (taskPlan.intent === "research" && taskPlan.steps.some(step => step.status === "failed" && step.capability === "web_search")) {
+    const recovery = await replanTaskExecution(taskPlan, async () => ({
+      steps:[{
+        id:"research-fallback-1",
+        key:"research_without_live_search",
+        title:"إعداد إجابة احتياطية دون بحث خارجي",
+        capability:"model_reasoning",
+        capabilityAvailability:"available",
+        rationale:"فشل البحث الخارجي؛ يجب الفصل بوضوح بين المعرفة العامة والمعلومات التي تحتاج مصدرًا حديثًا.",
+        expectedOutput:"إجابة عامة مع توضيح تعذر التحقق الخارجي",
+        verificationCriterion:"عدم اختلاق مصادر أو تقديم معلومات حديثة كأنها تحققت",
+        dependsOn:[]
+      }]
+    }));
+    if (recovery.replanned) {
+      taskPlan = recovery.plan;
+      context += "\n\nتعذر البحث الخارجي في هذا الطلب. أجب بما تعرفه فقط، وصرّح بأن التحقق من المصادر الحديثة لم ينجح. لا تختلق مصادر أو نتائج بحث.";
+    }
   }
 }
 taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
