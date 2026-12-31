@@ -640,23 +640,62 @@ var patterns = [
   ["research", /(?:ابحث|دور على|اخر اخبار|احدث|مصادر|مراجع|دراسات|research|look up|latest)/u],
   ["planning", /(?:خطه|خطة|رتب|جدول|خطوات|مراحل|roadmap|schedule|plan)/u]
 ];
-function understandUserMessage(value = "") {
+function analyzeConversationContext(messages = [], currentText = "") {
+  const history = Array.isArray(messages) ? messages.filter((item) => item && (item.role === "user" || item.role === "assistant")).slice(-8) : [];
+  const previousUser = [...history].reverse().find((item) => item.role === "user");
+  const previousAssistant = [...history].reverse().find((item) => item.role === "assistant");
+  const current = normalizeUserMessage(currentText);
+  const hasHistory = Boolean(previousUser || previousAssistant);
+  const referencesPrior = /(?:^|\s)(?:ده|دي|دا|دول|هو|هي|هم|هما|التاني|التانيه|الاول|الاولى|نفسه|نفسها|كده|هناك|ذلك|هذا|اللي|السابق|it|that|them|the other|same)(?:\s|$|[؟?])/u.test(current);
+  const continuation = /^(?:كمل|كمل بقى|تابع|استمر|وسع|زود|كمل من هنا|continue|go on|next)(?:[.!؟?\s]*)$/u.test(current);
+  const formatChange = /(?:اختصر|بالتفصيل|في جدول|على شكل نقاط|بالمصري|بالعربي|بالانجليزي|من غير مقدمات|بدون مقدمات|بمثال|مثال عملي|simpler|shorter|in a table|bullet points)/u.test(current);
+  const correction = /(?:لا مش قصدي|مش قصدي|قصدي|اقصد|انا اقصد|ده مش اللي طلبته|مش ده اللي عايزه|فهمتني غلط|انت فهمت غلط|not what i meant|i meant|you misunderstood)/u.test(current);
+  const assistantAskedQuestion = Boolean(previousAssistant && /[؟?]\s*$/.test(String(previousAssistant.content || "").trim()));
+  const previousTopic = previousUser ? String(previousUser.content || "").trim().slice(0, 320) : "";
+  const previousAnswer = previousAssistant ? String(previousAssistant.content || "").trim().slice(0, 320) : "";
+  let followUpKind = "none";
+  if (correction) followUpKind = "correction";
+  else if (continuation) followUpKind = "continuation";
+  else if (formatChange) followUpKind = "format_change";
+  else if (referencesPrior || /(?:^|\s)(?:طب|طيب|وبعدين|ليه|ازاي|والتاني|والباقي)(?:\s|[؟?]|$)/u.test(current)) followUpKind = "contextual_reference";
+  else if (assistantAskedQuestion && current.length <= 80) followUpKind = "answer_to_assistant_question";
+  return { hasHistory, followUpKind, referencesPrior, assistantAskedQuestion, previousTopic, previousAnswer, shouldUseRecentContext: hasHistory && followUpKind !== "none" };
+}
+function detectArabicDialect(value = "") {
+  const text = normalizeUserMessage(value);
+  const scores = {
+    egyptian: (text.match(/(?:^|[^\p{L}\p{N}])(?:عايز|عاوزه|عاوز|ازاي|دلوقتي|بتاع|بتاعة|كده|بقى|معلش|لسه|اوي|مش|انت|احنا)(?=$|[^\p{L}\p{N}])/gu) || []).length,
+    gulf: (text.match(/(?:^|[^\p{L}\p{N}])(?:ابغى|وش|شلون|الحين|تبغى|كذا|مو|وايد|زين)(?=$|[^\p{L}\p{N}])/gu) || []).length,
+    levantine: (text.match(/(?:^|[^\p{L}\p{N}])(?:بدي|شو|هلأ|هلق|كتير|هيك|بدك|كيفك)(?=$|[^\p{L}\p{N}])/gu) || []).length,
+    maghrebi: (text.match(/(?:^|[^\p{L}\p{N}])(?:بغيت|واش|دابا|علاش|بزاف|شنو)(?=$|[^\p{L}\p{N}])/gu) || []).length
+  };
+  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  return ranked[0][1] > 0 && ranked[0][1] > ranked[1][1] ? { name: ranked[0][0], confidence: ranked[0][1] >= 2 ? "moderate" : "low" } : { name: "undetermined", confidence: "low" };
+}
+function understandUserMessage(value = "", options = {}) {
   const normalized2 = normalizeUserMessage(value);
+  const conversation = analyzeConversationContext(options.recentMessages, value);
+  const dialect = detectArabicDialect(value);
   const signals = [];
   for (const [name, pattern] of patterns) if (pattern.test(normalized2)) signals.push(name);
-  const question = /[؟?]/u.test(normalized2) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)\b/u.test(normalized2);
-  const negation = /(?:مش|ليس|لا|مفيش|بدون|never|not|no)\b/u.test(normalized2);
+  const question = /[؟?]/u.test(normalized2) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)(?=$|[^\p{L}\p{N}])/u.test(normalized2);
+  const negation = /(?:^|[^\p{L}\p{N}])(?:مش|ليس|لا|مفيش|بدون|never|not|no)(?=$|[^\p{L}\p{N}])/u.test(normalized2);
   const urgency = /(?:حالاً|فورا|بسرعه|مستعجل|دلوقتي|urgent|asap|right now)/u.test(normalized2);
   const hasReference = /(?:ده|دي|دا|دول|هو|هي|هم|نفسه|نفسها|السابق|اللي فات|ذلك|هذا|it|that|them|same)/u.test(normalized2);
   const multiRequest = /(?: وكمان | بالاضافه | وبعدها | ثم | also | and then | as well as )/u.test(" " + normalized2 + " ");
   const primaryAct = signals[0] || (question ? "question" : "general_request");
-  const directedHostility = /(?:^|\s)(?:تبا\s+لك|تباً?\s+لك|اللعنه\s+عليك|يا\s+(?:غبي|حمار|فاشل)|انت\s+(?:غبي|فاشل)|ردك\s+(?:زفت|سيئ|وحش)|كلامك\s+(?:زفت|فارغ)|انت\s+مش\s+فاهم|مش\s+بتفهم)(?:[.!؟،\s]|$)/u.test(normalized2);
-  const frustration = directedHostility || /(?:زهقت|اتخنقت|مستفز|مستفزه|ده\s+كلام\s+فارغ|مش\s+معقول|انت\s+مش\s+بتسمع|مش\s+بتفهمني|ضيعت\s+وقتي|waste\s+of\s+time|this\s+is\s+wrong|you\s+are\s+not\s+listening)/u.test(normalized2);
-  const tone = { state: frustration ? "frustrated" : "neutral", directedAtAssistant: directedHostility };
+  const quotedOrPlayful = /(?:معنى\s+(?:ال)?(?:كلمه|عباره)|ترجم\s+(?:ال)?(?:كلمه|عباره)|واحد\s+قال|حد\s+قال|اقتباس|بهزر|بضحك|😂|🤣|😅)/u.test(normalized2);
+  const directInsult = /(?:^|\s)(?:تبا\s+لك|تباً?\s+لك|اللعنه\s+عليك|يا\s+(?:غبي|حمار|فاشل)|انت\s+(?:غبي|فاشل)|ردك\s+(?:زفت|سيئ|وحش)|كلامك\s+(?:زفت|فارغ)|انت\s+مش\s+فاهم|مش\s+بتفهم)(?:[.!؟،\s]|$)/u.test(normalized2);
+  const frustrationWords = /(?:زهقت|اتخنقت|مستفز|مستفزه|ده\s+كلام\s+فارغ|مش\s+معقول|الرد\s+(?:ده\s+)?(?:سيئ|وحش|زفت)|ردك\s+(?:سيئ|وحش|زفت)|مش\s+بتسمعني|انت\s+مش\s+بتسمع|مش\s+بتفهمني|ضيعت\s+وقتي|waste\s+of\s+time|this\s+is\s+wrong|you\s+are\s+not\s+listening)/u.test(normalized2);
+  const directedHostility = directInsult && !quotedOrPlayful;
+  const frustration = (directedHostility || frustrationWords) && !quotedOrPlayful;
+  const tone = { state: quotedOrPlayful ? "quoted_or_playful" : frustration ? "frustrated" : "neutral", directedAtAssistant: directedHostility, quotedOrPlayful };
   return {
     normalized: normalized2,
     signals,
     tone,
+    dialect,
+    conversation,
     primaryAct,
     question,
     negation,
@@ -729,6 +768,13 @@ function buildMessageUnderstandingInstruction(result) {
     "\u0627\u0644\u0641\u0639\u0644 \u0627\u0644\u062A\u0648\u0627\u0635\u0644\u064A \u0627\u0644\u0645\u062D\u062A\u0645\u0644: " + String(result.primaryAct || "general_request"),
     ...result.signals?.length > 1 ? ["\u062A\u0648\u062C\u062F \u0645\u0642\u0627\u0635\u062F \u0645\u062A\u0639\u062F\u062F\u0629 \u0645\u062D\u062A\u0645\u0644\u0629: " + result.signals.join("\u060C ") + ". \u0646\u0641\u0651\u0630 \u0643\u0644 \u0627\u0644\u0623\u062C\u0632\u0627\u0621 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629 \u0628\u0627\u0644\u062A\u0631\u062A\u064A\u0628 \u0648\u0644\u0627 \u062A\u062E\u062A\u0632\u0644\u0647\u0627 \u0641\u064A \u0646\u064A\u0629 \u0648\u0627\u062D\u062F\u0629."] : [],
     ...result.shortFollowUp ? ["\u064A\u0628\u062F\u0648 \u0623\u0646 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0645\u062A\u0627\u0628\u0639\u0629 \u0642\u0635\u064A\u0631\u0629 \u0623\u0648 \u0625\u062D\u0627\u0644\u0629 \u0625\u0644\u0649 \u0634\u064A\u0621 \u0633\u0627\u0628\u0642\u061B \u0627\u0631\u0628\u0637\u0647\u0627 \u0628\u0627\u0644\u0633\u064A\u0627\u0642 \u0627\u0644\u0623\u0642\u0631\u0628 \u0642\u0628\u0644 \u062A\u0641\u0633\u064A\u0631\u0647\u0627 \u0643\u0637\u0644\u0628 \u0645\u0633\u062A\u0642\u0644."] : [],
+    ...result.conversation?.shouldUseRecentContext ? [
+      "\u0646\u0648\u0639 \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629 \u0645\u0646 \u0633\u064A\u0627\u0642 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629: " + String(result.conversation.followUpKind || "contextual_reference") + ".",
+      result.conversation.followUpKind === "correction" ? "\u0627\u0644\u062A\u0635\u062D\u064A\u062D \u0627\u0644\u062D\u0627\u0644\u064A \u064A\u063A\u064A\u0651\u0631 \u0641\u0647\u0645 \u0627\u0644\u0637\u0644\u0628 \u0627\u0644\u0633\u0627\u0628\u0642\u061B \u0627\u0639\u062A\u0645\u062F \u0627\u0644\u0635\u064A\u0627\u063A\u0629 \u0627\u0644\u062C\u062F\u064A\u062F\u0629 \u0648\u0644\u0627 \u062A\u062A\u0645\u0633\u0643 \u0628\u062A\u0641\u0633\u064A\u0631\u0643 \u0627\u0644\u0633\u0627\u0628\u0642." : result.conversation.followUpKind === "format_change" ? "\u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u064A\u0639\u062F\u0651\u0644 \u0634\u0643\u0644 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0623\u0648 \u0645\u0633\u062A\u0648\u0649 \u0627\u0644\u062A\u0641\u0635\u064A\u0644\u061B \u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u0646\u0641\u0633 \u0627\u0644\u0645\u0648\u0636\u0648\u0639 \u0648\u063A\u064A\u0651\u0631 \u0637\u0631\u064A\u0642\u0629 \u0627\u0644\u0639\u0631\u0636 \u0641\u0642\u0637." : result.conversation.followUpKind === "continuation" ? "\u0623\u0643\u0645\u0644 \u0645\u0646 \u0622\u062E\u0631 \u0646\u0642\u0637\u0629 \u0641\u0639\u0644\u064A\u0629 \u062A\u0648\u0642\u0641\u062A \u0639\u0646\u062F\u0647\u0627\u060C \u0648\u0644\u0627 \u062A\u0639\u0650\u062F \u0627\u0644\u0628\u062F\u0627\u064A\u0629." : result.conversation.followUpKind === "answer_to_assistant_question" ? "\u0641\u0633\u0651\u0631 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0643\u0625\u062C\u0627\u0628\u0629 \u0645\u062D\u062A\u0645\u0644\u0629 \u0639\u0646 \u0633\u0624\u0627\u0644\u0643 \u0627\u0644\u0633\u0627\u0628\u0642\u060C \u0648\u0627\u0633\u062A\u062E\u062F\u0645\u0647\u0627 \u0644\u062A\u0642\u062F\u0645 \u0627\u0644\u062D\u0648\u0627\u0631." : "\u062D\u0644\u0651 \u0627\u0644\u0625\u0634\u0627\u0631\u0627\u062A \u0648\u0627\u0644\u0636\u0645\u0627\u0626\u0631 \u0628\u0627\u0644\u0631\u062C\u0648\u0639 \u0625\u0644\u0649 \u0622\u062E\u0631 \u0645\u0648\u0636\u0648\u0639 \u0648\u0631\u062F\u0651 \u0630\u064A \u0635\u0644\u0629\u061B \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u0631\u062C\u0639\u0627\u064B \u0625\u0630\u0627 \u062A\u0639\u062F\u062F\u062A \u0627\u0644\u0627\u062D\u062A\u0645\u0627\u0644\u0627\u062A."
+    ] : [],
+    ...result.dialect?.name && result.dialect.name !== "undetermined" ? [
+      "\u0645\u0624\u0634\u0631 \u0627\u0644\u0644\u0647\u062C\u0629 \u0645\u0646 \u0623\u0644\u0641\u0627\u0638 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645: " + result.dialect.name + " (\u0627\u0644\u062B\u0642\u0629: " + result.dialect.confidence + "). \u0627\u0633\u062A\u062E\u062F\u0645\u0647\u0627 \u0628\u0635\u0648\u0631\u0629 \u0637\u0628\u064A\u0639\u064A\u0629 \u062F\u0648\u0646 \u0645\u0628\u0627\u0644\u063A\u0629 \u0623\u0648 \u062A\u062D\u0648\u064A\u0644 \u0627\u0644\u0644\u0647\u062C\u0629 \u0625\u0644\u0649 \u0642\u0627\u0644\u0628 \u0645\u0635\u0637\u0646\u0639."
+    ] : [],
     ...result.negation ? ["\u0627\u0646\u062A\u0628\u0647 \u0644\u0644\u0646\u0641\u064A \u0648\u0627\u0644\u062A\u0635\u062D\u064A\u062D: \u0644\u0627 \u062A\u0642\u0644\u0628 \u0645\u0639\u0646\u0649 \u0627\u0644\u062C\u0645\u0644\u0629 \u0648\u0644\u0627 \u062A\u062A\u062C\u0627\u0647\u0644 \u0645\u0627 \u0646\u0641\u0627\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645."] : [],
     ...result.urgency ? ["\u0647\u0646\u0627\u0643 \u0625\u0634\u0627\u0631\u0629 \u0627\u0633\u062A\u0639\u062C\u0627\u0644\u061B \u0627\u0628\u062F\u0623 \u0628\u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0623\u0648 \u0627\u0644\u0625\u062C\u0631\u0627\u0621 \u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0645\u0628\u0627\u0634\u0631\u0629\u064B \u062F\u0648\u0646 \u0645\u0642\u062F\u0645\u0627\u062A \u0637\u0648\u064A\u0644\u0629."] : [],
     ...result.tone?.state === "frustrated" ? [
@@ -916,7 +962,7 @@ function hasAny(text, pattern) {
 }
 function planCognition(input = {}) {
   const text = normalizeText(input.text ?? input.userContent);
-  const understanding = understandUserMessage(text);
+  const understanding = understandUserMessage(text, { recentMessages: input.recentMessages });
   const messageFeatures = extractMessageFeatures(text);
   const entity = {
     ...createHybridEntityProfile({ userText: text, intent: understanding.primaryAct, hasConversationContext: input.hasConversationContext === true, memoryConsent: input.memoryConsent === true, codeChangeAuthorized: input.codeChangeAuthorized === true, priorEntityState: input.priorEntityState }),
@@ -5137,7 +5183,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.24";
+var VERSION = "12.29";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -8440,7 +8486,7 @@ var worker_cloudflare_editor_default = {
             console.warn("ECHO lifecycle restore skipped:", String(stateError?.message || stateError).slice(0, 160));
           }
         }
-        const cognitionPlan = planCognition({
+        let cognitionPlan = planCognition({
           text: userText,
           voiceMode: body.voiceMode === true,
           attachmentCount: attachments.length,
@@ -8453,7 +8499,7 @@ var worker_cloudflare_editor_default = {
           imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
-        const agentPlan = planAgentTeam(cognitionPlan);
+        let agentPlan = planAgentTeam(cognitionPlan);
         let taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
         let taskInstruction = "";
         const consentWrite = env.DB.prepare(`
@@ -8489,6 +8535,22 @@ var worker_cloudflare_editor_default = {
             content: userText
           }
         ];
+        cognitionPlan = planCognition({
+          text: userText,
+          voiceMode: body.voiceMode === true,
+          attachmentCount: attachments.length,
+          imageCount: images.length,
+          memoryConsent,
+          webSearchRequested: webSearchEnabled,
+          socialConversation,
+          conversationKind,
+          priorEntityState,
+          recentMessages: trustedHistory,
+          imageAnalysisRequested: images.length > 0 && body.imageAnalysisConsent !== false,
+          imageAnalysisConsent: body.imageAnalysisConsent !== false
+        });
+        agentPlan = planAgentTeam(cognitionPlan);
+        taskPlan = cognitionPlan.intent === "general_question" ? null : createTaskPlan({ goal: userText, intent: cognitionPlan.intent, taskId: "task-" + crypto.randomUUID() });
         let context = "";
         let evidenceLedger = null;
         let imageWarning = "";
