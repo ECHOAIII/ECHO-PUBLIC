@@ -60,10 +60,10 @@ function analyzeConversationContext(messages = [], currentText = "") {
 function detectArabicDialect(value = "") {
   const text = normalizeUserMessage(value);
   const scores = {
-    egyptian: (text.match(/(?:^|[^\\p{L}\\p{N}])(?:عايز|عاوزه|عاوز|ازاي|دلوقتي|بتاع|بتاعة|كده|بقى|معلش|لسه|اوي|مش|انت|احنا)(?=$|[^\\p{L}\\p{N}])/gu) || []).length,
-    gulf: (text.match(/(?:^|[^\\p{L}\\p{N}])(?:ابغى|وش|شلون|الحين|تبغى|كذا|مو|وايد|زين)(?=$|[^\\p{L}\\p{N}])/gu) || []).length,
-    levantine: (text.match(/(?:^|[^\\p{L}\\p{N}])(?:بدي|شو|هلأ|هلق|كتير|هيك|بدك|كيفك)(?=$|[^\\p{L}\\p{N}])/gu) || []).length,
-    maghrebi: (text.match(/(?:^|[^\\p{L}\\p{N}])(?:بغيت|واش|دابا|علاش|بزاف|شنو)(?=$|[^\\p{L}\\p{N}])/gu) || []).length
+    egyptian: (text.match(/(?:^|[^\p{L}\p{N}])(?:عايز|عاوزه|عاوز|ازاي|دلوقتي|بتاع|بتاعة|كده|بقى|معلش|لسه|اوي|مش|انت|احنا)(?=$|[^\p{L}\p{N}])/gu) || []).length,
+    gulf: (text.match(/(?:^|[^\p{L}\p{N}])(?:ابغى|وش|شلون|الحين|تبغى|كذا|مو|وايد|زين)(?=$|[^\p{L}\p{N}])/gu) || []).length,
+    levantine: (text.match(/(?:^|[^\p{L}\p{N}])(?:بدي|شو|هلأ|هلق|كتير|هيك|بدك|كيفك)(?=$|[^\p{L}\p{N}])/gu) || []).length,
+    maghrebi: (text.match(/(?:^|[^\p{L}\p{N}])(?:بغيت|واش|دابا|علاش|بزاف|شنو)(?=$|[^\p{L}\p{N}])/gu) || []).length
   };
   const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
   return ranked[0][1] > 0 && ranked[0][1] > ranked[1][1]
@@ -77,8 +77,8 @@ export function understandUserMessage(value = "", options = {}) {
   const dialect = detectArabicDialect(value);
   const signals = [];
   for (const [name, pattern] of patterns) if (pattern.test(normalized)) signals.push(name);
-  const question = /[؟?]/u.test(normalized) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)(?=$|[^\\p{L}\\p{N}])/u.test(normalized);
-  const negation = /(?:^|[^\\p{L}\\p{N}])(?:مش|ليس|لا|مفيش|بدون|never|not|no)(?=$|[^\\p{L}\\p{N}])/u.test(normalized);
+  const question = /[؟?]/u.test(normalized) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)(?=$|[^\p{L}\p{N}])/u.test(normalized);
+  const negation = /(?:^|[^\p{L}\p{N}])(?:مش|ليس|لا|مفيش|بدون|never|not|no)(?=$|[^\p{L}\p{N}])/u.test(normalized);
   const urgency = /(?:حالاً|فورا|بسرعه|مستعجل|دلوقتي|urgent|asap|right now)/u.test(normalized);
   const hasReference = /(?:ده|دي|دا|دول|هو|هي|هم|نفسه|نفسها|السابق|اللي فات|ذلك|هذا|it|that|them|same)/u.test(normalized);
   const multiRequest = /(?: وكمان | بالاضافه | وبعدها | ثم | also | and then | as well as )/u.test(" " + normalized + " ");
