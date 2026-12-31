@@ -22,7 +22,7 @@ import { buildResponseInstruction } from "./src/brain/response-policy.js";
 import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multilingual-proofreading-fifty.js";
 import { buildEgyptianCorrectionEightyInstruction } from "./src/brain/egyptian-correction-eighty.js";
 import { buildOutputLanguageIntegrityInstruction, sanitizeOutputChunk, sanitizeUnexpectedOutput } from "./src/brain/output-language-integrity.js";
-import { getSimpleGreetingReply, getSimpleIdentityReply, getSimpleConversationReply, buildAssistantOutputQualityInstruction, assessAssistantOutput, repairAssistantText } from "./src/brain/assistant-output-quality.mjs";
+import { getSimpleGreetingReply, getSimpleIdentityReply, getSimpleConversationReply, getSimpleFrustrationReply, buildAssistantOutputQualityInstruction, assessAssistantOutput, repairAssistantText } from "./src/brain/assistant-output-quality.mjs";
 // Output quality gate: detect malformed Arabic, UI/debug leakage, and repair before persistence.
 import { buildEchoPersonalityInstruction } from "./src/brain/personality.js";
 import { extractCloudText, isCloudTextFile, MAX_CLOUD_TEXT_BYTES } from "./src/files/cloud-text-extractor.js";
@@ -104,7 +104,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.22"; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
+const VERSION = "12.23"; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -2308,6 +2308,8 @@ async function generateReply(env, messages, context, options = {}) {
   if (identityReply) return identityReply;
   const contextualReply = getSimpleConversationReply(messages);
   if (contextualReply) return contextualReply;
+  const frustrationReply = getSimpleFrustrationReply(lastUserMessage?.content || "");
+  if (frustrationReply) return frustrationReply;
   const simpleGreeting = getSimpleGreetingReply(lastUserMessage?.content || "");
   if (simpleGreeting) return simpleGreeting;
   const cognitionPlan = options.cognitionPlan || planCognition({ text: lastUserMessage?.content || "", voiceMode });
@@ -4631,6 +4633,18 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
    controller.close();
   }});
   return new Response(contextualStream,{headers:{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no",...cors(origin)}});
+ }
+ const frustrationReply=getSimpleFrustrationReply(lastUser?.content||"");
+ if(frustrationReply){
+  await saveConversationMessages(env,visitorId,conversationId,userText,frustrationReply);
+  const encoder=new TextEncoder();
+  const frustrationStream=new ReadableStream({start(controller){
+   const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\\ndata: "+JSON.stringify(data)+"\\n\\n"));
+   emit("delta",{text:frustrationReply});
+   emit("done",{conversationId,memorySaveQueued:false});
+   controller.close();
+  }});
+  return new Response(frustrationStream,{headers:{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no",...cors(origin)}});
  }
  const simpleGreeting=getSimpleGreetingReply(lastUser?.content||"");
  if(simpleGreeting){
