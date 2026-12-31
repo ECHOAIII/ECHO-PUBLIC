@@ -417,7 +417,35 @@ export default {
             nextStep: "self_repair_requires_server_error"
           }, 200, origin);
         }
-        const proposal = await createSelfRepairPullRequest(env, { diagnostic: body.diagnostic });
+        // Reuse the per-isolate incident guard so repeated reports do not
+        // create duplicate draft PRs during the cooldown window. This is a
+        // best-effort throttle; it does not persist state or touch any database.
+        const repairClaim = claimRepairAttempt(incidentKey);
+        if (!repairClaim.allowed) {
+          return send({
+            service: "ECHO Evolution",
+            version: VERSION,
+            accepted: true,
+            repairAccepted: false,
+            repairSuppressed: true,
+            suppression: {
+              reason: repairClaim.reason,
+              retryAfterMs: repairClaim.retryAfterMs
+            },
+            incidentKey,
+            nextStep: "repeated_self_repair_suppressed_during_cooldown"
+          }, 200, origin);
+        }
+
+        let proposal;
+        try {
+          proposal = await createSelfRepairPullRequest(env, { diagnostic: body.diagnostic });
+          finishRepairAttempt(incidentKey, proposal.accepted ? "accepted" : "rejected");
+        } catch (error) {
+          finishRepairAttempt(incidentKey, "failed");
+          throw error;
+        }
+
         const repairTracking = proposal.accepted ? {
           pullRequestNumber: proposal.pullRequestNumber,
           pullRequestUrl: proposal.pullRequestUrl,
