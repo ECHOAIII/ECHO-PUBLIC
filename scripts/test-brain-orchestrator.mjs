@@ -79,6 +79,16 @@ assert.ok(typoArabic.includes("ازااي"));
 const correction = understandUserMessage("لا مش قصدي كده، أنا عايز ترجمة");
 assert.ok(correction.signals.includes("correction"));
 assert.ok(correction.signals.includes("translation"));
+const angry = understandUserMessage("تبا لك");
+assert.equal(angry.tone.state, "frustrated");
+assert.equal(angry.tone.directedAtAssistant, true);
+const frustrated = understandUserMessage("أنا زهقت من الردود دي");
+assert.equal(frustrated.tone.state, "frustrated");
+assert.equal(frustrated.tone.directedAtAssistant, false);
+const angryPlan = planCognition({ text: "تبا لك" });
+assert.ok(buildCognitionInstruction(angryPlan).includes("الغضب موجّه إلى المساعد"));
+assert.ok(buildCognitionInstruction(angryPlan).includes("لا تتعامل معها كتحية أو مجاملة"));
+
 const followup = understandUserMessage("كمل");
 assert.equal(followup.primaryAct, "continuation");
 assert.equal(followup.shortFollowUp, true);
