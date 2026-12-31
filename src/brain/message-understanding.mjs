@@ -57,6 +57,58 @@ export function understandUserMessage(value = "") {
   };
 }
 
+
+function detectPreference(text, patterns) {
+  for (const [value, pattern] of patterns) if (pattern.test(text)) return value;
+  return null;
+}
+
+export function extractMessageFeatures(value = "") {
+  const text = normalizeUserMessage(value);
+  const outputFormat = detectPreference(text, [
+    ["table", /(?:في جدول|جدول مقارن|على شكل جدول|as a table)/u],
+    ["list", /(?:نقاط|في شكل نقاط|قائمة|bullet points|as a list)/u],
+    ["steps", /(?:خطوه بخطوه|خطوات مرقمه|step by step|numbered steps)/u],
+    ["code", /(?:اكتب الكود|الكود كامل|اعطني الكود|code only|full code)/u],
+    ["prose", /(?:في فقرة|شرح نصي|paragraph|prose)/u]
+  ]);
+  const responseLength = detectPreference(text, [
+    ["brief", /(?:باختصار|مختصر|من غير تفاصيل|quickly|briefly|short answer)/u],
+    ["detailed", /(?:بالتفصيل|شرح كامل|بعمق|تفصيلي|in detail|comprehensive)/u]
+  ]);
+  const tone = detectPreference(text, [
+    ["formal", /(?:رسمي|بصيغه رسميه|professional|formal tone)/u],
+    ["simple", /(?:ببساطه|بشكل بسيط|فهمني|للمبتدئين|simple words|beginner)/u],
+    ["casual", /(?:بالعاميه|بالمصري|بطريقه عاديه|casual|conversational)/u]
+  ]);
+  const language = detectPreference(text, [
+    ["english", /(?:بالانجليزي|باللغة الانجليزيه|in english|english only)/u],
+    ["arabic", /(?:بالعربي|باللغة العربيه|in arabic|arabic only)/u],
+    ["same_as_user", /(?:بنفس اللغه|نفس لغة السؤال|same language)/u]
+  ]);
+  const audience = detectPreference(text, [
+    ["beginner", /(?:للمبتدئين|انا مبتدئ|من الصفر|beginner|starting from scratch)/u],
+    ["expert", /(?:للمتخصصين|مستوى متقدم|expert audience|advanced level)/u],
+    ["academic", /(?:للدكتور|للدكتور الجامعي|للامتحان|بحث جامعي|academic|university)/u]
+  ]);
+  const questionKinds = [];
+  if (/(?:ليه|لماذا|سبب|why|reason)/u.test(text)) questionKinds.push("why");
+  if (/(?:ازاي|كيف|طريقه|how to|how do)/u.test(text)) questionKinds.push("how");
+  if (/(?:امتى|متى|موعد|when)/u.test(text)) questionKinds.push("when");
+  if (/(?:فين|اين|مكان|where)/u.test(text)) questionKinds.push("where");
+  const constraints = [];
+  if (/(?:مجانا|مجاني|بدون فلوس|من غير دفع|free|no cost)/u.test(text)) constraints.push("no_cost");
+  if (/(?:بدون انترنت|اوفلاين|محلي|local only|offline)/u.test(text)) constraints.push("offline");
+  if (/(?:من غير ما تغير|لا تغير|ممنوع التعديل|do not change)/u.test(text)) constraints.push("preserve_existing");
+  if (/(?:من غير اسئله|لا تسالني|without asking)/u.test(text)) constraints.push("avoid_clarification");
+  const negatedAction = /(?:ما تعملش|متعملش|لا تقم ب|لا تنفذ|ممنوع|dont|do not|never)/u.test(text);
+  return {
+    outputFormat, responseLength, tone, language, audience,
+    questionKinds, constraints, negatedAction,
+    hasExplicitPreference: Boolean(outputFormat || responseLength || tone || language || audience || constraints.length)
+  };
+}
+
 export function buildMessageUnderstandingInstruction(result) {
   if (!result || typeof result !== "object") return "";
   const lines = [
