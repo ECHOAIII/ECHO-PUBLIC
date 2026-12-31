@@ -7,7 +7,7 @@ const UPDATE_MARKERS = [
 ];
 const MAX_NODES = 100;
 const MAX_EDGES = 60;
-const ENTITY_MARKERS = /(?:مشروع|منصة|تطبيق|نظام|شركة|جامعة|مبادرة|هدف|project|platform|app|system|company|university|goal)\\s+([\\p{L}A-Za-z0-9][\\p{L}A-Za-z0-9._-]{1,40})/giu;
+const ENTITY_MARKERS = /(?:مشروع|منصة|تطبيق|نظام|شركة|جامعة|مبادرة|هدف|project|platform|app|system|company|university|goal)\s+([\p{L}A-Za-z0-9][\p{L}A-Za-z0-9._-]{1,40})/giu;
 const ENTITY_STOP_WORDS = new Set(["تطوير","بناء","عمل","جديد","قديم","كبير","صغير","خاص","عام","the","new","old","my","our","your","software","development","system"]);
 
 function tokenSet(content) {
@@ -28,7 +28,7 @@ function extractNamedEntities(content) {
     const entity = String(match[1] || "").trim().toLowerCase();
     if (entity.length >= 2 && !ENTITY_STOP_WORDS.has(entity)) entities.add(entity);
   }
-  for (const match of value.matchAll(/\\b[A-Z][A-Za-z0-9._-]{1,30}\\b/g)) {
+  for (const match of value.matchAll(/\b[A-Z][A-Za-z0-9._-]{1,30}\b/g)) {
     const entity = String(match[0]).toLowerCase();
     if (!ENTITY_STOP_WORDS.has(entity)) entities.add(entity);
   }
