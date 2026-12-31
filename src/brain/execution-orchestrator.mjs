@@ -113,7 +113,7 @@ export async function runTaskExecutionOrchestrator(plan, {
     const runnable = [];
     for (const step of ready) {
       const capability = registry[step.capability];
-      if (!allowed.has(step.capability) || !capability || typeof capability.execute !== "function" || typeof capability.verify !== "function") {
+      if (step.capabilityAvailability === "unavailable" || !allowed.has(step.capability) || !capability || typeof capability.execute !== "function" || typeof capability.verify !== "function") {
         current = transitionTaskStep(current, step.id, "blocked", { error: "لا توجد قدرة مسجلة ومسموح بها مع مدقق نتيجة لهذه الخطوة." });
         continue;
       }
@@ -170,7 +170,7 @@ export async function runTaskExecutionOrchestrator(plan, {
  */
 export async function replanTaskExecution(plan, replan, { maxReplans = 1 } = {}) {
   assertValidPlan(plan);
-  if (typeof replan !== "function" || maxReplans < 1 || !plan.steps.some(step => step.status === "failed")) {
+  if (typeof replan !== "function" || maxReplans < 1 || (Number(plan.replans) || 0) >= maxReplans || !plan.steps.some(step => step.status === "failed")) {
     return { plan, replanned: false, reason: "no_replan_required_or_available" };
   }
   const completed = plan.steps.filter(step => step.status === "completed");
