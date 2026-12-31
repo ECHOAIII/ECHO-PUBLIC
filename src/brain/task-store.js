@@ -90,3 +90,53 @@ export async function listOwnedTaskCheckpoints(env, visitorId, limit = 20) {
   `).bind(visitorId, TASK_JOB_TYPE, safeLimit).all();
   return (result.results || []).map(taskSummary).filter(Boolean);
 }
+
+
+// Persistent ECHO entity lifecycle uses the existing background_jobs table.
+// No schema, migration, or user-message content is stored by this adapter.
+const ENTITY_STATE_JOB_TYPE = "echo_entity_state";
+const MAX_ENTITY_STATE_JSON = 6000;
+
+export async function saveOwnedEntityState(env, visitorId, state) {
+  if (!env?.DB || !visitorId || !state || state.identity !== "ECHO") {
+    throw new Error("بيانات حالة كيان ECHO غير مكتملة.");
+  }
+  const jobId = ("echo-entity-" + String(visitorId)).slice(0,100);
+  const payload = JSON.stringify({ schemaVersion: 1, state });
+  if (payload.length > MAX_ENTITY_STATE_JSON) throw new Error("حالة كيان ECHO أكبر من الحد المسموح.");
+  const result = await env.DB.prepare(`
+    INSERT INTO background_jobs
+      (job_id, visitor_id, job_type, status, priority, payload_json, result_json, max_attempts, completed_at, updated_at)
+    VALUES (?, ?, ?, 'completed', 5, ?, '{}', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    ON CONFLICT(job_id) DO UPDATE SET
+      payload_json = excluded.payload_json,
+      result_json = excluded.result_json,
+      status = 'completed',
+      completed_at = CURRENT_TIMESTAMP,
+      updated_at = CURRENT_TIMESTAMP
+    WHERE background_jobs.visitor_id = excluded.visitor_id
+      AND background_jobs.job_type = excluded.job_type
+  `).bind(jobId, visitorId, ENTITY_STATE_JOB_TYPE, payload).run();
+  if (result?.success === false || result?.meta?.changes === 0) {
+    const owner = await env.DB.prepare("SELECT job_id FROM background_jobs WHERE job_id = ? AND visitor_id = ? AND job_type = ? LIMIT 1")
+      .bind(jobId, visitorId, ENTITY_STATE_JOB_TYPE).first();
+    if (!owner) throw new Error("تعذر حفظ حالة ECHO أو لا تملك صلاحية الوصول إليها.");
+  }
+  return { saved: true, stateVersion: state.version, turnCount: state.turnCount };
+}
+
+export async function getOwnedEntityState(env, visitorId) {
+  if (!env?.DB || !visitorId) return null;
+  const jobId = ("echo-entity-" + String(visitorId)).slice(0,100);
+  const row = await env.DB.prepare(`
+    SELECT payload_json FROM background_jobs
+    WHERE job_id = ? AND visitor_id = ? AND job_type = ? LIMIT 1
+  `).bind(jobId, visitorId, ENTITY_STATE_JOB_TYPE).first();
+  if (!row?.payload_json) return null;
+  try {
+    const parsed = JSON.parse(row.payload_json);
+    const state = parsed?.state;
+    if (!state || state.identity !== "ECHO" || typeof state.version !== "string") return null;
+    return state;
+  } catch { return null; }
+}
