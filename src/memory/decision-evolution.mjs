@@ -81,10 +81,11 @@ export function buildDecisionEvolution(memories, graph, { selectedIds = null, ma
   });
 
   const supersessions = [];
-  for (const decision of decisions) {
+  for (let index = 0; index < decisions.length; index++) {
+    const decision = decisions[index];
     if (decision.status !== "superseded_explicitly") continue;
-    const prior = [...decisions].reverse().find(candidate =>
-      candidate.id !== decision.id &&
+    // Only link to a decision that predates this explicit change.
+    const prior = decisions.slice(0, index).reverse().find(candidate =>
       candidate.status === "confirmed" &&
       (!decision.projectKeys.length || !candidate.projectKeys.length ||
         decision.projectKeys.some(key => candidate.projectKeys.includes(key)))
