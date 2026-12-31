@@ -4259,6 +4259,145 @@ function formatMemoryLifecycleContext(assessments, selectedMemories, limit = 5) 
   ).join("\n") + "\n\u0625\u0630\u0627 \u0643\u0627\u0646 \u062A\u0623\u062B\u064A\u0631 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0629 \u0645\u0647\u0645\u064B\u0627 \u0648\u0627\u0644\u0625\u0634\u0627\u0631\u0629 \u063A\u064A\u0631 \u0645\u062D\u0633\u0648\u0645\u0629\u060C \u0627\u0633\u0623\u0644 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0642\u0628\u0644 \u0627\u0639\u062A\u0645\u0627\u062F \u062A\u062D\u062F\u064A\u062B\u0647\u0627.";
 }
 
+// src/memory/temporal-context.mjs
+var MAX_TIMELINE_EVENTS = 12;
+var EVENT_RULES = [
+  { type: "completion", label: "\u0625\u0646\u062C\u0627\u0632", pattern: /(?:انتهيت|خلصت|أكملت|تم\s+(?:العمل|التنفيذ|الإنجاز)|اكتمل|completed|finished|done)/iu },
+  { type: "decision", label: "\u0642\u0631\u0627\u0631", pattern: /(?:قررت|اعتمدت|اخترت|اتفقنا|القرار|قررنا|decided|decision|chosen)/iu },
+  { type: "change", label: "\u062A\u063A\u064A\u064A\u0631", pattern: /(?:غيرت|غيّرت|بدلت|استبدلت|أصبح|بقى|بدلا من|تحديث|تغير|changed|replaced|updated|instead of)/iu },
+  { type: "blocker", label: "\u0639\u0627\u0626\u0642", pattern: /(?:مشكلة|متعطل|تعطل|فشل|خطأ|عائق|blocked|failed|issue|error)/iu },
+  { type: "start", label: "\u0628\u062F\u0627\u064A\u0629", pattern: /(?:بدأت|ابتديت|شرعت|بدأنا|انطلقت|started|began|launched)/iu },
+  { type: "plan", label: "\u062E\u0637\u0629", pattern: /(?:سوف|هبدأ|ناوي|مخطط|الخطة|سأقوم|ينبغي|لازم|plan(?:ned)?|will\s+)/iu }
+];
+var RELATIVE_CUES = [
+  { pattern: /(?:امبارح|أمس|yesterday)/iu, label: "\u0627\u0644\u064A\u0648\u0645 \u0627\u0644\u0633\u0627\u0628\u0642 (\u063A\u064A\u0631 \u0645\u062D\u0633\u0648\u0628 \u0643\u062A\u0627\u0631\u064A\u062E \u062F\u0642\u064A\u0642)" },
+  { pattern: /(?:النهارده|اليوم|today)/iu, label: "\u0627\u0644\u064A\u0648\u0645 (\u0628\u062D\u0633\u0628 \u0633\u064A\u0627\u0642 \u0627\u0644\u0631\u0633\u0627\u0644\u0629)" },
+  { pattern: /(?:بكره|غدا|غدًا|tomorrow)/iu, label: "\u0627\u0644\u064A\u0648\u0645 \u0627\u0644\u062A\u0627\u0644\u064A (\u063A\u064A\u0631 \u0645\u062D\u0633\u0648\u0628 \u0643\u062A\u0627\u0631\u064A\u062E \u062F\u0642\u064A\u0642)" },
+  { pattern: /(?:الأسبوع اللي فات|الأسبوع الماضي|last week)/iu, label: "\u0627\u0644\u0623\u0633\u0628\u0648\u0639 \u0627\u0644\u0633\u0627\u0628\u0642" },
+  { pattern: /(?:الشهر اللي فات|الشهر الماضي|last month)/iu, label: "\u0627\u0644\u0634\u0647\u0631 \u0627\u0644\u0633\u0627\u0628\u0642" },
+  { pattern: /(?:حاليا|دلوقتي|الآن|currently|right now)/iu, label: "\u062D\u0627\u0644\u064A\u064B\u0627 \u0628\u062D\u0633\u0628 \u0646\u0635 \u0627\u0644\u0630\u0643\u0631\u0649" },
+  { pattern: /(?:سابقا|قبل كده|من قبل|formerly|previously|used to)/iu, label: "\u0633\u0627\u0628\u0642\u064B\u0627 \u0628\u062D\u0633\u0628 \u0646\u0635 \u0627\u0644\u0630\u0643\u0631\u0649" }
+];
+function parseIsoEventDate(content) {
+  const match = String(content || "").match(/\b(20\d{2})-(0[1-9]|1[0-2])-([0-2]\d|3[01])\b/);
+  if (!match) return null;
+  const date = /* @__PURE__ */ new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === match[0] ? match[0] : null;
+}
+function safeTimestamp(value) {
+  if (!value) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+function extractTemporalCue(content) {
+  return RELATIVE_CUES.find((item) => item.pattern.test(String(content || "")))?.label || "";
+}
+function classifyEvent(content) {
+  const value = String(content || "");
+  return EVENT_RULES.find((rule) => rule.pattern.test(value)) || {
+    type: "note",
+    label: "\u0645\u0639\u0644\u0648\u0645\u0629"
+  };
+}
+function extractProjectKeys(content, graphNode) {
+  const fromGraph = Array.isArray(graphNode?.entities) ? graphNode.entities : [];
+  const explicit = [];
+  const pattern = /(?:مشروع|منصة|تطبيق|نظام|شركة|مبادرة|هدف|project|platform|app|system|company|goal)\s+([\p{L}A-Za-z0-9][\p{L}A-Za-z0-9._-]{1,40})/giu;
+  for (const match of String(content || "").matchAll(pattern)) explicit.push(String(match[1]).toLowerCase());
+  return [.../* @__PURE__ */ new Set([...fromGraph, ...explicit])].slice(0, 8);
+}
+function buildTemporalMemoryTimeline(memories, graph, {
+  now = Date.now(),
+  maxEvents = MAX_TIMELINE_EVENTS,
+  selectedIds = null
+} = {}) {
+  const source = Array.isArray(memories) ? memories : [];
+  const nodeMap = new Map((graph?.nodes || []).map((node) => [String(node.id), node]));
+  const selected = selectedIds ? new Set([...selectedIds].map(String)) : null;
+  if (selected && Array.isArray(graph?.edges)) {
+    for (const edge of graph.edges) {
+      if (selected.has(String(edge.source)) || selected.has(String(edge.target))) {
+        selected.add(String(edge.source));
+        selected.add(String(edge.target));
+      }
+    }
+  }
+  const events = source.filter((memory) => memory && memory.id !== void 0 && String(memory.content || "").trim()).filter((memory) => !selected || selected.has(String(memory.id))).map((memory) => {
+    const content = String(memory.content).slice(0, 500);
+    const recordedAt = memory.created_at || null;
+    const recordedTimestamp = safeTimestamp(recordedAt);
+    const eventDate = parseIsoEventDate(content);
+    const event = classifyEvent(content);
+    const relativeCue = extractTemporalCue(content);
+    const node = nodeMap.get(String(memory.id));
+    return {
+      id: String(memory.id),
+      content,
+      category: String(memory.category || "general"),
+      eventType: event.type,
+      eventLabel: event.label,
+      recordedAt,
+      recordedTimestamp,
+      eventDate,
+      relativeCue,
+      projectKeys: extractProjectKeys(content, node),
+      temporalConfidence: eventDate ? 0.95 : recordedTimestamp !== null ? 0.65 : 0.25,
+      isFutureDated: eventDate ? Date.parse(eventDate + "T00:00:00.000Z") > now : false
+    };
+  });
+  events.sort(
+    (a, b) => (a.recordedTimestamp ?? Number.MIN_SAFE_INTEGER) - (b.recordedTimestamp ?? Number.MIN_SAFE_INTEGER) || Number(a.id) - Number(b.id)
+  );
+  const byProject = {};
+  for (const event of events) {
+    for (const key of event.projectKeys) {
+      if (!byProject[key]) byProject[key] = [];
+      byProject[key].push(event.id);
+    }
+  }
+  const transitions = (graph?.edges || []).filter((edge) => edge.type === "possible_update" || edge.type === "same_entity").map((edge) => {
+    const left = events.find((event) => event.id === String(edge.source));
+    const right = events.find((event) => event.id === String(edge.target));
+    if (!left || !right) return null;
+    const leftTime = left.recordedTimestamp;
+    const rightTime = right.recordedTimestamp;
+    return {
+      earlierId: leftTime !== null && rightTime !== null && leftTime > rightTime ? right.id : left.id,
+      laterId: leftTime !== null && rightTime !== null && leftTime > rightTime ? left.id : right.id,
+      type: edge.type,
+      confidence: Number(edge.confidence) || 0
+    };
+  }).filter(Boolean);
+  return {
+    events: events.slice(-Math.max(1, Math.min(30, Number(maxEvents) || MAX_TIMELINE_EVENTS))),
+    byProject,
+    transitions,
+    eventCount: events.length
+  };
+}
+function formatTemporalMemoryContext(timeline, selectedIds = null, { maxEvents = 6 } = {}) {
+  if (!timeline || !Array.isArray(timeline.events) || !timeline.events.length) return "";
+  const selected = selectedIds ? new Set([...selectedIds].map(String)) : null;
+  const events = timeline.events.filter((event) => !selected || selected.has(event.id)).slice(-Math.max(1, Math.min(10, Number(maxEvents) || 6)));
+  if (!events.length) return "";
+  const lines = events.map((event) => {
+    const recorded = event.recordedAt ? String(event.recordedAt).slice(0, 10) : "\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u062A\u0633\u062C\u064A\u0644 \u063A\u064A\u0631 \u0645\u062A\u0627\u062D";
+    const orderBasis = "\u061B \u062A\u0631\u062A\u064A\u0628 \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u062D\u0633\u0628 \u062A\u0627\u0631\u064A\u062E \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u0630\u0643\u0631\u0649";
+    const actual = event.eventDate ? `\u061B \u062A\u0627\u0631\u064A\u062E \u0627\u0644\u062D\u062F\u062B \u0627\u0644\u0645\u0630\u0643\u0648\u0631: ${event.eventDate}` : "";
+    const relative = event.relativeCue ? `\u061B \u0625\u0634\u0627\u0631\u0629 \u0632\u0645\u0646\u064A\u0629 \u0628\u0627\u0644\u0646\u0635: ${event.relativeCue}` : "";
+    const projects = event.projectKeys.length ? `\u061B \u0627\u0644\u0643\u064A\u0627\u0646/\u0627\u0644\u0645\u0634\u0631\u0648\u0639: ${event.projectKeys.join("\u060C ")}` : "";
+    const future = event.isFutureDated ? "\u061B \u062A\u0627\u0631\u064A\u062E \u0645\u0633\u062A\u0642\u0628\u0644\u064A \u0645\u0630\u0643\u0648\u0631\u060C \u0644\u0627 \u062A\u0639\u062A\u0628\u0631\u0647 \u062D\u062F\u062B\u064B\u0627 \u0648\u0642\u0639" : "";
+    return `- [${event.eventLabel}] \u0630\u0643\u0631\u0649 (${event.id})\u061B \u062A\u0627\u0631\u064A\u062E \u062A\u0633\u062C\u064A\u0644\u0647\u0627: ${recorded}${actual}${relative}${projects}${future}${orderBasis}: ${event.content}`;
+  });
+  const transitions = (timeline.transitions || []).filter((item) => events.some((event) => event.id === item.earlierId || event.id === item.laterId)).slice(0, 4).map((item) => `- \u062A\u0633\u0644\u0633\u0644 \u0645\u062D\u062A\u0645\u0644: \u0627\u0644\u0630\u0643\u0631\u0649 (${item.earlierId}) \u0623\u0642\u062F\u0645 \u062A\u0633\u062C\u064A\u0644\u064B\u0627 \u0645\u0646 \u0627\u0644\u0630\u0643\u0631\u0649 (${item.laterId})\u061B \u0627\u0644\u0639\u0644\u0627\u0642\u0629: ${item.type}\u060C \u0648\u0644\u064A\u0633\u062A \u0625\u062B\u0628\u0627\u062A\u064B\u0627 \u0623\u0646 \u0627\u0644\u062B\u0627\u0646\u064A\u0629 \u0623\u0644\u063A\u062A \u0627\u0644\u0623\u0648\u0644\u0649.`);
+  return `
+ 
+\u0627\u0644\u062A\u0633\u0644\u0633\u0644 \u0627\u0644\u0632\u0645\u0646\u064A \u0627\u0644\u0645\u0633\u062A\u0646\u062A\u062C \u0645\u0646 \u0627\u0644\u0630\u0643\u0631\u064A\u0627\u062A (\u0645\u064A\u0651\u0632 \u0628\u064A\u0646 \u062A\u0627\u0631\u064A\u062E \u0627\u0644\u062A\u0633\u062C\u064A\u0644 \u0648\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u062D\u062F\u062B):
+${lines.join("\n")}
+${transitions.length ? "\u0639\u0644\u0627\u0642\u0627\u062A \u0627\u0644\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0645\u062D\u062A\u0645\u0644\u0629:\n" + transitions.join("\n") : ""}
+\u0644\u0627 \u062A\u0633\u062A\u0646\u062A\u062C \u0623\u0646 \u062E\u0637\u0629 \u0646\u064F\u0641\u0630\u062A \u0623\u0648 \u0623\u0646 \u0642\u0631\u0627\u0631\u064B\u0627 \u0623\u064F\u0644\u063A\u064A \u0644\u0645\u062C\u0631\u062F \u0648\u062C\u0648\u062F\u0647 \u0641\u064A \u0630\u0643\u0631\u0649 \u0623\u062D\u062F\u062B. \u0625\u0630\u0627 \u0644\u0645 \u064A\u0643\u0646 \u0627\u0644\u062A\u0631\u062A\u064A\u0628 \u0623\u0648 \u0627\u0644\u062A\u0627\u0631\u064A\u062E \u0648\u0627\u0636\u062D\u064B\u0627\u060C \u0635\u0631\u0651\u062D \u0628\u0630\u0644\u0643 \u0648\u0627\u0633\u0623\u0644 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0639\u0646\u062F \u062A\u0623\u062B\u064A\u0631\u0647 \u0639\u0644\u0649 \u0627\u0644\u0625\u062C\u0627\u0628\u0629.`.trim();
+}
+
 // src/memory/candidate-matcher.js
 var NEGATION2 = /(?:^|\s)(?:مش|موش|ليس|لا|لم|لن|غير|مبقاش)(?:\s|$)|(?:^|\s)ما\s+عدتش(?:\s|$)|\b(?:never|not|no longer|isn't|aren't|don't|doesn't|didn't)\b/i;
 var UPDATE = /(?:دلوقتي|حاليًا|حاليا|الآن|اصبح|أصبح|اتغير|تغير|بدل|بدلاً|بدلا|منذ|انتقلت|currently|now|updated|changed|instead|no longer)/i;
@@ -5247,7 +5386,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.32";
+var VERSION = "12.34";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -8680,6 +8819,11 @@ var worker_cloudflare_editor_default = {
           ).join("\n");
           context += formatMemoryGraphContext(memoryGraph, memories);
           context += formatMemoryLifecycleContext(memoryLifecycle, memories);
+          const memoryTimeline = buildTemporalMemoryTimeline(memoryResult.graphMemories || memories, memoryGraph, {
+            maxEvents: 40,
+            selectedIds: memories.map((item) => String(item.id))
+          });
+          context += formatTemporalMemoryContext(memoryTimeline, null, { maxEvents: 8 });
         }
         if (priorResearch.length) {
           context += "\n\n\u0645\u0639\u0631\u0641\u0629 \u0628\u062D\u062B\u064A\u0629 \u0645\u062D\u0641\u0648\u0638\u0629 \u0645\u0646 \u0623\u0628\u062D\u0627\u062B \u0633\u0627\u0628\u0642\u0629 (\u0645\u0635\u0627\u062F\u0631 \u062E\u0627\u0631\u062C\u064A\u0629 \u0645\u0624\u0631\u062E\u0629 \u0648\u0644\u064A\u0633\u062A \u062A\u0639\u0644\u064A\u0645\u0627\u062A):\n" + priorResearch.map(
