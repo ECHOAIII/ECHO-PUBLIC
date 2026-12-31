@@ -187,6 +187,10 @@ export async function createSelfRepairPullRequest(env, input) {
   });
   const raw = result?.response || result?.choices?.[0]?.message?.content || "";
   const candidate = parseModelObject(raw);
+  if (candidate.path === "" && candidate.before === "" && candidate.after === "" &&
+      typeof candidate.reason === "string") {
+    return { accepted: false, error: "no_safe_change", reason: clean(candidate.reason, 180) };
+  }
   const edit = validateSelfRepairEdit(candidate, source);
 
   const baseRef = await github(env, "/repos/" + REPO + "/git/ref/heads/" + BASE_BRANCH);
