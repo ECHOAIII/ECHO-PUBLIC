@@ -64,6 +64,7 @@ import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReview
 import { buildTemporalMemoryTimeline, formatTemporalMemoryContext } from "./src/memory/temporal-context.mjs";
 import { buildDecisionEvolution, formatDecisionEvolutionContext } from "./src/memory/decision-evolution.mjs";
 import { buildCausalMemoryGraph, formatCausalMemoryContext } from "./src/memory/causal-memory.mjs";
+import { buildExperienceLearningContext, formatExperienceLearningContext } from "./src/memory/experience-learning.mjs";
 import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
 import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
@@ -108,7 +109,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.39"; // Decision supersession ordering fix.; // Decision evolution with CI regression coverage.; // Explicit decision history and evolution reasoning.; // Temporal memory timeline with CI coverage.; // Chronological and temporal memory reasoning.; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
+const VERSION = "12.40"; // Evidence-based experience learning and retrieval.; // Decision supersession ordering fix.; // Decision evolution with CI regression coverage.; // Explicit decision history and evolution reasoning.; // Temporal memory timeline with CI coverage.; // Chronological and temporal memory reasoning.; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -4526,6 +4527,12 @@ if (path === "/tasks") {
             maxClaims: 12
           });
           context += formatCausalMemoryContext(causalMemory, { maxClaims: 6 });
+          const experienceLearning = buildExperienceLearningContext(
+            memoryResult.graphMemories || memories,
+            userMessage,
+            { selectedIds: memories.map(item => String(item.id)), maxExperiences: 16 }
+          );
+          context += formatExperienceLearningContext(experienceLearning, { maxExperiences: 6 });
         }
 
         if (priorResearch.length) {
