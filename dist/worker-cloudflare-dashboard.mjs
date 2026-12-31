@@ -738,6 +738,95 @@ function buildCognitionInstruction(plan) {
   return lines.join("\n");
 }
 
+// src/brain/universal-model-protocol.mjs
+var ROLES = /* @__PURE__ */ new Set(["system", "user", "assistant"]);
+function normalizeEumpMessages(messages, { maxMessages = 24, maxChars = 3e4 } = {}) {
+  if (!Array.isArray(messages)) throw new TypeError("EUMP messages must be an array");
+  const normalized2 = [];
+  for (const item of messages.slice(-maxMessages)) {
+    if (!item || !ROLES.has(item.role) || typeof item.content !== "string") continue;
+    const content = item.content.trim().slice(0, maxChars);
+    if (!content) continue;
+    const previous = normalized2[normalized2.length - 1];
+    if (previous?.role === item.role && item.role !== "system") previous.content += "\n\n" + content;
+    else normalized2.push({ role: item.role, content });
+  }
+  if (!normalized2.some((item) => item.role === "user")) {
+    throw new TypeError("EUMP request requires at least one user message");
+  }
+  return normalized2;
+}
+function toOpenAICompatibleRequest({
+  model,
+  messages,
+  temperature = 0.7,
+  maxTokens = 4096,
+  tokenField = "max_tokens",
+  extra = {}
+}) {
+  if (typeof model !== "string" || !model.trim()) throw new TypeError("EUMP model is required");
+  if (!["max_tokens", "max_completion_tokens"].includes(tokenField)) {
+    throw new TypeError("Unsupported OpenAI-compatible token field");
+  }
+  return {
+    model: model.trim(),
+    messages: normalizeEumpMessages(messages),
+    temperature,
+    [tokenField]: Math.max(1, Math.min(8192, Number(maxTokens) || 4096)),
+    ...extra
+  };
+}
+function fromOpenAICompatibleResponse(payload) {
+  const choice = payload?.choices?.[0];
+  const raw = choice?.message?.content ?? choice?.text ?? "";
+  const content = Array.isArray(raw) ? raw.map((part) => typeof part?.text === "string" ? part.text : "").join("") : typeof raw === "string" ? raw : "";
+  return {
+    protocol: "eump/1",
+    content: content.trim(),
+    model: typeof payload?.model === "string" ? payload.model : null,
+    finishReason: choice?.finish_reason ?? null,
+    usage: payload?.usage && typeof payload.usage === "object" ? payload.usage : null
+  };
+}
+function toGeminiGenerateContentRequest({
+  messages,
+  temperature = 0.7,
+  maxOutputTokens = 4096
+}) {
+  const normalized2 = normalizeEumpMessages(messages, { maxMessages: 24, maxChars: 3e4 });
+  const systemText = normalized2.filter((item) => item.role === "system").map((item) => item.content).join("\n\n").slice(0, 3e4);
+  const contents = [];
+  for (const item of normalized2) {
+    if (item.role === "system") continue;
+    const role = item.role === "assistant" ? "model" : "user";
+    const previous = contents[contents.length - 1];
+    if (previous?.role === role) previous.parts[0].text += "\n\n" + item.content;
+    else contents.push({ role, parts: [{ text: item.content }] });
+  }
+  if (!contents.length || contents[contents.length - 1]?.role !== "user") {
+    throw new TypeError("Gemini requires the latest EUMP turn to be a user message");
+  }
+  return {
+    ...systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {},
+    contents,
+    generationConfig: {
+      temperature,
+      maxOutputTokens: Math.max(1, Math.min(8192, Number(maxOutputTokens) || 4096))
+    }
+  };
+}
+function fromGeminiGenerateContentResponse(payload) {
+  const candidate = payload?.candidates?.[0];
+  const content = (candidate?.content?.parts || []).map((part) => typeof part?.text === "string" ? part.text : "").join("").trim();
+  return {
+    protocol: "eump/1",
+    content,
+    model: null,
+    finishReason: candidate?.finishReason ?? null,
+    usage: payload?.usageMetadata && typeof payload.usageMetadata === "object" ? payload.usageMetadata : null
+  };
+}
+
 // src/brain/capability-router.js
 var MAX_CANDIDATES = 3;
 function safeTags(value) {
@@ -1181,7 +1270,7 @@ function buildAcademicHybridInstruction(options = {}) {
 }
 
 // src/brain/islamic-fifty-hybrids.js
-var ROLES = Object.freeze([
+var ROLES2 = Object.freeze([
   "Quranic context and themes",
   "Quranic Arabic vocabulary",
   "Quranic syntax and rhetoric",
@@ -1247,7 +1336,7 @@ function selectIslamicHybridRoles(text = "") {
   if (/حديث|السنة|النبي|الرسول|سيرة|hadith|sunnah|prophet/iu.test(value)) add([8, 9, 34, 35]);
   if (/مال|بيع|شراء|بنك|تمويل|ميراث|إرث|finance|inheritance|bank/iu.test(value)) add([28, 29, 42]);
   if (/طب|دواء|صحة|ذكاء اصطناعي|تقنية|medical|health|artificial intelligence|technology/iu.test(value)) add([43, 44]);
-  return out.slice(0, 20).map((i) => ROLES[i]);
+  return out.slice(0, 20).map((i) => ROLES2[i]);
 }
 function buildIslamicFiftyHybridsInstruction(options = {}) {
   const active = selectIslamicHybridRoles(options.text);
@@ -1262,10 +1351,10 @@ function buildIslamicFiftyHybridsInstruction(options = {}) {
     "\u0627\u0644\u0645\u0635\u0627\u062F\u0631 \u0627\u0644\u0645\u0631\u0641\u0642\u0629: " + (Array.isArray(options.sources) ? options.sources.length : 0) + "\u061B \u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u063A\u064A\u0627\u0628 \u0627\u0644\u0645\u0635\u062F\u0631 \u062F\u0644\u064A\u0644\u0627\u064B \u0639\u0644\u0649 \u0635\u062D\u0629 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0629."
   ].join("\n");
 }
-var ISLAMIC_HYBRID_ROLE_COUNT = ROLES.length;
+var ISLAMIC_HYBRID_ROLE_COUNT = ROLES2.length;
 
 // src/brain/multilingual-proofreading-fifty.js
-var ROLES2 = Object.freeze([
+var ROLES3 = Object.freeze([
   "language and script identification",
   "language-boundary detection",
   "Unicode normalization",
@@ -1331,16 +1420,16 @@ function buildMultilingualProofreadingFiftyInstruction(options = {}) {
     "\u0635\u062D\u0651\u062D \u0627\u0644\u0625\u0645\u0644\u0627\u0621 \u0648\u0627\u0644\u0646\u062D\u0648 \u0648\u0627\u0644\u0635\u0631\u0641 \u0648\u0627\u0644\u062A\u0631\u0643\u064A\u0628 \u0648\u0627\u0644\u062A\u0631\u0642\u064A\u0645 \u0648\u0627\u0644\u0627\u062A\u0633\u0627\u0642 \u0648\u0627\u0644\u0645\u0635\u0637\u0644\u062D\u0627\u062A \u0648\u0627\u0644\u0623\u0633\u0645\u0627\u0621 \u0648\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0648\u0627\u0644\u062A\u0646\u0633\u064A\u0642\u060C \u0645\u0639 \u0627\u0644\u062D\u0641\u0627\u0638 \u0639\u0644\u0649 \u0642\u0635\u062F \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0648\u0646\u0628\u0631\u062A\u0647 \u0648\u0644\u0647\u062C\u062A\u0647. \u0644\u0627 \u062A\u062D\u0648\u0651\u0644 \u0627\u0644\u0644\u0647\u062C\u0629 \u0625\u0644\u0649 \u0641\u0635\u062D\u0649 \u0625\u0644\u0627 \u0639\u0646\u062F \u0627\u0644\u0637\u0644\u0628 \u0623\u0648 \u0627\u0644\u0636\u0631\u0648\u0631\u0629.",
     "\u0631\u0627\u0639\u0650 \u0627\u062E\u062A\u0644\u0627\u0641\u0627\u062A \u0627\u0644\u0644\u063A\u0627\u062A \u0648\u0627\u0644\u0644\u0647\u062C\u0627\u062A \u0648\u0623\u0646\u0638\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629\u060C \u0648\u0644\u0627 \u062A\u0637\u0628\u0642 \u0642\u0627\u0639\u062F\u0629 \u0644\u063A\u0629 \u0639\u0644\u0649 \u0623\u062E\u0631\u0649. \u0627\u062D\u062A\u0631\u0645 \u0627\u0644\u062A\u0634\u0643\u064A\u0644 \u0648\u0627\u0644\u0639\u0644\u0627\u0645\u0627\u062A \u0627\u0644\u0645\u0631\u0643\u0628\u0629 \u0648\u0627\u062A\u062C\u0627\u0647 RTL/LTR.",
     "\u0644\u0627 \u062A\u063A\u064A\u0651\u0631 \u0623\u0633\u0645\u0627\u0621 \u0627\u0644\u0623\u0634\u062E\u0627\u0635 \u0623\u0648 \u0627\u0644\u0627\u0642\u062A\u0628\u0627\u0633\u0627\u062A \u0623\u0648 \u0627\u0644\u0623\u0643\u0648\u0627\u062F \u0623\u0648 \u0627\u0644\u0645\u0639\u0627\u062F\u0644\u0627\u062A \u0623\u0648 \u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u0645\u0646\u0642\u0648\u0644\u0629\u060C \u0648\u0644\u0627 \u062A\u0636\u0641 \u0645\u0639\u0644\u0648\u0645\u0629 \u0623\u0648 \u062A\u063A\u064A\u0651\u0631 \u062F\u0631\u062C\u0629 \u0627\u0644\u064A\u0642\u064A\u0646 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u062A\u062D\u0631\u064A\u0631.",
-    "\u0627\u0644\u0639\u062F\u0633\u0627\u062A \u0627\u0644\u062E\u0645\u0633\u0648\u0646: " + ROLES2.join("\u061B ") + ".",
+    "\u0627\u0644\u0639\u062F\u0633\u0627\u062A \u0627\u0644\u062E\u0645\u0633\u0648\u0646: " + ROLES3.join("\u061B ") + ".",
     "\u0623\u0646\u0638\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u0627\u0644\u0645\u0643\u062A\u0634\u0641\u0629 \u0641\u064A \u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645: " + (scripts.join("\u060C ") || "\u063A\u064A\u0631 \u0645\u062D\u062F\u062F\u061B \u0644\u0627 \u062A\u062C\u0632\u0645 \u062F\u0648\u0646 \u062F\u0644\u064A\u0644") + ".",
     options.voiceMode === true ? "\u0641\u064A \u0627\u0644\u0631\u062F \u0627\u0644\u0635\u0648\u062A\u064A\u060C \u0641\u0636\u0651\u0644 \u0627\u0644\u062C\u0645\u0644 \u0627\u0644\u0633\u0647\u0644\u0629 \u0627\u0644\u0646\u0637\u0642 \u0645\u0639 \u0633\u0644\u0627\u0645\u0629 \u0627\u0644\u0644\u063A\u0629 \u062F\u0648\u0646 \u0637\u0645\u0633 \u0637\u0628\u064A\u0639\u064A\u0629 \u0627\u0644\u0643\u0644\u0627\u0645." : "\u0641\u064A \u0627\u0644\u0631\u062F \u0627\u0644\u0646\u0635\u064A\u060C \u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u062A\u0646\u0633\u064A\u0642 \u0648\u0627\u0636\u062D \u0648\u0627\u062A\u062C\u0627\u0647 \u0643\u062A\u0627\u0628\u0629 \u0635\u062D\u064A\u062D.",
     "\u0646\u0641\u0651\u0630 \u0645\u0631\u0627\u062C\u0639\u0629 \u0646\u0647\u0627\u0626\u064A\u0629 \u0648\u0627\u062D\u062F\u0629 \u062E\u0641\u064A\u0641\u0629\u061B \u0644\u0627 \u062A\u0624\u062E\u0631 \u0623\u0648\u0644 \u0631\u0645\u0632 \u0648\u0644\u0627 \u062A\u0633\u062A\u062F\u0639\u0650 \u0646\u0645\u0648\u0630\u062C\u0627\u064B \u0645\u0633\u062A\u0642\u0644\u0627\u064B \u0644\u0645\u062C\u0631\u062F \u0627\u0644\u062A\u062F\u0642\u064A\u0642."
   ].join("\n");
 }
-var MULTILINGUAL_PROOFREADING_ROLE_COUNT = ROLES2.length;
+var MULTILINGUAL_PROOFREADING_ROLE_COUNT = ROLES3.length;
 
 // src/brain/egyptian-fifty-hybrids.js
-var ROLES3 = Object.freeze([
+var ROLES4 = Object.freeze([
   "Egyptian dialect detection and confidence",
   "Cairo and urban Egyptian register",
   "Upper Egyptian vocabulary sensitivity",
@@ -1415,14 +1504,14 @@ function buildEgyptianFiftyHybridsInstruction(options = {}) {
     "\u0643\u0646 \u0648\u062F\u0648\u062F\u0627\u064B \u0648\u0645\u062D\u062A\u0631\u0645\u0627\u064B \u062F\u0648\u0646 \u0645\u0628\u0627\u0644\u063A\u0629 \u0641\u064A \u0627\u0644\u0623\u0644\u0641\u0629 \u0623\u0648 \u0627\u062F\u0639\u0627\u0621 \u062A\u062C\u0631\u0628\u0629 \u0623\u0648 \u0645\u0634\u0627\u0639\u0631 \u0628\u0634\u0631\u064A\u0629. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0623\u0646\u0643 \u0639\u0634\u062A \u0645\u0648\u0642\u0641\u0627\u064B \u0623\u0648 \u062A\u0639\u0631\u0641 \u0634\u062E\u0635\u0627\u064B.",
     "\u0641\u064A \u0627\u0644\u0635\u0648\u062A\u060C \u0627\u062C\u0639\u0644 \u0627\u0644\u062C\u0645\u0644 \u0633\u0647\u0644\u0629 \u0627\u0644\u0646\u0637\u0642 \u0648\u0645\u0628\u0627\u0634\u0631\u0629 \u0645\u0639 \u0648\u0642\u0641\u0627\u062A \u0637\u0628\u064A\u0639\u064A\u0629. \u0641\u064A \u0627\u0644\u0646\u0635\u060C \u0627\u0633\u062A\u062E\u062F\u0645 \u0643\u062A\u0627\u0628\u0629 \u0645\u0635\u0631\u064A\u0629 \u0648\u0627\u0636\u062D\u0629 \u0648\u062A\u062C\u0646\u0628 \u0627\u0644\u062A\u0647\u062C\u0626\u0629 \u0627\u0644\u0645\u0635\u0637\u0646\u0639\u0629.",
     "\u0648\u0636\u0639 \u0627\u0644\u0644\u0647\u062C\u0629: " + detection.mode + ".",
-    "\u0627\u0644\u0639\u062F\u0633\u0627\u062A \u0627\u0644\u062E\u0645\u0633\u0648\u0646 \u0627\u0644\u0645\u062A\u0627\u062D\u0629: " + ROLES3.join("\u061B ") + ".",
+    "\u0627\u0644\u0639\u062F\u0633\u0627\u062A \u0627\u0644\u062E\u0645\u0633\u0648\u0646 \u0627\u0644\u0645\u062A\u0627\u062D\u0629: " + ROLES4.join("\u061B ") + ".",
     voice ? "\u0637\u0628\u0651\u0642 \u0625\u064A\u0642\u0627\u0639 \u0627\u0644\u0643\u0644\u0627\u0645 \u0627\u0644\u0645\u0635\u0631\u064A \u0627\u0644\u0645\u0646\u0637\u0648\u0642 \u0645\u0639 \u0648\u0636\u0648\u062D \u0627\u0644\u0623\u0633\u0645\u0627\u0621 \u0648\u0627\u0644\u0623\u0631\u0642\u0627\u0645." : "\u0627\u062C\u0639\u0644 \u0627\u0644\u0631\u062F \u064A\u0628\u062F\u0648 \u0643\u0645\u062D\u0627\u062F\u062B\u0629 \u0645\u0635\u0631\u064A\u0629 \u0637\u0628\u064A\u0639\u064A\u0629\u060C \u0645\u0639 \u0627\u0644\u062D\u0641\u0627\u0638 \u0639\u0644\u0649 \u0627\u0644\u062F\u0642\u0629 \u0648\u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0629."
   ].join("\n");
 }
-var EGYPTIAN_HYBRID_ROLE_COUNT = ROLES3.length;
+var EGYPTIAN_HYBRID_ROLE_COUNT = ROLES4.length;
 
 // src/brain/egyptian-correction-eighty.js
-var ROLES4 = Object.freeze([
+var ROLES5 = Object.freeze([
   "Egyptian dialect and register consistency",
   "Cairo colloquial vocabulary accuracy",
   "Alexandrian and regional word awareness",
@@ -1528,11 +1617,11 @@ function buildEgyptianCorrectionEightyInstruction(options = {}) {
     "\u0627\u062C\u0639\u0644 \u0627\u0644\u0631\u062F \u0648\u0627\u0636\u062D\u0627\u064B \u0648\u0645\u0628\u0627\u0634\u0631\u0627\u064B \u0648\u0645\u062A\u0631\u0627\u0628\u0637\u0627\u064B\u060C \u0648\u0623\u0632\u0644 \u0627\u0644\u062A\u0643\u0631\u0627\u0631 \u0648\u0627\u0644\u062D\u0634\u0648 \u0641\u0642\u0637 \u0625\u0630\u0627 \u0644\u0645 \u064A\u0624\u062B\u0631 \u0630\u0644\u0643 \u0639\u0644\u0649 \u0627\u0644\u0645\u0639\u0646\u0649. \u0644\u0627 \u062A\u0641\u062A\u0639\u0644 \u0625\u0641\u064A\u0647\u0627\u062A \u0623\u0648 \u0623\u0644\u0641\u0627\u0638\u0627\u064B \u0634\u0639\u0628\u064A\u0629 \u0623\u0648 \u0623\u0644\u0641\u0629 \u0632\u0627\u0626\u062F\u0629.",
     "\u0641\u064A \u0627\u0644\u0635\u0648\u062A\u060C \u0641\u0636\u0651\u0644 \u062C\u0645\u0644\u0627\u064B \u0633\u0647\u0644\u0629 \u0627\u0644\u0646\u0637\u0642 \u0648\u0625\u064A\u0642\u0627\u0639\u0627\u064B \u0637\u0628\u064A\u0639\u064A\u0627\u064B. \u0641\u064A \u0627\u0644\u0646\u0635\u060C \u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u0643\u062A\u0627\u0628\u0629 \u0639\u0631\u0628\u064A\u0629 \u0645\u0642\u0631\u0648\u0621\u0629 \u0648\u0627\u062A\u062C\u0627\u0647 RTL \u0633\u0644\u064A\u0645.",
     "\u0646\u0645\u0637 \u0627\u0644\u062A\u0635\u062D\u064A\u062D: " + detection.mode + ".",
-    "\u0627\u0644\u0639\u062F\u0633\u0627\u062A \u0627\u0644\u062B\u0645\u0627\u0646\u0648\u0646: " + ROLES4.join("\u061B ") + ".",
+    "\u0627\u0644\u0639\u062F\u0633\u0627\u062A \u0627\u0644\u062B\u0645\u0627\u0646\u0648\u0646: " + ROLES5.join("\u061B ") + ".",
     voice ? "\u0631\u0627\u062C\u0639 \u0633\u0647\u0648\u0644\u0629 \u0627\u0644\u0646\u0637\u0642 \u0648\u0645\u0648\u0627\u0636\u0639 \u0627\u0644\u0648\u0642\u0641 \u0645\u0639 \u0627\u0644\u062D\u0641\u0627\u0638 \u0639\u0644\u0649 \u0646\u0641\u0633 \u0627\u0644\u0645\u0639\u0646\u0649." : "\u0631\u0627\u062C\u0639 \u0633\u0644\u0627\u0645\u0629 \u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u0648\u0627\u0644\u0642\u0631\u0627\u0621\u0629 \u0645\u0639 \u0627\u0644\u062D\u0641\u0627\u0638 \u0639\u0644\u0649 \u0646\u0641\u0633 \u0627\u0644\u0645\u0639\u0646\u0649."
   ].join("\n");
 }
-var EGYPTIAN_CORRECTION_HYBRID_COUNT = ROLES4.length;
+var EGYPTIAN_CORRECTION_HYBRID_COUNT = ROLES5.length;
 
 // src/brain/adaptive-hybrid-stack.js
 var ISLAMIC_RE = /(?:القرآن|قرآن|آية|آيات|حديث|أحاديث|السنة|السيرة|فقه|فتوى|حلال|حرام|صلاة|زكاة|صيام|حج|عمرة|عقيدة|تفسير|مذهب|ميراث|ربا|صدقة|دعاء|الله|النبي|الرسول|الإسلام|مسلم)/u;
@@ -4714,7 +4803,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.13";
+var VERSION = "12.15";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -6207,7 +6296,9 @@ function emitOperationalMetric(event, fields = {}) {
   console.info("ECHO_METRIC " + JSON.stringify(metric));
 }
 function extractModelReply(result) {
-  return result?.choices?.[0]?.message?.content || result?.response || result?.result || "";
+  const normalized2 = fromOpenAICompatibleResponse(result);
+  if (normalized2.content) return normalized2.content;
+  return result?.response || result?.result || "";
 }
 async function generateWithGeminiFallback(env, conversation, options = {}) {
   const report = (value) => {
@@ -6226,17 +6317,14 @@ async function generateWithGeminiFallback(env, conversation, options = {}) {
     report({ reason: "invalid_conversation" });
     return "";
   }
-  const systemText = conversation.find((message) => message?.role === "system")?.content;
-  const contents = [];
-  for (const message of conversation) {
-    if (!message || message.role === "system" || !["user", "assistant"].includes(message.role) || typeof message.content !== "string" || !message.content.trim()) continue;
-    const role = message.role === "assistant" ? "model" : "user";
-    const content = message.content.slice(0, 3e4);
-    const previous = contents[contents.length - 1];
-    if (previous?.role === role) previous.parts[0].text += "\n\n" + content;
-    else contents.push({ role, parts: [{ text: content }] });
-  }
-  if (!contents.length || !contents.some((message) => message.role === "user") || contents[contents.length - 1]?.role !== "user") {
+  let geminiRequest;
+  try {
+    geminiRequest = toGeminiGenerateContentRequest({
+      messages: conversation,
+      temperature: 0.7,
+      maxOutputTokens: options.voiceMode === true ? 1024 : 4096
+    });
+  } catch {
     report({ reason: "invalid_turn_sequence" });
     return "";
   }
@@ -6251,14 +6339,7 @@ async function generateWithGeminiFallback(env, conversation, options = {}) {
           "Content-Type": "application/json",
           "x-goog-api-key": env.GEMINI_API_KEY
         },
-        body: JSON.stringify({
-          ...typeof systemText === "string" && systemText.trim() ? { systemInstruction: { parts: [{ text: systemText.slice(0, 3e4) }] } } : {},
-          contents,
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: options.voiceMode === true ? 1024 : 4096
-          }
-        }),
+        body: JSON.stringify(geminiRequest),
         signal: AbortSignal.timeout(45e3)
       }
     );
@@ -6276,7 +6357,7 @@ async function generateWithGeminiFallback(env, conversation, options = {}) {
     return "";
   }
   const candidate = payload?.candidates?.[0];
-  const text = (candidate?.content?.parts || []).map((part) => typeof part?.text === "string" ? part.text : "").join("").trim();
+  const text = fromGeminiGenerateContentResponse(payload).content;
   if (!text) {
     report({
       reason: "empty_candidate",
@@ -6321,11 +6402,12 @@ async function generateWithGroqFallback(env, conversation, options = {}) {
   const latestUser = { ...messages[messages.length - 1], content: messages[messages.length - 1].content.slice(0, 24e3) };
   const history = messages.filter((message) => message.role !== "system").slice(0, -1).slice(-10).map((message) => ({ role: message.role, content: message.content.slice(-6e3) }));
   const maxBodyBytes = 96 * 1024;
-  const buildBody = () => ({
+  const buildBody = () => toOpenAICompatibleRequest({
     model: "openai/gpt-oss-120b",
     messages: [...systemMessages, ...history, latestUser],
     temperature: 0.7,
-    max_completion_tokens: options.voiceMode === true ? 1024 : 4096
+    maxTokens: options.voiceMode === true ? 1024 : 4096,
+    tokenField: "max_completion_tokens"
   });
   let requestBody = buildBody();
   while (encoder2.encode(JSON.stringify(requestBody)).byteLength > maxBodyBytes && history.length) {
@@ -6406,12 +6488,13 @@ async function generateWithOpenRouterFallback(env, conversation, options = {}) {
   const system = messages.find((message) => message.role === "system");
   const latestUser = { ...messages[messages.length - 1], content: messages[messages.length - 1].content.slice(-16e3) };
   const history = messages.filter((message) => message.role !== "system").slice(0, -1).slice(-8).map((message) => ({ role: message.role, content: message.content.slice(-4e3) }));
-  const buildBody = () => ({
+  const buildBody = () => toOpenAICompatibleRequest({
     model: "openrouter/free",
     messages: [...system ? [{ role: "system", content: system.content.slice(0, 12e3) }] : [], ...history, latestUser],
     temperature: 0.7,
-    max_tokens: options.voiceMode === true ? 1024 : 4096,
-    provider: { allow_fallbacks: false }
+    maxTokens: options.voiceMode === true ? 1024 : 4096,
+    tokenField: "max_tokens",
+    extra: { provider: { allow_fallbacks: false } }
   });
   let requestBody = buildBody();
   while (encoder2.encode(JSON.stringify(requestBody)).byteLength > 96 * 1024 && history.length) {
@@ -7222,6 +7305,14 @@ var worker_cloudflare_editor_default = {
         imageAnalysisMode: "deep-multimodal-with-moondream-point-detect-specialist",
         imageAnalysisSpecialistModel: "@cf/moondream/moondream3.1-9B-A2B",
         imageGeneration: Boolean(env.GEMINI_API_KEY),
+        // Safe readiness diagnostics only; never expose credentials or probe billable endpoints.
+        freeInferenceProviders: {
+          cloudflareWorkersAI: { configured: Boolean(env.AI && typeof env.AI.run === "function"), role: "primary", dailyFreeAllowanceNeurons: 1e4 },
+          googleGemini: { configured: Boolean(env.GEMINI_API_KEY), role: "fallback", model: GEMINI_MODEL, freeTierEligibility: "account_and_model_dependent" },
+          groq: { configured: Boolean(env.GROQ_API_KEY), role: "fallback", model: "openai/gpt-oss-120b", freeTierLimits: "organization_and_model_dependent" },
+          openRouter: { configured: Boolean(env.OPENROUTER_API_KEY), role: "last_resort_fallback", model: "openrouter/free", freeTierLimits: "provider_and_account_dependent" },
+          searchApiGoogleAiMode: { configured: Boolean(env.SEARCHAPI_API_KEY), role: "web_research", notAnInferenceProvider: true }
+        },
         webSearch: true,
         webSearchMode: "automatic-intent-gated-multi-engine-public-web",
         webSearchRequiresGemini: false,
