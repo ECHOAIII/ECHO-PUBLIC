@@ -34,6 +34,20 @@ export function getSimpleIdentityReply(userText = "") {
   return null;
 }
 
+export function getSimpleFrustrationReply(userText = "") {
+  const source = String(userText ?? "").normalize("NFKC")
+    .replace(/[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]/g, "")
+    .replace(/[إأآٱ]/g, "ا")
+    .replace(/[ىي]/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[ـ]/g, "")
+    .replace(/[.!؟،؛]+/g, " ")
+    .replace(/\\s+/g, " ")
+    .trim();
+  if (!/^(?:تبا لك|تباً? لك|اللعنه عليك|يا غبي|يا حمار|يا فاشل|انت غبي|انت فاشل|ردك زفت|ردك سيئ|كلامك زفت|كلامك فارغ|انت مش فاهم|مش بتفهم)$/u.test(source)) return null;
+  return "واضح إن ردي ضايقك. هراجع اللي قلته وأصلّح الخطأ بدل ما أغيّر الموضوع.";
+}
+
 export function getSimpleConversationReply(messages = []) {
   if (!Array.isArray(messages) || messages.length < 2) return null;
   const last = messages[messages.length - 1];
