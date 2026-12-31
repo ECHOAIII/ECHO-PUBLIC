@@ -4378,7 +4378,7 @@ if (path === "/tasks") {
         let agentPlan = planAgentTeam(cognitionPlan);
         const initiativeFollowUp = initiative.continuationGoal;
         const taskGoal = initiativeFollowUp
-          ? "متابعة الهدف المسجل: " + initiativeFollowUp.title + "\\nطلب المستخدم الحالي: " + userText
+          ? "متابعة الهدف المسجل: " + initiativeFollowUp.title + "\nطلب المستخدم الحالي: " + userText
           : userText;
         const taskIntent = cognitionPlan.intent === "general_question" && initiativeFollowUp
           ? "planning"
