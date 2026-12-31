@@ -2430,7 +2430,7 @@ async function runTaskExecutionOrchestrator(plan, {
     const runnable = [];
     for (const step of ready) {
       const capability = registry[step.capability];
-      if (!allowed.has(step.capability) || !capability || typeof capability.execute !== "function" || typeof capability.verify !== "function") {
+      if (step.capabilityAvailability === "unavailable" || !allowed.has(step.capability) || !capability || typeof capability.execute !== "function" || typeof capability.verify !== "function") {
         current = transitionTaskStep(current, step.id, "blocked", { error: "\u0644\u0627 \u062A\u0648\u062C\u062F \u0642\u062F\u0631\u0629 \u0645\u0633\u062C\u0644\u0629 \u0648\u0645\u0633\u0645\u0648\u062D \u0628\u0647\u0627 \u0645\u0639 \u0645\u062F\u0642\u0642 \u0646\u062A\u064A\u062C\u0629 \u0644\u0647\u0630\u0647 \u0627\u0644\u062E\u0637\u0648\u0629." });
         continue;
       }
@@ -2480,7 +2480,7 @@ async function runTaskExecutionOrchestrator(plan, {
 }
 async function replanTaskExecution(plan, replan, { maxReplans = 1 } = {}) {
   assertValidPlan(plan);
-  if (typeof replan !== "function" || maxReplans < 1 || !plan.steps.some((step) => step.status === "failed")) {
+  if (typeof replan !== "function" || maxReplans < 1 || (Number(plan.replans) || 0) >= maxReplans || !plan.steps.some((step) => step.status === "failed")) {
     return { plan, replanned: false, reason: "no_replan_required_or_available" };
   }
   const completed = plan.steps.filter((step) => step.status === "completed");
