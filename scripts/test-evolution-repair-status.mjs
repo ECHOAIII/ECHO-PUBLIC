@@ -72,7 +72,7 @@ const prStatus = await fetchRepairStatusFromEvolution({
       capturedPrRequest = request;
       return new Response(JSON.stringify({
         status: "checks_passed",
-        verified: true,
+        verified: false,
         pullRequestUrl,
         checks: [{ name: "validate-repair", status: "completed", conclusion: "success" }],
         symptomResolution: "not_measured"
@@ -81,6 +81,7 @@ const prStatus = await fetchRepairStatusFromEvolution({
   }
 }, { pullRequestNumber: 41 });
 assert.equal(prStatus.status, "checks_passed");
+assert.equal(prStatus.verified, false);
 assert.equal(prStatus.pullRequestNumber, 41);
 assert.equal(prStatus.symptomResolution, "not_measured");
 assert.deepEqual(JSON.parse(await capturedPrRequest.clone().text()), { pullRequestNumber: 41 });
