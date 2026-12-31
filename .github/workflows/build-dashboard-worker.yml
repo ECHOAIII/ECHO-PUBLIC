@@ -125,6 +125,9 @@ jobs:
       - name: Test persistent ECHO entity lifecycle
         run: node scripts/test-entity-lifecycle.mjs
 
+      - name: Test proactive ECHO initiative engine
+        run: node scripts/test-initiative-engine.mjs
+
       - name: Test associative memory knowledge graph
         run: node scripts/test-memory-knowledge-graph.mjs
 
