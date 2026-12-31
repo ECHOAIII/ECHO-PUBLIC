@@ -251,14 +251,14 @@ export default {
         extensionModules: ["diagnostics", "prompt-library", "tool-registry"],
         extensionTools: EXTENSION_TOOLS.map(tool => tool.name),
         repair: { enabled: true, trigger: "high_or_critical_server_error", scope: "allowlisted_extension_modules_only", commit: "direct_to_echo-evolution", deployment: "automatic_after_ci_success" },
-        selfRepairPR: { enabled: true, target: "ECHOAIII/ECHO-PUBLIC:cloudflare-dashboard-build", delivery: "draft_pull_request_only", autoMerge: false, autoDeploy: false, databaseChangesAllowed: false },
+        selfRepairPR: { enabled: true, configured: Boolean(env.AI && env.GITHUB_TOKEN), target: "ECHOAIII/ECHO-PUBLIC:cloudflare-dashboard-build", delivery: "draft_pull_request_only", autoMerge: false, autoDeploy: false, databaseChangesAllowed: false },
         dependencies: { proposals: true, automaticInstallation: false, pullRequests: true, automaticMerge: false },
         databaseAccess: databaseTargets.length === 10,
         databaseMutation: databaseAdminConfigured && databaseTargets.length === 10,
         databaseOperations: ["inspect", "select", "parameterized_crud", "additive_schema_migrations", "ai_agent"],
         databaseDestructivePolicy: "DELETE and DROP INDEX require explicit confirmation; DROP TABLE and destructive ALTER are blocked",
         productionAppDeployment: false,
-        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/dependencies", "/database/inspect", "/database/query", "/database/execute", "/database/migrate", "/database/agent"] }
+        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/repair/status", "/dependencies", "/database/inspect", "/database/query", "/database/execute", "/database/migrate", "/database/agent"] }
       });
     }
 
