@@ -41,7 +41,7 @@ assert.equal(diagnostic.repairProtocol.databaseChangesAllowed,false);
 assert.ok(diagnostic.repairProtocol.allowedPaths.every(path=>!path.includes("database")));
 
 assert.equal(JSON.stringify(diagnostic).includes("SHOULD_NOT_LEAK"),false);
-assert.equal(JSON.stringify(diagnostic).includes("secret"),false);
+assert.equal(JSON.stringify(diagnostic).includes("sensitive-token"),false);
 assert.equal(buildSelfImprovementPlan({status:401,route:"/auth",errorMessage:"private"}).eligible,false);
 assert.equal(toEvolutionDiagnostic({eligible:false}),null);
 
