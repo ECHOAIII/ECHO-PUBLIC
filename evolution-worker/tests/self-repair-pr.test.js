@@ -61,6 +61,23 @@ test("rejects paths outside the self-improvement engine", () => {
   }, "const MAX_ROUTE = 96;"));
 });
 
+test("rejects external runtime capabilities and dynamic imports", () => {
+  const before = "const MAX_ROUTE = 96;";
+  for (const after of [
+    "const endpoint = await fetch('https://example.com');",
+    "const run = eval('1 + 1');",
+    "import('node:fs');",
+    "const rows = await db.prepare('SELECT 1').all();"
+  ]) {
+    assert.throws(() => validateSelfRepairEdit({
+      path: "src/brain/self-improvement-engine.mjs",
+      before,
+      after,
+      reason: "A reason."
+    }, before));
+  }
+});
+
 test("rejects ambiguous source matches and database mutations", () => {
   const before = "const MAX_ROUTE = 96;";
   assert.throws(() => validateSelfRepairEdit({
