@@ -54,3 +54,40 @@ const instruction=buildTaskExecutionInstruction(plan);
 assert.ok(instruction.includes("معيار تحقق"));
 assert.ok(instruction.includes("لا تحاكِ التنفيذ"));
 console.log("ECHO bounded multi-step planner and task runtime tests passed.");
+
+import {createDynamicTaskPlan} from "../src/brain/task-runtime.js";
+
+const dynamicResearch=createDynamicTaskPlan({
+  goal:"ابحث عن أحدث حلول التخزين\n- قارن الأسعار\n- راجع الأمان",
+  intent:"research",
+  webSearchEnabled:true,
+  explicitReview:true,
+  availableCapabilities:["web_search","model_reasoning"]
+});
+assert.equal(dynamicResearch.schemaVersion,"1.2");
+assert.equal(dynamicResearch.strategy,"adaptive_request_specific_plan");
+assert.equal(dynamicResearch.planner.mode,"deterministic_signal_adaptive");
+assert.ok(dynamicResearch.steps.some(step=>step.key==="collect"&&step.capabilityAvailability==="available"));
+assert.ok(dynamicResearch.steps.some(step=>step.key==="cross_check"));
+assert.ok(dynamicResearch.steps.some(step=>step.key.startsWith("deliverable-")));
+assert.ok(dynamicResearch.steps.length<=8);
+
+const noSearch=createDynamicTaskPlan({goal:"ابحث عن موضوع",intent:"research",webSearchEnabled:false,availableCapabilities:["model_reasoning"]});
+assert.equal(noSearch.steps.find(step=>step.key==="collect").capabilityAvailability,"unavailable");
+assert.notDeepEqual(dynamicResearch.steps.map(step=>step.key),noSearch.steps.map(step=>step.key));
+
+const filePlan=createDynamicTaskPlan({goal:"حلل الملف",intent:"file_analysis",attachmentCount:2,availableCapabilities:["file_reader","model_reasoning"]});
+assert.ok(filePlan.steps.some(step=>step.key==="extract"));
+assert.equal(filePlan.planner.signals.attachmentCount,2);
+
+const mixedPlan=createDynamicTaskPlan({goal:"اشرح السؤال",intent:"general_question",attachmentCount:1,availableCapabilities:["file_reader","model_reasoning"]});
+assert.ok(mixedPlan.steps.some(step=>step.key==="attachment_context"));
+
+const imagePlan=createDynamicTaskPlan({goal:"ما الموجود في الصورة؟",intent:"image_understanding",imageCount:1,availableCapabilities:["image_analysis","model_reasoning"]});
+assert.ok(imagePlan.steps.some(step=>step.key==="analyze"&&step.capability==="image_analysis"));
+
+const codePlan=createDynamicTaskPlan({goal:"عدل الكود واختبره",intent:"software_development",availableCapabilities:["model_reasoning"]});
+assert.equal(codePlan.steps.find(step=>step.key==="implement").capabilityAvailability,"unavailable");
+assert.equal(codePlan.steps.find(step=>step.key==="test").capabilityAvailability,"unavailable");
+
+console.log("ECHO adaptive request-specific planning tests passed.");
