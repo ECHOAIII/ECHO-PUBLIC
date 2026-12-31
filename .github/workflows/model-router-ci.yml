@@ -129,8 +129,13 @@ jobs:
             if (!source.includes('id: "' + model + '"')) throw new Error("Missing managed model: " + model);
           }
           if (!source.includes("hasImagePayload")) throw new Error("Image-aware model routing is missing.");
-          if (!source.includes('const VERSION = "12.9";')) {
-            throw new Error("Worker version was not incremented to 12.9.");
+          const versionMatch = source.match(/const VERSION = "(\\d+)\\.(\\d+)";/);
+          const workerVersion = versionMatch
+            ? { major: Number(versionMatch[1]), minor: Number(versionMatch[2]) }
+            : null;
+          if (!workerVersion || workerVersion.major < 12 ||
+              (workerVersion.major === 12 && workerVersion.minor < 9)) {
+            throw new Error("Worker version must be at least 12.9.");
           }
           console.log("Model router safeguards verified.");
           NODE
