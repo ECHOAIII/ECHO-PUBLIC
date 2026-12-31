@@ -318,7 +318,8 @@ export async function getSelfRepairPullRequestStatus(env, pullRequestNumber) {
   const passed = required.every(item => item.conclusion === "success");
   return {
     status: passed ? "checks_passed" : "failed",
-    verified: passed,
+    verified: false,
+    checksPassed: passed,
     pullRequestNumber,
     pullRequestUrl: pull.html_url,
     headSha,
