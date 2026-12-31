@@ -1,3 +1,4 @@
+/* [deploy-echo-api] Add evidence-bounded causal memory reasoning. */
 /* [deploy-echo-api] Introduce ECHO hybrid entity identity and bounded autonomy. */
 /* [deploy-echo-api] Expand intent, constraints, and response-preference understanding. */
 /* [deploy-echo-api] Add OpenRouter free-model fallback after Gemini and Groq. */
@@ -62,6 +63,7 @@ import { buildMemoryKnowledgeGraph, formatMemoryGraphContext } from "./src/memor
 import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReviewCandidates } from "./src/memory/lifecycle.js";
 import { buildTemporalMemoryTimeline, formatTemporalMemoryContext } from "./src/memory/temporal-context.mjs";
 import { buildDecisionEvolution, formatDecisionEvolutionContext } from "./src/memory/decision-evolution.mjs";
+import { buildCausalMemoryGraph, formatCausalMemoryContext } from "./src/memory/causal-memory.mjs";
 import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
 import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
@@ -106,7 +108,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.37"; // Decision supersession ordering fix.; // Decision evolution with CI regression coverage.; // Explicit decision history and evolution reasoning.; // Temporal memory timeline with CI coverage.; // Chronological and temporal memory reasoning.; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
+const VERSION = "12.38"; // Decision supersession ordering fix.; // Decision evolution with CI regression coverage.; // Explicit decision history and evolution reasoning.; // Temporal memory timeline with CI coverage.; // Chronological and temporal memory reasoning.; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -4519,6 +4521,11 @@ if (path === "/tasks") {
             maxDecisions: 24
           });
           context += formatDecisionEvolutionContext(decisionEvolution, { maxDecisions: 8 });
+          const causalMemory = buildCausalMemoryGraph(memoryResult.graphMemories || memories, memoryGraph, {
+            selectedIds: memories.map(item => String(item.id)),
+            maxClaims: 12
+          });
+          context += formatCausalMemoryContext(causalMemory, { maxClaims: 6 });
         }
 
         if (priorResearch.length) {
