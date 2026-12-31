@@ -60,6 +60,7 @@ import {
 import { retrieveRelevantMemories } from "./src/memory/semantic-retrieval.js";
 import { buildMemoryKnowledgeGraph, formatMemoryGraphContext } from "./src/memory/knowledge-graph.js";
 import { assessMemoryLifecycle, formatMemoryLifecycleContext, selectMemoryReviewCandidates } from "./src/memory/lifecycle.js";
+import { buildTemporalMemoryTimeline, formatTemporalMemoryContext } from "./src/memory/temporal-context.mjs";
 import { analyzeMemoryCandidate } from "./src/memory/candidate-matcher.js";
 import { persistResearchSources, retrieveResearchKnowledge } from "./src/memory/research-knowledge.mjs";
 import { extractReadablePage, scoreResearchRelevance } from "./src/research/content-quality.mjs";
@@ -104,7 +105,7 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.32"; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
+const VERSION = "12.33"; // Chronological and temporal memory reasoning.; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -4507,6 +4508,11 @@ if (path === "/tasks") {
             ).join("\n");
           context += formatMemoryGraphContext(memoryGraph, memories);
           context += formatMemoryLifecycleContext(memoryLifecycle, memories);
+          const memoryTimeline = buildTemporalMemoryTimeline(memoryResult.graphMemories || memories, memoryGraph, {
+            maxEvents: 40,
+            selectedIds: memories.map(item => String(item.id))
+          });
+          context += formatTemporalMemoryContext(memoryTimeline, null, { maxEvents: 8 });
         }
 
         if (priorResearch.length) {
