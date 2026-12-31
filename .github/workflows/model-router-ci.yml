@@ -96,12 +96,16 @@ jobs:
             'function selectModelRoute(userContent, voiceMode = false, cognitionPlan = null)',
             'function getModelRequestOptions(model, conversation, reasoningEffort, voiceMode = false)',
             'automaticFallback: true',
-            'const candidates = route.models;',
+
             'isGlobalQuotaError(error)',
             'neurons?.{0,30}(?:exhausted|exceeded)'
           ];
           for (const token of required) {
             if (!source.includes(token)) throw new Error("Missing router requirement: " + token);
+          }
+          if (!source.includes("const candidates = route.models;") &&
+              !source.includes("const candidates = Array.isArray(route.models) ? route.models : [];")) {
+            throw new Error("Missing router requirement: bounded route model candidates.");
           }
           if (/env\.AI\.run\(MODEL,\s*\{/.test(source)) {
             throw new Error("Legacy single-model direct call remains in the response path.");
