@@ -621,6 +621,64 @@ ${OCR_END}`
   }
 }
 
+// src/brain/message-understanding.mjs
+var MAX_TEXT = 12e3;
+function normalizeUserMessage(value = "") {
+  return String(value ?? "").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "").replace(/[إأآٱ]/g, "\u0627").replace(/[ىي]/g, "\u064A").replace(/ة/g, "\u0647").replace(/[ـ]/g, "").replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/(.)\1{2,}/gu, "$1$1").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
+}
+var patterns = [
+  ["correction", /(?:لا مش|مش قصدي|اقصد|قصدي|غلط|مش كده|مش ده|عد\s*ل|صحح|بدل ذلك|actually|i meant|not that)/u],
+  ["continuation", /^(?:كمل|كمل بقى|تابع|استمر|كم\s*ل|continue|go on|next|وبعدين|بعد كده)[.!؟?\s]*$/u],
+  ["comparison", /(?:قارن|مقارنه|الفرق بين|ايهما افضل|انهي احسن|مميزات وعيوب|compare|versus|\bvs\b)/u],
+  ["explanation", /(?:اشرح|فهمني|وضح|يعني ايه|ما معنى|ازاي|كيف|ليه|لماذا|explain|what does|how does|why)/u],
+  ["troubleshooting", /(?:مش شغال|مش بيشتغل|فيه مشكله|حل المشكله|اصلح|صلح|خطا|ايرور|error|bug|debug|not working|fails?)/u],
+  ["creation", /(?:اعمل|انشئ|اكتب|صمم|ابني|طور|نفذ|ضيف|اضف|جهز|create|build|write|design|develop|implement|add)/u],
+  ["summarization", /(?:لخص|ملخص|اختصر|الخلاصه|summari[sz]e|tldr)/u],
+  ["translation", /(?:ترجم|ترجمه|بالانجليزي|بالعربي|translate|translation)/u],
+  ["extraction", /(?:استخرج|طلع لي|هات من الملف|اجمع البيانات|extract|pull out)/u],
+  ["opinion", /(?:رايك|ايه رأيك|تنصحني|افضل|اختار ايه|should i|recommend|your opinion)/u],
+  ["research", /(?:ابحث|دور على|اخر اخبار|احدث|مصادر|مراجع|دراسات|research|look up|latest)/u],
+  ["planning", /(?:خطه|خطة|رتب|جدول|خطوات|مراحل|roadmap|schedule|plan)/u]
+];
+function understandUserMessage(value = "") {
+  const normalized2 = normalizeUserMessage(value);
+  const signals = [];
+  for (const [name, pattern] of patterns) if (pattern.test(normalized2)) signals.push(name);
+  const question = /[؟?]/u.test(normalized2) || /^(?:هل|ماذا|ما|من|متى|اين|فين|ازاي|ليه|how|what|when|where|who)\b/u.test(normalized2);
+  const negation = /(?:مش|ليس|لا|مفيش|بدون|never|not|no)\b/u.test(normalized2);
+  const urgency = /(?:حالاً|فورا|بسرعه|مستعجل|دلوقتي|urgent|asap|right now)/u.test(normalized2);
+  const hasReference = /(?:ده|دي|دا|دول|هو|هي|هم|نفسه|نفسها|السابق|اللي فات|ذلك|هذا|it|that|them|same)/u.test(normalized2);
+  const multiRequest = /(?: وكمان | بالاضافه | وبعدها | ثم | also | and then | as well as )/u.test(" " + normalized2 + " ");
+  const primaryAct = signals[0] || (question ? "question" : "general_request");
+  return {
+    normalized: normalized2,
+    signals,
+    primaryAct,
+    question,
+    negation,
+    urgency,
+    hasReference,
+    multiRequest,
+    shortFollowUp: normalized2.length <= 48 && (hasReference || ["continuation", "correction"].includes(primaryAct)),
+    confidence: signals.length > 1 ? "mixed_intent" : signals.length === 1 || question ? "heuristic_signal" : "undetermined"
+  };
+}
+function buildMessageUnderstandingInstruction(result) {
+  if (!result || typeof result !== "object") return "";
+  const lines = [
+    "\u0637\u0628\u0642\u0629 \u0641\u0647\u0645 \u0627\u0644\u0631\u0633\u0627\u0644\u0629: \u0627\u0641\u0647\u0645 \u0645\u0642\u0635\u062F \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0644\u0627 \u0627\u0644\u0643\u0644\u0645\u0627\u062A \u0627\u0644\u0645\u0641\u062A\u0627\u062D\u064A\u0629 \u0648\u062D\u062F\u0647\u0627. \u0627\u0639\u062A\u0628\u0631 \u062A\u0635\u0646\u064A\u0641 \u0627\u0644\u0646\u064A\u0629 \u0625\u0634\u0627\u0631\u0627\u062A \u0645\u0633\u0627\u0639\u062F\u0629 \u0648\u0644\u064A\u0633 \u062D\u0643\u0645\u0627\u064B \u0646\u0647\u0627\u0626\u064A\u0627\u064B\u060C \u0648\u0627\u0642\u0631\u0623 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0643\u0627\u0645\u0644\u0629 \u0645\u0639 \u0633\u064A\u0627\u0642 \u0627\u0644\u0623\u062F\u0648\u0627\u0631 \u0627\u0644\u0633\u0627\u0628\u0642\u0629.",
+    "\u0627\u0644\u0641\u0639\u0644 \u0627\u0644\u062A\u0648\u0627\u0635\u0644\u064A \u0627\u0644\u0645\u062D\u062A\u0645\u0644: " + String(result.primaryAct || "general_request"),
+    ...result.signals?.length > 1 ? ["\u062A\u0648\u062C\u062F \u0645\u0642\u0627\u0635\u062F \u0645\u062A\u0639\u062F\u062F\u0629 \u0645\u062D\u062A\u0645\u0644\u0629: " + result.signals.join("\u060C ") + ". \u0646\u0641\u0651\u0630 \u0643\u0644 \u0627\u0644\u0623\u062C\u0632\u0627\u0621 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629 \u0628\u0627\u0644\u062A\u0631\u062A\u064A\u0628 \u0648\u0644\u0627 \u062A\u062E\u062A\u0632\u0644\u0647\u0627 \u0641\u064A \u0646\u064A\u0629 \u0648\u0627\u062D\u062F\u0629."] : [],
+    ...result.shortFollowUp ? ["\u064A\u0628\u062F\u0648 \u0623\u0646 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0645\u062A\u0627\u0628\u0639\u0629 \u0642\u0635\u064A\u0631\u0629 \u0623\u0648 \u0625\u062D\u0627\u0644\u0629 \u0625\u0644\u0649 \u0634\u064A\u0621 \u0633\u0627\u0628\u0642\u061B \u0627\u0631\u0628\u0637\u0647\u0627 \u0628\u0627\u0644\u0633\u064A\u0627\u0642 \u0627\u0644\u0623\u0642\u0631\u0628 \u0642\u0628\u0644 \u062A\u0641\u0633\u064A\u0631\u0647\u0627 \u0643\u0637\u0644\u0628 \u0645\u0633\u062A\u0642\u0644."] : [],
+    ...result.negation ? ["\u0627\u0646\u062A\u0628\u0647 \u0644\u0644\u0646\u0641\u064A \u0648\u0627\u0644\u062A\u0635\u062D\u064A\u062D: \u0644\u0627 \u062A\u0642\u0644\u0628 \u0645\u0639\u0646\u0649 \u0627\u0644\u062C\u0645\u0644\u0629 \u0648\u0644\u0627 \u062A\u062A\u062C\u0627\u0647\u0644 \u0645\u0627 \u0646\u0641\u0627\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645."] : [],
+    ...result.urgency ? ["\u0647\u0646\u0627\u0643 \u0625\u0634\u0627\u0631\u0629 \u0627\u0633\u062A\u0639\u062C\u0627\u0644\u061B \u0627\u0628\u062F\u0623 \u0628\u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0623\u0648 \u0627\u0644\u0625\u062C\u0631\u0627\u0621 \u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0645\u0628\u0627\u0634\u0631\u0629\u064B \u062F\u0648\u0646 \u0645\u0642\u062F\u0645\u0627\u062A \u0637\u0648\u064A\u0644\u0629."] : [],
+    ...result.question ? ["\u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u0633\u0624\u0627\u0644 \u064A\u0637\u0644\u0628 \u0645\u0639\u0644\u0648\u0645\u0629\u060C \u0623\u062C\u0628 \u0639\u0646 \u0627\u0644\u0633\u0624\u0627\u0644 \u0646\u0641\u0633\u0647 \u0642\u0628\u0644 \u0625\u0636\u0627\u0641\u0629 \u0623\u064A \u0627\u0642\u062A\u0631\u0627\u062D."] : [],
+    "\u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u0627\u0644\u0646\u064A\u0629 \u063A\u064A\u0631 \u0645\u062D\u0633\u0648\u0645\u0629 \u0648\u0643\u0627\u0646 \u0627\u062E\u062A\u0644\u0627\u0641 \u0627\u0644\u062A\u0641\u0633\u064A\u0631 \u0633\u064A\u063A\u064A\u0651\u0631 \u0627\u0644\u062A\u0646\u0641\u064A\u0630 \u0623\u0648 \u0627\u0644\u0646\u062A\u064A\u062C\u0629\u060C \u0627\u0633\u0623\u0644 \u0633\u0624\u0627\u0644\u0627\u064B \u0648\u0627\u062D\u062F\u0627\u064B \u0645\u062D\u062F\u062F\u0627\u064B\u061B \u0648\u0625\u0644\u0627 \u062A\u0627\u0628\u0639 \u0628\u0623\u0642\u0631\u0628 \u062A\u0641\u0633\u064A\u0631 \u0645\u0639\u0642\u0648\u0644 \u0648\u0627\u0630\u0643\u0631 \u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636 \u0639\u0646\u062F \u0627\u0644\u062D\u0627\u062C\u0629.",
+    "\u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u0623\u062E\u0637\u0627\u0621 \u0627\u0644\u0625\u0645\u0644\u0627\u0621 \u0623\u0648 \u0627\u0644\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0635\u0631\u064A\u0629 \u0623\u0648 \u0627\u062E\u062A\u0635\u0627\u0631\u0627\u062A \u0627\u0644\u0643\u062A\u0627\u0628\u0629 \u062F\u0644\u064A\u0644\u0627\u064B \u0639\u0644\u0649 \u0636\u0639\u0641 \u0627\u0644\u0645\u0639\u0646\u0649\u060C \u0648\u0644\u0627 \u062A\u0637\u0644\u0628 \u0645\u0646 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0625\u0639\u0627\u062F\u0629 \u0635\u064A\u0627\u063A\u0629 \u0631\u0633\u0627\u0644\u0629 \u0645\u0641\u0647\u0648\u0645\u0629."
+  ];
+  return lines.join("\n");
+}
+
 // src/brain/orchestrator.js
 var MAX_PLAN_TEXT = 12e3;
 var RESEARCH_ENGINE_CATALOG = Object.freeze([
@@ -645,6 +703,7 @@ function hasAny(text, pattern) {
 }
 function planCognition(input = {}) {
   const text = normalizeText(input.text ?? input.userContent);
+  const understanding = understandUserMessage(text);
   const voiceMode = input.voiceMode === true;
   const attachmentCount = Math.max(0, Math.min(20, Number(input.attachmentCount) || 0));
   const imageCount = Math.max(0, Math.min(10, Number(input.imageCount) || 0));
@@ -695,8 +754,9 @@ function planCognition(input = {}) {
   if (imageCount && !imageAnalysisRequested) constraints.push("\u0644\u0645 \u062A\u064F\u0645\u0646\u062D \u0645\u0648\u0627\u0641\u0642\u0629 \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0635\u0648\u0631\u061B \u0644\u0627 \u062A\u062F\u0651\u0639 \u0631\u0624\u064A\u0629 \u0627\u0644\u0635\u0648\u0631 \u0623\u0648 \u062A\u062D\u0644\u064A\u0644 \u0645\u062D\u062A\u0648\u0627\u0647\u0627.");
   if (voiceMode) constraints.push("\u0627\u0628\u062F\u0623 \u0628\u0631\u062F \u0645\u0648\u062C\u0632 \u0645\u0646\u0627\u0633\u0628 \u0644\u0644\u0635\u0648\u062A\u060C \u0648\u064A\u0645\u0643\u0646 \u0627\u0644\u062A\u0648\u0633\u0639 \u0625\u0630\u0627 \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645.");
   return {
-    version: "1.0.0",
+    version: "1.1.0",
     intent,
+    understanding,
     tags: [...tags],
     complexity,
     reasoningEffort,
@@ -723,6 +783,7 @@ function buildCognitionInstruction(plan) {
   const lines = [
     "\u062E\u0637\u0629 \u062A\u0648\u062C\u064A\u0647 \u062F\u0627\u062E\u0644\u064A\u0629 \u0645\u062E\u062A\u0635\u0631\u0629 \u0644\u0645\u0633\u0627\u0639\u062F\u062A\u0643 \u0641\u064A \u0627\u062E\u062A\u064A\u0627\u0631 \u0627\u0644\u0646\u0647\u062C\u061B \u0644\u0627 \u062A\u0641\u0631\u0636 \u0623\u0633\u0644\u0648\u0628\u0627\u064B \u0623\u0648 \u0637\u0648\u0644\u0627\u064B \u0645\u0639\u064A\u0646\u0627\u064B \u0639\u0644\u0649 \u0625\u062C\u0627\u0628\u062A\u0643:",
     "\u0646\u0648\u0639 \u0627\u0644\u0645\u0647\u0645\u0629: " + String(plan.intent || "general_question"),
+    ...plan.understanding ? [buildMessageUnderstandingInstruction(plan.understanding)] : [],
     "\u0645\u0633\u062A\u0648\u0649 \u0627\u0644\u062A\u0639\u0642\u064A\u062F \u0627\u0644\u062A\u0642\u062F\u064A\u0631\u064A: " + String(plan.complexity || "medium"),
     ...plan.conversationKind === "greeting" ? ["\u0647\u0630\u0647 \u062A\u062D\u064A\u0629 \u0623\u0648 \u0633\u0624\u0627\u0644 \u0627\u062C\u062A\u0645\u0627\u0639\u064A: \u0631\u062F \u0628\u062A\u062D\u064A\u0629 \u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0645\u0628\u0627\u0634\u0631\u0629 \u0648\u0628\u0644\u0647\u062C\u0629 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u060C \u0648\u0644\u0627 \u062A\u062D\u0648\u0651\u0644\u0647\u0627 \u0625\u0644\u0649 \u0628\u062D\u062B \u0623\u0648 \u062A\u0642\u0631\u064A\u0631."] : [],
     ...plan.conversationKind === "acknowledgement" ? ["\u0647\u0630\u0647 \u0645\u062C\u0627\u0645\u0644\u0629 \u0623\u0648 \u0625\u0642\u0631\u0627\u0631 \u0642\u0635\u064A\u0631: \u0631\u062F \u0628\u0627\u062E\u062A\u0635\u0627\u0631 \u0648\u0628\u0634\u0643\u0644 \u0637\u0628\u064A\u0639\u064A\u060C \u0648\u0644\u0627 \u062A\u0636\u0641 \u0634\u0631\u062D\u0627\u064B \u0623\u0648 \u0628\u062D\u062B\u0627\u064B \u0644\u0645 \u064A\u0637\u0644\u0628\u0647 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645."] : [],
@@ -1041,8 +1102,8 @@ function buildHumanHybridInstruction(options = {}) {
 }
 
 // src/brain/domain-hybrid-system.js
-var MAX_TEXT = 5e3;
-var clean3 = (value, limit = MAX_TEXT) => String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
+var MAX_TEXT2 = 5e3;
+var clean3 = (value, limit = MAX_TEXT2) => String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit);
 var PATTERNS = Object.freeze({
   medical: /(?:طب|طبي|صحة|صحي|مرض|أعراض|اعراض|تشخيص|علاج|دواء|جرعة|تحاليل|أشعة|مريض|طبيب|medical|health|symptom|diagnos|treatment|medication|clinical|patient)/iu,
   programming: /(?:برمج|كود|شفرة|تطبيق|موقع|خادم|قاعدة بيانات|api|worker|javascript|typescript|python|java|debug|software|program|code|deploy|repository|bug)/iu,
@@ -3448,14 +3509,14 @@ async function saveMemory(env, visitorId, content, category = "general", relatio
 }
 function isSensitiveMemoryCandidate(content) {
   const value = String(content || "").toLowerCase();
-  const patterns = [
+  const patterns2 = [
     /password|passcode|كلمة المرور|كلمة السر|رمز الدخول/,
     /api[_ -]?key|secret|token|مفتاح سري|مفتاح api/,
     /رقم البطاقة|بطاقة ائتمان|cvv|cvc/,
     /تشخيص|مرض|دواء|علاج|عملية جراحية|حالة صحية/,
     /راتبي|دخلي الشهري|رصيدي البنكي|رقم حسابي البنكي/
   ];
-  return patterns.some((pattern) => pattern.test(value));
+  return patterns2.some((pattern) => pattern.test(value));
 }
 async function deleteMemories(env, visitorId) {
   await env.DB.prepare(`
@@ -4803,7 +4864,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.15";
+var VERSION = "12.16";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
