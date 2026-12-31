@@ -2331,6 +2331,185 @@ function buildTaskExecutionInstruction(plan) {
   return lines.join("\n");
 }
 
+// src/brain/execution-orchestrator.mjs
+var MAX_STEPS2 = 8;
+var MAX_PARALLEL = 3;
+var MAX_RETRIES = 1;
+var MAX_RESULT_CHARS2 = 1200;
+var MAX_ERROR_CHARS2 = 400;
+function boundedText2(value, max) {
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+function serializeResult(value) {
+  if (typeof value === "string") return boundedText2(value, MAX_RESULT_CHARS2);
+  try {
+    return boundedText2(JSON.stringify(value ?? null), MAX_RESULT_CHARS2);
+  } catch {
+    return "[unserializable result]";
+  }
+}
+function normalizeVerification(value) {
+  if (value === true) return { ok: true, reason: "" };
+  if (value === false || value == null) return { ok: false, reason: "\u0644\u0645 \u064A\u062C\u062A\u0632 \u0627\u0644\u0645\u062E\u0631\u062C \u0645\u0639\u064A\u0627\u0631 \u0627\u0644\u062A\u062D\u0642\u0642." };
+  if (typeof value === "object") return {
+    ok: value.ok === true,
+    reason: boundedText2(value.reason || "\u0644\u0645 \u064A\u062C\u062A\u0632 \u0627\u0644\u0645\u062E\u0631\u062C \u0645\u0639\u064A\u0627\u0631 \u0627\u0644\u062A\u062D\u0642\u0642.", MAX_ERROR_CHARS2)
+  };
+  return { ok: false, reason: "\u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u062A\u062D\u0642\u0642 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629." };
+}
+function assertValidPlan(plan) {
+  if (!plan || !Array.isArray(plan.steps)) throw new TypeError("Invalid task plan.");
+  if (plan.steps.length > MAX_STEPS2) throw new RangeError("Task plan exceeds the step limit.");
+  const ids = new Set(plan.steps.map((step) => step.id));
+  if (ids.size !== plan.steps.length) throw new Error("Task plan contains duplicate step IDs.");
+  for (const step of plan.steps) {
+    for (const dependency of step.dependsOn || []) {
+      if (!ids.has(dependency)) throw new Error("Task plan contains an unknown dependency: " + dependency);
+      if (dependency === step.id) throw new Error("Task step cannot depend on itself.");
+    }
+  }
+  const visiting = /* @__PURE__ */ new Set(), visited = /* @__PURE__ */ new Set();
+  const byId = new Map(plan.steps.map((step) => [step.id, step]));
+  const visit = (id) => {
+    if (visiting.has(id)) throw new Error("Task plan contains a dependency cycle.");
+    if (visited.has(id)) return;
+    visiting.add(id);
+    for (const dep of byId.get(id)?.dependsOn || []) visit(dep);
+    visiting.delete(id);
+    visited.add(id);
+  };
+  for (const id of ids) visit(id);
+}
+function dependenciesReady(plan, step) {
+  return (step.dependsOn || []).every((id) => plan.steps.find((item) => item.id === id)?.status === "completed");
+}
+async function executeOne(step, goal, capability, retryLimit) {
+  let lastError = null;
+  for (let attempt = 0; attempt <= retryLimit; attempt++) {
+    try {
+      const result = await capability.execute({ goal, step: { ...step, attempts: (Number(step.attempts) || 0) + attempt + 1 } });
+      const checked = normalizeVerification(await capability.verify(result, { goal, step }));
+      if (!checked.ok) throw new Error(checked.reason);
+      return { ok: true, result, attempts: attempt + 1 };
+    } catch (error) {
+      lastError = boundedText2(error?.message || "\u0641\u0634\u0644 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0642\u062F\u0631\u0629.", MAX_ERROR_CHARS2);
+    }
+  }
+  return { ok: false, error: lastError || "\u0641\u0634\u0644 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0642\u062F\u0631\u0629.", attempts: retryLimit + 1 };
+}
+async function runTaskExecutionOrchestrator(plan, {
+  registry = {},
+  allowedCapabilities = [],
+  approvedCapabilities = [],
+  deferredCapabilities = ["model_reasoning"],
+  concurrency = MAX_PARALLEL,
+  maxRetries = MAX_RETRIES
+} = {}) {
+  assertValidPlan(plan);
+  const limit = Math.max(1, Math.min(MAX_PARALLEL, Number(concurrency) || MAX_PARALLEL));
+  const retries = Math.max(0, Math.min(MAX_RETRIES, Number(maxRetries) || 0));
+  const allowed = new Set(allowedCapabilities);
+  const approved = new Set(approvedCapabilities);
+  const deferred = new Set(deferredCapabilities);
+  let current = { ...plan, steps: plan.steps.map((step) => ({ ...step, dependsOn: [...step.dependsOn || []] })) };
+  let waves = 0, executed = 0, retried = 0;
+  while (waves < MAX_STEPS2) {
+    for (const step of current.steps) {
+      if (step.status !== "pending" || !step.capability) continue;
+      const failedDependency = (step.dependsOn || []).find(
+        (id) => ["failed", "blocked"].includes(current.steps.find((item) => item.id === id)?.status)
+      );
+      if (failedDependency) {
+        current = transitionTaskStep(current, step.id, "blocked", { error: "\u062A\u0639\u0630\u0631\u062A \u062E\u0637\u0648\u0629 \u0633\u0627\u0628\u0642\u0629 \u0644\u0627\u0632\u0645\u0629: " + failedDependency });
+      }
+    }
+    const ready = current.steps.filter(
+      (step) => step.status === "pending" && step.capability && !deferred.has(step.capability) && dependenciesReady(current, step)
+    );
+    if (!ready.length) break;
+    const runnable = [];
+    for (const step of ready) {
+      const capability = registry[step.capability];
+      if (!allowed.has(step.capability) || !capability || typeof capability.execute !== "function" || typeof capability.verify !== "function") {
+        current = transitionTaskStep(current, step.id, "blocked", { error: "\u0644\u0627 \u062A\u0648\u062C\u062F \u0642\u062F\u0631\u0629 \u0645\u0633\u062C\u0644\u0629 \u0648\u0645\u0633\u0645\u0648\u062D \u0628\u0647\u0627 \u0645\u0639 \u0645\u062F\u0642\u0642 \u0646\u062A\u064A\u062C\u0629 \u0644\u0647\u0630\u0647 \u0627\u0644\u062E\u0637\u0648\u0629." });
+        continue;
+      }
+      if (step.requiresApproval && !approved.has(step.capability)) {
+        current = transitionTaskStep(current, step.id, "blocked", { error: "\u062A\u062A\u0637\u0644\u0628 \u0647\u0630\u0647 \u0627\u0644\u062E\u0637\u0648\u0629 \u0645\u0648\u0627\u0641\u0642\u0629 \u0635\u0631\u064A\u062D\u0629." });
+        continue;
+      }
+      runnable.push({ step, capability });
+    }
+    if (!runnable.length) continue;
+    waves++;
+    for (const item of runnable) current = transitionTaskStep(current, item.step.id, "running");
+    const batch = [];
+    for (let offset = 0; offset < runnable.length; offset += limit) batch.push(runnable.slice(offset, offset + limit));
+    for (const group of batch) {
+      const results = await Promise.all(group.map(
+        (item) => executeOne(item.step, current.goal, item.capability, Math.min(retries, Number(item.step.maxRetries) || 0))
+      ));
+      for (let index = 0; index < group.length; index++) {
+        const { step } = group[index], outcome = results[index];
+        executed++;
+        current = {
+          ...current,
+          steps: current.steps.map((item) => item.id === step.id ? { ...item, attempts: outcome.attempts } : item)
+        };
+        if (outcome.ok) {
+          retried += Math.max(0, outcome.attempts - 1);
+          current = transitionTaskStep(current, step.id, "completed", { result: serializeResult(outcome.result) });
+        } else {
+          retried += Math.max(0, outcome.attempts - 1);
+          current = transitionTaskStep(current, step.id, "failed", { error: outcome.error });
+        }
+      }
+    }
+  }
+  return {
+    ...current,
+    execution: {
+      engine: "bounded_capability_dag",
+      waves,
+      executed,
+      retried,
+      deferredSteps: current.steps.filter((step) => step.status === "pending" && step.capability && deferred.has(step.capability)).map((step) => step.id),
+      pendingSteps: current.steps.filter((step) => step.status === "pending").map((step) => step.id)
+    }
+  };
+}
+async function replanTaskExecution(plan, replan, { maxReplans = 1 } = {}) {
+  assertValidPlan(plan);
+  if (typeof replan !== "function" || maxReplans < 1 || !plan.steps.some((step) => step.status === "failed")) {
+    return { plan, replanned: false, reason: "no_replan_required_or_available" };
+  }
+  const completed = plan.steps.filter((step) => step.status === "completed");
+  const failed = plan.steps.filter((step) => step.status === "failed").map((step) => ({
+    id: step.id,
+    key: step.key,
+    capability: step.capability,
+    error: step.error
+  }));
+  const replacement = await replan({ goal: plan.goal, intent: plan.intent, completed, failed, remaining: plan.steps.filter((step) => step.status === "pending") });
+  if (!replacement || !Array.isArray(replacement.steps)) return { plan, replanned: false, reason: "invalid_replan" };
+  const remaining = replacement.steps.slice(0, Math.max(0, MAX_STEPS2 - completed.length)).map((step, index) => ({
+    ...step,
+    id: boundedText2(step.id || "replan-step-" + (index + 1), 48),
+    status: "pending",
+    attempts: 0,
+    result: null,
+    error: null,
+    dependsOn: Array.isArray(step.dependsOn) ? step.dependsOn : []
+  }));
+  const next = { ...plan, steps: [...completed, ...remaining], replans: (Number(plan.replans) || 0) + 1, strategy: "bounded_replanned_execution" };
+  try {
+    assertValidPlan(next);
+  } catch {
+    return { plan, replanned: false, reason: "invalid_replan_graph" };
+  }
+  return { plan: next, replanned: true, reason: "failed_steps_replanned" };
+}
+
 // src/brain/calculator.js
 var DIGITS = Object.freeze({ "\u0660": "0", "\u0661": "1", "\u0662": "2", "\u0663": "3", "\u0664": "4", "\u0665": "5", "\u0666": "6", "\u0667": "7", "\u0668": "8", "\u0669": "9", "\u06F0": "0", "\u06F1": "1", "\u06F2": "2", "\u06F3": "3", "\u06F4": "4", "\u06F5": "5", "\u06F6": "6", "\u06F7": "7", "\u06F8": "8", "\u06F9": "9" });
 function normalizeDigits(value) {
@@ -5410,7 +5589,7 @@ function safePublicUrl(value) {
     return null;
   }
 }
-function boundedText2(value, max) {
+function boundedText3(value, max) {
   return typeof value === "string" ? value.replace(/\u0000/g, "").trim().slice(0, max) : "";
 }
 async function readJson(response) {
@@ -5421,8 +5600,8 @@ async function readJson(response) {
   }
 }
 async function crawlWithBrowserRun(options = {}) {
-  const accountId = boundedText2(options.accountId, 80);
-  const apiToken = boundedText2(options.apiToken, 300);
+  const accountId = boundedText3(options.accountId, 80);
+  const apiToken = boundedText3(options.apiToken, 300);
   const startUrl = safePublicUrl(options.url);
   const fetchImpl = options.fetchImpl || fetch;
   const wait = options.wait || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -5453,7 +5632,7 @@ async function crawlWithBrowserRun(options = {}) {
       signal: AbortSignal.timeout(1e4)
     });
   } catch (error) {
-    return { configured: true, started: false, status: "start_network_error", error: boundedText2(error?.message, 180), jobId: "", records: [] };
+    return { configured: true, started: false, status: "start_network_error", error: boundedText3(error?.message, 180), jobId: "", records: [] };
   }
   const startData = await readJson(startResponse);
   const jobId = typeof startData?.result === "string" ? startData.result : startData?.result?.id;
@@ -5463,7 +5642,7 @@ async function crawlWithBrowserRun(options = {}) {
       started: false,
       status: "start_failed",
       httpStatus: startResponse.status,
-      error: boundedText2(startData?.errors?.[0]?.message || startData?.error, 180),
+      error: boundedText3(startData?.errors?.[0]?.message || startData?.error, 180),
       jobId: "",
       records: []
     };
@@ -5483,7 +5662,7 @@ async function crawlWithBrowserRun(options = {}) {
       const state2 = latest?.result?.status || "unknown";
       if (state2 !== "running") break;
     } catch (error) {
-      return { configured: true, started: true, status: "poll_network_error", error: boundedText2(error?.message, 180), jobId, records: [] };
+      return { configured: true, started: true, status: "poll_network_error", error: boundedText3(error?.message, 180), jobId, records: [] };
     }
   }
   const state = latest?.result?.status || "running";
@@ -5502,13 +5681,13 @@ async function crawlWithBrowserRun(options = {}) {
         return { configured: true, started: true, status: "result_fetch_failed", jobId, records: [] };
       }
     } catch (error) {
-      return { configured: true, started: true, status: "result_network_error", error: boundedText2(error?.message, 180), jobId, records: [] };
+      return { configured: true, started: true, status: "result_network_error", error: boundedText3(error?.message, 180), jobId, records: [] };
     }
   }
   const records = (Array.isArray(resultData?.result?.records) ? resultData.result.records : []).filter((record) => record?.status === "completed" && record?.outcome === "success").map((record) => {
     const url = safePublicUrl(record.url || record.metadata?.url);
-    const text = boundedText2(record.markdown || record.text || "", MAX_MARKDOWN_CHARS);
-    const title = boundedText2(record.metadata?.title || record.title || url, 240);
+    const text = boundedText3(record.markdown || record.text || "", MAX_MARKDOWN_CHARS);
+    const title = boundedText3(record.metadata?.title || record.title || url, 240);
     return url && title && text.length >= 100 ? { url, title, text, status: "browser_rendered" } : null;
   }).filter(Boolean).filter((record, index, all) => all.findIndex((other) => other.url === record.url) === index).slice(0, MAX_RECORDS);
   return {
@@ -9500,31 +9679,73 @@ var worker_cloudflare_editor_default = {
           if (!step || step.status !== "pending") return plan;
           return transitionTaskStep(plan, stepId, "blocked", { error: reason });
         };
-        if (taskPlan?.intent === "research") {
-          taskPlan = completeTaskStep(taskPlan, "step-1", "\u062A\u0645 \u062A\u062D\u062F\u064A\u062F \u0646\u0637\u0627\u0642 \u0627\u0644\u0633\u0624\u0627\u0644.");
-          if (webSearch.text) {
-            taskPlan = completeTaskStep(taskPlan, "step-2", { searchCompleted: true, sourceCount: searchSources.length, groundedTextAvailable: true });
-          } else if (webSearch.warning) {
-            taskPlan = blockTaskStep(taskPlan, "step-2", webSearch.warning);
-          }
-        } else if (taskPlan?.intent === "file_analysis") {
-          taskPlan = completeTaskStep(taskPlan, "step-1", { filesReceived: attachments.length, files: attachments.map((file) => ({ name: file.name, status: file.status, method: file.method })) });
-          const readableFiles = attachments.filter((file) => file.text && !file.text.startsWith("\u0644\u0645 \u064A\u062A\u0645 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0645\u062D\u062A\u0648\u0649 \u0646\u0635\u064A \u0645\u0646 \u0627\u0644\u0645\u0644\u0641."));
-          if (attachments.length && readableFiles.length === attachments.length) {
-            taskPlan = completeTaskStep(taskPlan, "step-2", { extractedFiles: readableFiles.length, characters: readableFiles.reduce((sum, file) => sum + file.text.length, 0) });
-          } else if (attachments.length) {
-            taskPlan = blockTaskStep(taskPlan, "step-2", "\u0628\u0639\u0636 \u0627\u0644\u0645\u0644\u0641\u0627\u062A \u0644\u0645 \u064A\u0646\u062A\u062C \u0639\u0646\u0647\u0627 \u0646\u0635 \u0642\u0627\u0628\u0644 \u0644\u0644\u062A\u062D\u0644\u064A\u0644\u061B \u0644\u0645 \u0646\u0641\u062A\u0631\u0636 \u0645\u062D\u062A\u0648\u0627\u0647\u0627.");
-          }
-        } else if (taskPlan?.intent === "calculation") {
+        if (taskPlan?.intent === "calculation") {
           calculationResult = calculateFromUserText(userText);
           if (calculationResult.supported) {
-            taskPlan = completeTaskStep(taskPlan, "step-1", "\u062A\u0645 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0627\u0644\u062A\u0639\u0628\u064A\u0631 \u0627\u0644\u062D\u0633\u0627\u0628\u064A: " + calculationResult.expression);
-            taskPlan = completeTaskStep(taskPlan, "step-2", "\u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u0645\u062D\u0633\u0648\u0628\u0629: " + calculationResult.formatted);
-            taskPlan = completeTaskStep(taskPlan, "step-3", "\u0623\u0639\u064A\u062F \u0627\u0644\u062D\u0633\u0627\u0628 \u062F\u0627\u062E\u0644 \u0627\u0644\u0645\u062D\u0631\u0643 \u0648\u062A\u0637\u0627\u0628\u0642\u062A \u0627\u0644\u0646\u062A\u064A\u062C\u062A\u0627\u0646.");
             context += "\n\n\u0646\u062A\u064A\u062C\u0629 \u0623\u062F\u0627\u0629 \u0627\u0644\u062D\u0633\u0627\u0628 \u0627\u0644\u062D\u062A\u0645\u064A\u0629 \u0641\u064A ECHO (\u0647\u064A \u0627\u0644\u0645\u0631\u062C\u0639 \u0627\u0644\u062D\u0633\u0627\u0628\u064A):\n\u0627\u0644\u062A\u0639\u0628\u064A\u0631: " + calculationResult.expression + "\n\u0627\u0644\u0646\u062A\u064A\u062C\u0629: " + calculationResult.formatted + "\n\u0627\u0644\u062A\u062D\u0642\u0642: \u0646\u062C\u062D \u062A\u0643\u0631\u0627\u0631 \u0627\u0644\u062D\u0633\u0627\u0628 \u0648\u0645\u0637\u0627\u0628\u0642\u0629 \u0627\u0644\u0646\u062A\u064A\u062C\u0629. \u0644\u0627 \u062A\u063A\u064A\u0651\u0631 \u0627\u0644\u0642\u064A\u0645\u0629 \u0627\u0644\u0631\u0642\u0645\u064A\u0629 \u062F\u0648\u0646 \u0633\u0628\u0628 \u0631\u064A\u0627\u0636\u064A \u0648\u0627\u0636\u062D.";
           } else {
-            taskPlan = blockTaskStep(taskPlan, "step-2", calculationResult.reason);
             context += "\n\n\u0644\u0645 \u064A\u0633\u062A\u0637\u0639 \u0645\u062D\u0631\u0643 \u0627\u0644\u062D\u0633\u0627\u0628 \u0627\u0644\u0622\u0645\u0646 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u062A\u0639\u0628\u064A\u0631 \u0631\u064A\u0627\u0636\u064A \u0648\u0627\u0636\u062D. \u0644\u0627 \u062A\u062F\u0651\u0639\u0650 \u0625\u062C\u0631\u0627\u0621 \u062D\u0633\u0627\u0628 \u0622\u0644\u064A.";
+          }
+        }
+        if (taskPlan) {
+          const capabilityRegistry = {
+            web_search: {
+              execute: async () => ({ text: webSearch.text || "", sources: searchSources, warning: webSearch.warning || "" }),
+              verify: (result) => ({ ok: Boolean(result.text && result.sources.length), reason: result.warning || "\u0644\u0645 \u062A\u062A\u0648\u0641\u0631 \u0623\u062F\u0644\u0629 \u0628\u062D\u062B \u0642\u0627\u0628\u0644\u0629 \u0644\u0644\u062A\u062D\u0642\u0642." })
+            },
+            file_reader: {
+              execute: async () => attachments.map((file) => ({
+                name: file.name,
+                readable: Boolean(file.text && !file.text.startsWith("\u0644\u0645 \u064A\u062A\u0645 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0645\u062D\u062A\u0648\u0649 \u0646\u0635\u064A \u0645\u0646 \u0627\u0644\u0645\u0644\u0641.")),
+                characters: String(file.text || "").length,
+                status: file.status || "unknown"
+              })),
+              verify: (files, { step }) => {
+                if (step.key === "inspect") return { ok: files.length > 0, reason: "\u0644\u0627 \u062A\u0648\u062C\u062F \u0645\u0644\u0641\u0627\u062A \u0645\u0631\u0641\u0642\u0629 \u0644\u0641\u062D\u0635\u0647\u0627." };
+                if (step.key === "attachment_context") return { ok: files.some((file) => file.readable), reason: "\u0644\u0627 \u064A\u0648\u062C\u062F \u0646\u0635 \u0645\u0642\u0631\u0648\u0621 \u0641\u064A \u0627\u0644\u0645\u0644\u0641\u0627\u062A \u0627\u0644\u0645\u0631\u0641\u0642\u0629." };
+                return { ok: files.length > 0 && files.every((file) => file.readable), reason: "\u062A\u0639\u0630\u0631 \u0627\u0633\u062A\u062E\u0631\u0627\u062C \u0646\u0635 \u0642\u0627\u0628\u0644 \u0644\u0644\u0642\u0631\u0627\u0621\u0629 \u0645\u0646 \u0645\u0644\u0641 \u0648\u0627\u062D\u062F \u0623\u0648 \u0623\u0643\u062B\u0631." };
+              }
+            },
+            image_analysis: {
+              execute: async () => ({ imageCount: images.length, description: imageAnalysis?.description || "", warning: imageAnalysis?.warning || "" }),
+              verify: (result, { step }) => step.key === "inspect" ? { ok: result.imageCount > 0, reason: "\u0644\u0645 \u062A\u0635\u0644 \u0635\u0648\u0631 \u0642\u0627\u0628\u0644\u0629 \u0644\u0644\u0641\u062D\u0635." } : { ok: Boolean(result.description), reason: result.warning || "\u0644\u0645 \u064A\u0646\u062A\u062C \u0645\u062D\u0644\u0644 \u0627\u0644\u0635\u0648\u0631 \u0648\u0635\u0641\u064B\u0627 \u064A\u0645\u0643\u0646 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646\u0647." }
+            },
+            calculator: {
+              execute: async () => calculationResult,
+              verify: (result) => ({ ok: result?.supported === true && Boolean(result.formatted), reason: result?.reason || "\u0644\u0645 \u064A\u0646\u062A\u062C \u0645\u062D\u0631\u0643 \u0627\u0644\u062D\u0633\u0627\u0628 \u0642\u064A\u0645\u0629 \u0645\u062F\u0639\u0648\u0645\u0629." })
+            }
+          };
+          const allowedCapabilities = [
+            ...webSearchEnabled ? ["web_search"] : [],
+            ...attachments.length ? ["file_reader"] : [],
+            ...images.length && body.imageAnalysisConsent !== false ? ["image_analysis"] : [],
+            ...calculationResult?.supported ? ["calculator"] : []
+          ];
+          taskPlan = await runTaskExecutionOrchestrator(taskPlan, {
+            registry: capabilityRegistry,
+            allowedCapabilities,
+            deferredCapabilities: ["model_reasoning"],
+            concurrency: 3,
+            maxRetries: 1
+          });
+          if (taskPlan.intent === "research" && taskPlan.steps.some((step) => step.status === "failed" && step.capability === "web_search")) {
+            const recovery = await replanTaskExecution(taskPlan, async () => ({
+              steps: [{
+                id: "research-fallback-1",
+                key: "research_without_live_search",
+                title: "\u0625\u0639\u062F\u0627\u062F \u0625\u062C\u0627\u0628\u0629 \u0627\u062D\u062A\u064A\u0627\u0637\u064A\u0629 \u062F\u0648\u0646 \u0628\u062D\u062B \u062E\u0627\u0631\u062C\u064A",
+                capability: "model_reasoning",
+                capabilityAvailability: "available",
+                rationale: "\u0641\u0634\u0644 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u062E\u0627\u0631\u062C\u064A\u061B \u064A\u062C\u0628 \u0627\u0644\u0641\u0635\u0644 \u0628\u0648\u0636\u0648\u062D \u0628\u064A\u0646 \u0627\u0644\u0645\u0639\u0631\u0641\u0629 \u0627\u0644\u0639\u0627\u0645\u0629 \u0648\u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u062A\u064A \u062A\u062D\u062A\u0627\u062C \u0645\u0635\u062F\u0631\u064B\u0627 \u062D\u062F\u064A\u062B\u064B\u0627.",
+                expectedOutput: "\u0625\u062C\u0627\u0628\u0629 \u0639\u0627\u0645\u0629 \u0645\u0639 \u062A\u0648\u0636\u064A\u062D \u062A\u0639\u0630\u0631 \u0627\u0644\u062A\u062D\u0642\u0642 \u0627\u0644\u062E\u0627\u0631\u062C\u064A",
+                verificationCriterion: "\u0639\u062F\u0645 \u0627\u062E\u062A\u0644\u0627\u0642 \u0645\u0635\u0627\u062F\u0631 \u0623\u0648 \u062A\u0642\u062F\u064A\u0645 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u062D\u062F\u064A\u062B\u0629 \u0643\u0623\u0646\u0647\u0627 \u062A\u062D\u0642\u0642\u062A",
+                dependsOn: []
+              }]
+            }));
+            if (recovery.replanned) {
+              taskPlan = recovery.plan;
+              context += "\n\n\u062A\u0639\u0630\u0631 \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u062E\u0627\u0631\u062C\u064A \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0637\u0644\u0628. \u0623\u062C\u0628 \u0628\u0645\u0627 \u062A\u0639\u0631\u0641\u0647 \u0641\u0642\u0637\u060C \u0648\u0635\u0631\u0651\u062D \u0628\u0623\u0646 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u0645\u0635\u0627\u062F\u0631 \u0627\u0644\u062D\u062F\u064A\u062B\u0629 \u0644\u0645 \u064A\u0646\u062C\u062D. \u0644\u0627 \u062A\u062E\u062A\u0644\u0642 \u0645\u0635\u0627\u062F\u0631 \u0623\u0648 \u0646\u062A\u0627\u0626\u062C \u0628\u062D\u062B.";
+            }
           }
         }
         taskInstruction = taskPlan ? buildTaskExecutionInstruction(taskPlan) : "";
@@ -9802,6 +10023,19 @@ var worker_cloudflare_editor_default = {
         }
         if (taskPlan?.intent === "calculation" && calculationResult?.supported) {
           taskPlan = completeTaskStep(taskPlan, "step-4", "\u062A\u0645 \u0639\u0631\u0636 \u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u062D\u0633\u0627\u0628 \u0644\u0644\u0645\u0633\u062A\u062E\u062F\u0645.");
+        }
+        if (taskPlan && typeof finalReply === "string" && finalReply.trim()) {
+          let progressed = true;
+          while (progressed) {
+            progressed = false;
+            for (const step of taskPlan.steps) {
+              if (step.status !== "pending" || step.capability && step.capability !== "model_reasoning") continue;
+              const ready = (step.dependsOn || []).every((id) => taskPlan.steps.find((item) => item.id === id)?.status === "completed");
+              if (!ready) continue;
+              taskPlan = completeTaskStep(taskPlan, step.id, "\u0623\u064F\u0646\u062A\u062C \u0627\u0644\u0645\u062E\u0631\u062C \u0636\u0645\u0646 \u0627\u0644\u0631\u062F \u0627\u0644\u0646\u0647\u0627\u0626\u064A\u060C \u062F\u0648\u0646 \u0627\u062F\u0639\u0627\u0621 \u062A\u0646\u0641\u064A\u0630 \u0623\u062F\u0627\u0629 \u0625\u0636\u0627\u0641\u064A\u0629.");
+              progressed = true;
+            }
+          }
         }
         await saveConversationMessages(
           env,
