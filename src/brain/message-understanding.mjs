@@ -52,7 +52,7 @@ function analyzeConversationContext(messages = [], currentText = "") {
   if (correction) followUpKind = "correction";
   else if (continuation) followUpKind = "continuation";
   else if (formatChange) followUpKind = "format_change";
-  else if (referencesPrior || /(?:^|\\s)(?:طب|طيب|وبعدين|ليه|ازاي|والتاني|والباقي)(?:\\s|[؟?]|$)/u.test(current)) followUpKind = "contextual_reference";
+  else if (referencesPrior || /(?:^|\s)(?:طب|طيب|وبعدين|ليه|ازاي|والتاني|والباقي)(?:\s|[؟?]|$)/u.test(current)) followUpKind = "contextual_reference";
   else if (assistantAskedQuestion && current.length <= 80) followUpKind = "answer_to_assistant_question";
   return { hasHistory, followUpKind, referencesPrior, assistantAskedQuestion, previousTopic, previousAnswer, shouldUseRecentContext: hasHistory && followUpKind !== "none" };
 }
