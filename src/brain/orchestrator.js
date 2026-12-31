@@ -1,4 +1,4 @@
-import { understandUserMessage, buildMessageUnderstandingInstruction } from "./message-understanding.mjs";
+import { understandUserMessage, extractMessageFeatures, buildMessageUnderstandingInstruction } from "./message-understanding.mjs";
 const MAX_PLAN_TEXT = 12000;
 
 const RESEARCH_ENGINE_CATALOG = Object.freeze([
@@ -19,6 +19,7 @@ function hasAny(text, pattern) {
 export function planCognition(input = {}) {
   const text = normalizeText(input.text ?? input.userContent);
   const understanding = understandUserMessage(text);
+  const messageFeatures = extractMessageFeatures(text);
   const voiceMode = input.voiceMode === true;
   const attachmentCount = Math.max(0, Math.min(20, Number(input.attachmentCount) || 0));
   const imageCount = Math.max(0, Math.min(10, Number(input.imageCount) || 0));
@@ -88,6 +89,7 @@ export function planCognition(input = {}) {
     version: "1.1.0",
     intent,
     understanding,
+    messageFeatures,
     tags: [...tags],
     complexity,
     reasoningEffort,
@@ -116,6 +118,7 @@ export function buildCognitionInstruction(plan) {
     "خطة توجيه داخلية مختصرة لمساعدتك في اختيار النهج؛ لا تفرض أسلوباً أو طولاً معيناً على إجابتك:",
     "نوع المهمة: " + String(plan.intent || "general_question"),
     ...(plan.understanding ? [buildMessageUnderstandingInstruction(plan.understanding)] : []),
+    ...(plan.messageFeatures?.hasExplicitPreference ? ["تفضيلات صياغة مستخرجة من الرسالة (إشارات مساعدة): " + JSON.stringify(plan.messageFeatures) + ". التزم بها ما لم تتعارض مع طلب أو قيد أعلى أولوية."] : []),
     "مستوى التعقيد التقديري: " + String(plan.complexity || "medium"),
     ...(plan.conversationKind === "greeting" ? ["هذه تحية أو سؤال اجتماعي: رد بتحية طبيعية ومباشرة وبلهجة المستخدم، ولا تحوّلها إلى بحث أو تقرير."] : []),
     ...(plan.conversationKind === "acknowledgement" ? ["هذه مجاملة أو إقرار قصير: رد باختصار وبشكل طبيعي، ولا تضف شرحاً أو بحثاً لم يطلبه المستخدم."] : []),
