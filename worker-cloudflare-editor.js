@@ -4866,6 +4866,21 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
 if (taskPlan?.intent === "calculation" && calculationResult?.supported) {
   taskPlan = completeTaskStep(taskPlan, "step-4", "تم عرض نتيجة الحساب للمستخدم.");
 }
+if (taskPlan && typeof finalReply === "string" && finalReply.trim()) {
+  // The primary model has now produced the actual reasoning/report output.
+  // Complete only model-owned and tool-free steps whose dependencies are satisfied.
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (const step of taskPlan.steps) {
+      if (step.status !== "pending" || (step.capability && step.capability !== "model_reasoning")) continue;
+      const ready = (step.dependsOn || []).every(id => taskPlan.steps.find(item => item.id === id)?.status === "completed");
+      if (!ready) continue;
+      taskPlan = completeTaskStep(taskPlan, step.id, "أُنتج المخرج ضمن الرد النهائي، دون ادعاء تنفيذ أداة إضافية.");
+      progressed = true;
+    }
+  }
+}
 // Task checkpoints remain internal and available in the Tasks center; do not append progress checklists to assistant replies.
 // Save the current exchange after a successful answer.
         await saveConversationMessages(
