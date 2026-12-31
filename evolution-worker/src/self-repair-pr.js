@@ -289,8 +289,11 @@ export async function getSelfRepairPullRequestStatus(env, pullRequestNumber) {
   const pull = await github(env, "/repos/" + REPO + "/pulls/" + pullRequestNumber);
   const headRef = pull?.head?.ref;
   const baseRef = pull?.base?.ref;
+  const headRepo = pull?.head?.repo?.full_name;
+  const baseRepo = pull?.base?.repo?.full_name;
   const headSha = pull?.head?.sha;
-  if (baseRef !== BASE_BRANCH || typeof headRef !== "string" ||
+  if (headRepo !== REPO || baseRepo !== REPO ||
+      baseRef !== BASE_BRANCH || typeof headRef !== "string" ||
       !headRef.startsWith(BRANCH_PREFIX) || typeof headSha !== "string" ||
       !/^[a-f0-9]{40}$/.test(headSha)) {
     return { status: "invalid", verified: false, error: "pull_request_outside_repair_scope" };
