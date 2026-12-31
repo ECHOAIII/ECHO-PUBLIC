@@ -128,6 +128,9 @@ jobs:
       - name: Test proactive ECHO initiative engine
         run: node scripts/test-initiative-engine.mjs
 
+      - name: Test safe ECHO self-improvement diagnostics
+        run: node scripts/test-self-improvement-engine.mjs
+
       - name: Test associative memory knowledge graph
         run: node scripts/test-memory-knowledge-graph.mjs
 
