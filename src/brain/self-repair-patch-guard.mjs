@@ -40,7 +40,7 @@ export function validateSelfRepairPatch({ branch, files = [], diff = "" } = {}) 
     /\bALTER\s+TABLE\b/i,
     /\bCREATE\s+TABLE\b/i,
     /\b(?:INSERT\s+INTO|DELETE\s+FROM)\b/i,
-    /\.\s*(?:exec|batch)\s*\(/i
+    /\.\s*(?:run|exec|batch)\s*\(/i
   ];
   if (dangerous.some(pattern => pattern.test(patch))) errors.push("database_or_secret_mutation_detected");
   return {
