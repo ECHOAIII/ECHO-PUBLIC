@@ -122,6 +122,9 @@ jobs:
       - name: Test associative memory knowledge graph
         run: node scripts/test-memory-knowledge-graph.mjs
 
+      - name: Test chronological memory context
+        run: node scripts/test-temporal-memory-context.mjs
+
       - name: Build single-file Worker
         run: node scripts/build-worker.mjs
 
