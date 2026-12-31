@@ -61,12 +61,12 @@ async function executeOne(step, goal, capability, retryLimit) {
       const result = await capability.execute({ goal, step: { ...step, attempts: (Number(step.attempts) || 0) + attempt + 1 } });
       const checked = normalizeVerification(await capability.verify(result, { goal, step }));
       if (!checked.ok) throw new Error(checked.reason);
-      return { ok: true, result };
+      return { ok: true, result, attempts: attempt + 1 };
     } catch (error) {
       lastError = boundedText(error?.message || "فشل تنفيذ القدرة.", MAX_ERROR_CHARS);
     }
   }
-  return { ok: false, error: lastError || "فشل تنفيذ القدرة." };
+  return { ok: false, error: lastError || "فشل تنفيذ القدرة.", attempts: retryLimit + 1 };
 }
 
 /**
@@ -136,20 +136,16 @@ export async function runTaskExecutionOrchestrator(plan, {
       for (let index = 0; index < group.length; index++) {
         const { step } = group[index], outcome = results[index];
         executed++;
-        const latest = current.steps.find(item => item.id === step.id);
+        current = {
+          ...current,
+          steps: current.steps.map(item => item.id === step.id ? { ...item, attempts: outcome.attempts } : item)
+        };
         if (outcome.ok) {
+          retried += Math.max(0, outcome.attempts - 1);
           current = transitionTaskStep(current, step.id, "completed", { result: serializeResult(outcome.result) });
         } else {
+          retried += Math.max(0, outcome.attempts - 1);
           current = transitionTaskStep(current, step.id, "failed", { error: outcome.error });
-          const retryLimit = Math.min(retries, Number(step.maxRetries) || 0);
-          if (latest.attempts <= retryLimit) {
-            retried++;
-            current = transitionTaskStep(current, step.id, "pending");
-            current = transitionTaskStep(current, step.id, "running");
-            const retry = await executeOne({ ...step, attempts: latest.attempts }, current.goal, group[index].capability, 0);
-            if (retry.ok) current = transitionTaskStep(current, step.id, "completed", { result: serializeResult(retry.result) });
-            else current = transitionTaskStep(current, step.id, "failed", { error: retry.error });
-          }
         }
       }
     }
