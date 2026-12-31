@@ -803,6 +803,51 @@ function buildHybridEntityInstruction(profile) {
 var ENTITY_LIFECYCLE_VERSION = "1.0.0";
 var MAX_INTENTS = 12;
 var MAX_TASKS = 12;
+var MAX_GOALS = 8;
+var MAX_GOAL_TITLE = 140;
+function goalId(title) {
+  let hash = 2166136261;
+  for (const char of clean(title, MAX_GOAL_TITLE).toLowerCase()) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return "goal-" + (hash >>> 0).toString(36);
+}
+function extractGoalEvent(value = "") {
+  const text = clean(value, 500);
+  let match = text.match(/(?:هدفي(?:\s+طويل\s+المدى)?|هدف\s+طويل\s+المدى|عايز\s+أتابع\s+هدف|أريد\s+متابعة\s+هدف)\s*[:：-]?\s*(.{5,140})/i);
+  if (match) return { action: "create", title: clean(match[1], MAX_GOAL_TITLE) };
+  match = text.match(/(?:أنهيت|أكملت|اكتمل)\s+(?:الهدف|هدف)\s*[:：-]?\s*(.{3,140})/i);
+  if (match) return { action: "complete", title: clean(match[1], MAX_GOAL_TITLE) };
+  match = text.match(/(?:أوقف|علّق|علق)\s+(?:الهدف|هدف)\s*[:：-]?\s*(.{3,140})/i);
+  if (match) return { action: "pause", title: clean(match[1], MAX_GOAL_TITLE) };
+  match = text.match(/(?:استأنف|استكمل)\s+(?:الهدف|هدف)\s*[:：-]?\s*(.{3,140})/i);
+  if (match) return { action: "resume", title: clean(match[1], MAX_GOAL_TITLE) };
+  return null;
+}
+function applyGoalEvent(goals, event) {
+  if (!event || !["create", "complete", "pause", "resume"].includes(event.action)) return goals;
+  const title = clean(event.title, MAX_GOAL_TITLE);
+  if (title.length < 3) return goals;
+  const id = goalId(title);
+  const list = Array.isArray(goals) ? goals.map((goal) => ({
+    id: clean(goal?.id, 64),
+    title: clean(goal?.title, MAX_GOAL_TITLE),
+    status: ["active", "paused", "completed"].includes(goal?.status) ? goal.status : "active",
+    createdAt: clean(goal?.createdAt, 40),
+    updatedAt: clean(goal?.updatedAt, 40)
+  })).filter((goal) => goal.id && goal.title) : [];
+  const index = list.findIndex((goal) => goal.id === id);
+  if (event.action === "create") {
+    if (index >= 0) return list;
+    list.push({ id, title, status: "active", createdAt: clean(event.at || (/* @__PURE__ */ new Date()).toISOString(), 40), updatedAt: clean(event.at || (/* @__PURE__ */ new Date()).toISOString(), 40) });
+    return list.slice(-MAX_GOALS);
+  }
+  if (index < 0) return list;
+  const status = event.action === "complete" ? "completed" : event.action === "pause" ? "paused" : "active";
+  list[index] = { ...list[index], status, updatedAt: clean(event.at || (/* @__PURE__ */ new Date()).toISOString(), 40) };
+  return list;
+}
 function clean(value, max = 100) {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 }
@@ -819,6 +864,7 @@ function advanceEntityLifecycle(previous, event = {}) {
     recentIntents: [...priorIntents.map((x) => clean(x, 64)).filter(Boolean), ...event.type === "turn_started" ? [intent] : []].slice(-MAX_INTENTS),
     recentTaskIds: [...priorTasks.map((x) => clean(x, 100)).filter(Boolean), ...taskId ? [taskId] : []].slice(-MAX_TASKS),
     lastIntent: event.type === "turn_started" ? intent : clean(source.lastIntent || intent, 64),
+    goals: (applyGoalEvent(source.goals, event.goalEvent) || []).slice(-MAX_GOALS),
     lastOutcome: clean(event.outcome || source.lastOutcome || "initialized", 64),
     updatedAt: clean(event.at || (/* @__PURE__ */ new Date()).toISOString(), 40)
   };
@@ -832,6 +878,8 @@ function buildEntityLifecycleInstruction(state) {
     "\u0622\u062E\u0631 \u0646\u0648\u0639 \u0645\u0647\u0645\u0629: " + clean(state.lastIntent || "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641", 64),
     "\u0622\u062E\u0631 \u0646\u062A\u064A\u062C\u0629 \u0645\u0633\u062C\u0644\u0629: " + clean(state.lastOutcome || "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641", 64),
     "\u0627\u0644\u0645\u0647\u0627\u0645 \u0627\u0644\u0623\u062E\u064A\u0631\u0629 \u0627\u0644\u0645\u062A\u062A\u0628\u0639\u0629: " + (Array.isArray(state.recentTaskIds) ? state.recentTaskIds.slice(-5).map((x) => clean(x, 100)).join(", ") : "\u0644\u0627 \u062A\u0648\u062C\u062F"),
+    "\u0627\u0644\u0623\u0647\u062F\u0627\u0641 \u0637\u0648\u064A\u0644\u0629 \u0627\u0644\u0645\u062F\u0649 \u0627\u0644\u0645\u0633\u062C\u0644\u0629: " + (Array.isArray(state.goals) && state.goals.length ? state.goals.map((goal) => clean(goal.title, MAX_GOAL_TITLE) + " [" + clean(goal.status, 16) + "]").join("\u061B ") : "\u0644\u0627 \u062A\u0648\u062C\u062F \u0623\u0647\u062F\u0627\u0641 \u0645\u0633\u062C\u0644\u0629"),
+    "\u0644\u0627 \u062A\u0639\u062A\u0628\u0631 \u0627\u0644\u0647\u062F\u0641 \u0645\u0646\u062C\u0632\u0627\u064B \u0623\u0648 \u0645\u062A\u0642\u062F\u0645\u0627\u064B \u0625\u0644\u0627 \u0625\u0630\u0627 \u0633\u064F\u062C\u0644 \u0630\u0644\u0643 \u0635\u0631\u0627\u062D\u0629\u064B\u061B \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u062A\u0642\u062F\u0645\u0627\u064B \u0623\u0648 \u0645\u0648\u0627\u0639\u064A\u062F \u0646\u0647\u0627\u0626\u064A\u0629.",
     "\u0627\u0633\u062A\u062E\u062F\u0645 \u0647\u0630\u0647 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0644\u0644\u0627\u0633\u062A\u0645\u0631\u0627\u0631\u064A\u0629 \u0641\u0642\u0637\u061B \u0644\u0627 \u062A\u0633\u062A\u0646\u062A\u062C \u0645\u0646\u0647\u0627 \u062A\u0641\u0627\u0635\u064A\u0644 \u0623\u0648 \u062A\u0641\u0636\u064A\u0644\u0627\u062A \u0644\u0645 \u062A\u064F\u0633\u062C\u0644."
   ].join("\n");
 }
@@ -864,7 +912,7 @@ function planCognition(input = {}) {
   const messageFeatures = extractMessageFeatures(text);
   const entity = {
     ...createHybridEntityProfile({ userText: text, intent: understanding.primaryAct, hasConversationContext: input.hasConversationContext === true, memoryConsent: input.memoryConsent === true, codeChangeAuthorized: input.codeChangeAuthorized === true, priorEntityState: input.priorEntityState }),
-    lifecycleState: advanceEntityLifecycle(input.priorEntityState, { type: "turn_started", intent: understanding.primaryAct, at: input.now })
+    lifecycleState: advanceEntityLifecycle(input.priorEntityState, { type: "turn_started", intent: understanding.primaryAct, goalEvent: extractGoalEvent(text), at: input.now })
   };
   const voiceMode = input.voiceMode === true;
   const attachmentCount = Math.max(0, Math.min(20, Number(input.attachmentCount) || 0));
@@ -5076,7 +5124,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.20";
+var VERSION = "12.22";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
