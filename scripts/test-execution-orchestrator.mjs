@@ -30,7 +30,7 @@ assert.equal(result.steps[1].status, "completed");
 assert.equal(result.steps[2].status, "completed");
 assert.equal(result.steps[3].status, "pending", "primary model reasoning stays deferred");
 assert.deepEqual(result.execution.deferredSteps, ["step-4"]);
-assert.ok(peak >= 1);
+assert.ok(peak >= 2, "independent ready capabilities should overlap");
 
 const denied = await runTaskExecutionOrchestrator(createTaskPlan({
   goal: "تعديل قاعدة البيانات",
