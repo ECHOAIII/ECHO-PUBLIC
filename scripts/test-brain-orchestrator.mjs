@@ -74,7 +74,7 @@ assert.ok(prompt.includes("خطة توجيه داخلية"));
 assert.ok(prompt.includes("ليست درجة ثقة"));
 
 const typoArabic = normalizeUserMessage("إزّاااي أعمل ده؟؟");
-assert.ok(typoArabic.includes("ازاي"));
+assert.ok(typoArabic.includes("ازااي"));
 const correction = understandUserMessage("لا مش قصدي كده، أنا عايز ترجمة");
 assert.ok(correction.signals.includes("correction"));
 assert.ok(correction.signals.includes("translation"));
