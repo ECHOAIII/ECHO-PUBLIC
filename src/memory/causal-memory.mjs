@@ -2,17 +2,17 @@ const MAX_CAUSAL_CLAIMS = 12;
 const STOP = new Set(["في","من","على","إلى","الى","عن","أن","إن","كان","كانت","هذا","هذه","ذلك","دي","ده","هو","هي","مع","بعد","قبل","the","and","for","from","with","that","this","because","due","which","when","then","was","were","are","is","to","of","in","on"]);
 
 const CAUSE_PATTERNS = [
-  { kind: "because", regex: /\\b(?:because|since|due to)\\s+([^.!?؛،]{4,180})/iu },
-  { kind: "because", regex: /(?:لأن|لان|بسبب|علشان|عشان|نتيجة\\s+لـ?|نتيجةً\\s+لـ?)\\s*([^.!?؛،]{4,180})/iu },
-  { kind: "led_to", regex: /(?:أدى\\s+إلى|ادت\\s+إلى|تسبب\\s+في|نتج\\s+عنه|ترتب\\s+عليه|resulted\\s+in|led\\s+to|caused)\\s+([^.!?؛،]{4,180})/iu }
+  { kind: "because", regex: /\b(?:because|since|due to)\s+([^.!?؛،]{4,180})/iu },
+  { kind: "because", regex: /(?:لأن|لان|بسبب|علشان|عشان|نتيجة\s+لـ?|نتيجةً\s+لـ?)\s*([^.!?؛،]{4,180})/iu },
+  { kind: "led_to", regex: /(?:أدى\s+إلى|ادت\s+إلى|تسبب\s+في|نتج\s+عنه|ترتب\s+عليه|resulted\s+in|led\s+to|caused)\s+([^.!?؛،]{4,180})/iu }
 ];
 
 function clean(value, max = 180) {
-  return String(value || "").replace(/\\s+/g, " ").trim().slice(0, max);
+  return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
 function tokens(value) {
-  return new Set((String(value || "").toLowerCase().match(/[\\p{L}\\p{N}]{2,}/gu) || [])
+  return new Set((String(value || "").toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])
     .filter(token => !STOP.has(token)));
 }
 
@@ -27,14 +27,14 @@ function overlap(left, right) {
 function projectKeys(memory, node) {
   const graphEntities = Array.isArray(node?.entities) ? node.entities : [];
   const explicit = [...String(memory.content || "").matchAll(
-    /(?:مشروع|منصة|تطبيق|نظام|شركة|مبادرة|هدف|project|platform|app|system|company|goal)\\s+([\\p{L}A-Za-z0-9][\\p{L}A-Za-z0-9._-]{1,40})/giu
+    /(?:مشروع|منصة|تطبيق|نظام|شركة|مبادرة|هدف|project|platform|app|system|company|goal)\s+([\p{L}A-Za-z0-9][\p{L}A-Za-z0-9._-]{1,40})/giu
   )].map(match => String(match[1]).toLowerCase());
   return [...new Set([...graphEntities, ...explicit])].slice(0, 8);
 }
 
 function extractClaim(memory) {
   const content = String(memory.content || "").slice(0, 600);
-  const ledTo = content.match(/(?:أدى|ادت|أدّى)\\s+([^.!?؛،]{2,100})\\s+إلى\\s+([^.!?؛،]{4,180})/iu);
+  const ledTo = content.match(/(?:أدى|ادت|أدّى)\s+([^.!?؛،]{2,100})\s+إلى\s+([^.!?؛،]{4,180})/iu);
   if (ledTo) return {
     kind: "explicit_causal_statement",
     cause: clean(ledTo[1]),
@@ -139,5 +139,5 @@ export function formatCausalMemoryContext(result, { maxClaims = 6 } = {}) {
     ...lines,
     ...links,
     "قواعد صارمة: لا تستنتج السببية من الترتيب الزمني وحده. السبب والنتيجة في السطر الصريح منقولان من صياغة الذكرى، لكنهما يظلان ادعاءً منسوبًا إلى النص لا حقيقة خارجية مثبتة. الروابط بين ذكريات مختلفة احتمالية وليست إثباتًا. لا تخترع أسبابًا أو نتائج أو درجات يقين."
-  ].join("\\n");
+  ].join("\n");
 }
