@@ -2871,6 +2871,125 @@ function buildInitiativeInstruction(result = {}) {
   return lines.join("\n");
 }
 
+// src/brain/self-improvement-engine.mjs
+var MAX_ROUTE = 96;
+var MAX_ERROR = 500;
+function bounded(value, max) {
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+function safeRoute(value) {
+  const route = bounded(value, MAX_ROUTE).split("?")[0];
+  return /^\/[a-z0-9/_-]{1,90}$/i.test(route) ? route : "/unknown";
+}
+function classify(status, name, message) {
+  const text = (bounded(name, 80) + " " + bounded(message, MAX_ERROR)).toLowerCase();
+  if (/timeout|timed out|aborterror|deadline/.test(text)) return {
+    code: "UPSTREAM_TIMEOUT",
+    category: "dependency_timeout",
+    severity: "high",
+    confidence: 0.86,
+    action: "check_dependency_latency",
+    retryable: true,
+    steps: ["\u062A\u062D\u062F\u064A\u062F \u0627\u0644\u062E\u062F\u0645\u0629 \u0627\u0644\u062E\u0627\u0631\u062C\u064A\u0629 \u0627\u0644\u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0627\u0644\u0645\u0633\u0627\u0631 \u062F\u0648\u0646 \u0643\u0634\u0641 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0637\u0644\u0628.", "\u0642\u064A\u0627\u0633 \u0632\u0645\u0646 \u0627\u0644\u0627\u0633\u062A\u062C\u0627\u0628\u0629 \u0648\u0645\u0642\u0627\u0631\u0646\u062A\u0647 \u0628\u062D\u062F\u0648\u062F \u0627\u0644\u0645\u0647\u0644\u0629.", "\u0627\u062E\u062A\u0628\u0627\u0631 \u0645\u0647\u0644\u0629 \u0623\u0648 \u0645\u0633\u0627\u0631 \u0627\u062D\u062A\u064A\u0627\u0637\u064A \u0645\u062D\u062F\u0648\u062F \u062B\u0645 \u0625\u0639\u0627\u062F\u0629 \u0627\u062E\u062A\u0628\u0627\u0631 \u0627\u0644\u0633\u064A\u0646\u0627\u0631\u064A\u0648."]
+  };
+  if (/rate.?limit|too many requests|quota|429/.test(text)) return {
+    code: "UPSTREAM_RATE_LIMIT",
+    category: "provider_capacity",
+    severity: "medium",
+    confidence: 0.84,
+    action: "use_bounded_backoff_or_fallback",
+    retryable: true,
+    steps: ["\u062A\u062D\u062F\u064A\u062F \u0645\u0632\u0648\u062F \u0627\u0644\u062E\u062F\u0645\u0629 \u0627\u0644\u0645\u062A\u0623\u062B\u0631 \u0645\u0646 \u0633\u062C\u0644\u0627\u062A \u0627\u0644\u0642\u064A\u0627\u0633 \u0627\u0644\u0622\u0645\u0646\u0629.", "\u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u062A\u0623\u062E\u064A\u0631 \u0645\u062A\u062F\u0631\u062C \u0645\u062D\u062F\u0648\u062F \u0623\u0648 \u0645\u0632\u0648\u062F \u0628\u062F\u064A\u0644 \u0645\u062A\u0627\u062D.", "\u0627\u062E\u062A\u0628\u0627\u0631 \u062D\u062F\u0648\u062F \u0627\u0644\u0627\u0633\u062A\u062F\u0639\u0627\u0621 \u0648\u0627\u0644\u062A\u0623\u0643\u062F \u0645\u0646 \u0639\u062F\u0645 \u062A\u0643\u0631\u0627\u0631 \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0628\u0644\u0627 \u0646\u0647\u0627\u064A\u0629."]
+  };
+  if (/network|fetch failed|connection|dns|socket|econn/.test(text)) return {
+    code: "DEPENDENCY_NETWORK_FAILURE",
+    category: "dependency_connectivity",
+    severity: "high",
+    confidence: 0.8,
+    action: "check_dependency_connectivity",
+    retryable: true,
+    steps: ["\u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u062A\u0635\u0627\u0644 \u0627\u0644\u0627\u0639\u062A\u0645\u0627\u062F\u064A\u0629 \u0648\u0646\u0642\u0637\u0629 \u0627\u0644\u0646\u0647\u0627\u064A\u0629.", "\u0641\u062D\u0635 \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0627\u0644\u0631\u0628\u0637 \u062F\u0648\u0646 \u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u0623\u0633\u0631\u0627\u0631.", "\u0627\u062E\u062A\u0628\u0627\u0631 \u0627\u0644\u0627\u0633\u062A\u0639\u0627\u062F\u0629 \u0648\u0641\u0634\u0644 \u0627\u0644\u0645\u0632\u0648\u062F \u0627\u0644\u0628\u062F\u064A\u0644."]
+  };
+  if (/syntaxerror|referenceerror|typeerror|rangeerror/.test(text)) return {
+    code: "APPLICATION_RUNTIME_ERROR",
+    category: "application_defect",
+    severity: "critical",
+    confidence: 0.82,
+    action: "prepare_code_fix_for_ci",
+    retryable: false,
+    steps: ["\u062A\u062D\u062F\u064A\u062F \u0645\u0648\u0636\u0639 \u0627\u0644\u062E\u0637\u0623 \u0645\u0646 stack trace \u062F\u0627\u062E\u0644\u064A \u063A\u064A\u0631 \u0645\u0643\u0634\u0648\u0641 \u0644\u0644\u0645\u0633\u062A\u062E\u062F\u0645.", "\u0625\u0639\u062F\u0627\u062F \u062A\u0639\u062F\u064A\u0644 \u0635\u063A\u064A\u0631 \u0645\u0639 \u0627\u062E\u062A\u0628\u0627\u0631 \u0627\u0646\u062D\u062F\u0627\u0631 \u064A\u0639\u064A\u062F \u0625\u0646\u062A\u0627\u062C \u0627\u0644\u0639\u0637\u0644.", "\u062A\u0634\u063A\u064A\u0644 \u0645\u062C\u0645\u0648\u0639\u0629 \u0627\u0644\u0627\u062E\u062A\u0628\u0627\u0631\u0627\u062A \u0648\u0627\u0644\u0628\u0646\u0627\u0621 \u0642\u0628\u0644 \u0623\u064A \u0646\u0634\u0631."]
+  };
+  if (status === 503) return {
+    code: "SERVICE_UNAVAILABLE",
+    category: "service_configuration_or_capacity",
+    severity: "high",
+    confidence: 0.65,
+    action: "inspect_service_readiness",
+    retryable: true,
+    steps: ["\u0641\u062D\u0635 \u062C\u0627\u0647\u0632\u064A\u0629 \u0627\u0644\u062E\u062F\u0645\u0627\u062A \u0648\u0627\u0644\u0631\u0648\u0627\u0628\u0637 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629.", "\u0627\u0644\u062A\u0645\u064A\u064A\u0632 \u0628\u064A\u0646 \u0625\u0639\u062F\u0627\u062F \u0646\u0627\u0642\u0635 \u0648\u0636\u063A\u0637 \u0645\u0624\u0642\u062A.", "\u0627\u062E\u062A\u0628\u0627\u0631 \u0627\u0644\u0635\u062D\u0629 \u0628\u0639\u062F \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0629."]
+  };
+  if (status === 502) return {
+    code: "BAD_GATEWAY",
+    category: "upstream_failure",
+    severity: "high",
+    confidence: 0.62,
+    action: "inspect_upstream_response",
+    retryable: true,
+    steps: ["\u062A\u062D\u062F\u064A\u062F \u0627\u0644\u0627\u0639\u062A\u0645\u0627\u062F\u064A\u0629 \u0627\u0644\u062A\u064A \u0623\u0639\u0627\u062F\u062A \u0627\u0633\u062A\u062C\u0627\u0628\u0629 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629.", "\u0641\u062D\u0635 \u062D\u0627\u0644\u0629 HTTP \u0648\u0634\u0643\u0644 \u0627\u0644\u0627\u0633\u062A\u062C\u0627\u0628\u0629 \u062F\u0648\u0646 \u062A\u062E\u0632\u064A\u0646 \u0645\u062D\u062A\u0648\u0627\u0647\u0627 \u0627\u0644\u062D\u0633\u0627\u0633.", "\u0627\u062E\u062A\u0628\u0627\u0631 \u0627\u0644\u0627\u0633\u062A\u062C\u0627\u0628\u0629 \u0627\u0644\u0637\u0628\u064A\u0639\u064A\u0629 \u0648\u0645\u0633\u0627\u0631 \u0627\u0644\u0641\u0634\u0644."]
+  };
+  return {
+    code: "UNCLASSIFIED_SERVER_ERROR",
+    category: "unknown",
+    severity: status >= 500 ? "high" : "low",
+    confidence: 0.25,
+    action: "collect_safe_diagnostics",
+    retryable: false,
+    steps: ["\u062C\u0645\u0639 \u0631\u0645\u0632 \u0627\u0644\u062E\u0637\u0623 \u0648\u0627\u0644\u0645\u0633\u0627\u0631 \u0648\u0648\u0642\u062A \u0627\u0644\u062D\u062F\u0648\u062B \u0641\u0642\u0637.", "\u0625\u0639\u0627\u062F\u0629 \u0625\u0646\u062A\u0627\u062C \u0627\u0644\u0645\u0634\u0643\u0644\u0629 \u0628\u0627\u062E\u062A\u0628\u0627\u0631 \u0645\u0639\u0632\u0648\u0644 \u062F\u0648\u0646 \u0628\u064A\u0627\u0646\u0627\u062A \u0645\u0633\u062A\u062E\u062F\u0645.", "\u0639\u062F\u0645 \u0625\u0646\u0634\u0627\u0621 \u062A\u0639\u062F\u064A\u0644 \u0642\u0628\u0644 \u062A\u062D\u062F\u064A\u062F \u0627\u0644\u0633\u0628\u0628."]
+  };
+}
+function buildSelfImprovementPlan({ status, route, errorName = "", errorMessage = "" } = {}) {
+  const code = Number(status);
+  if (!Number.isInteger(code) || code < 500 || code > 599) return {
+    eligible: false,
+    reason: "server_error_only",
+    databaseChangesAllowed: false
+  };
+  const diagnosis = classify(code, errorName, errorMessage);
+  const plan = {
+    eligible: true,
+    incidentCode: diagnosis.code,
+    category: diagnosis.category,
+    severity: diagnosis.severity,
+    confidence: diagnosis.confidence,
+    route: safeRoute(route),
+    action: diagnosis.action,
+    retryable: diagnosis.retryable,
+    repairSteps: diagnosis.steps.slice(0, 3).map((step) => bounded(step, 180)),
+    verificationGates: ["regression_tests", "worker_build", "deployment_verification", "original_symptom_check"],
+    codeChangeRequiresTests: true,
+    autoPatchAllowed: false,
+    autoDeployAllowed: false,
+    databaseChangesAllowed: false,
+    prohibitedScopes: ["database_schema", "database_records", "user_secrets", "unrelated_files"],
+    rawErrorStored: false
+  };
+  return plan;
+}
+function toEvolutionDiagnostic(plan) {
+  if (!plan?.eligible) return null;
+  return {
+    incidentCode: bounded(plan.incidentCode, 64),
+    category: bounded(plan.category, 64),
+    severity: bounded(plan.severity, 16),
+    action: bounded(plan.action, 64),
+    confidence: Math.max(0, Math.min(1, Number(plan.confidence) || 0)),
+    route: safeRoute(plan.route),
+    databaseChangesAllowed: false,
+    codeChangeRequiresTests: true,
+    verificationGates: ["regression_tests", "worker_build", "deployment_verification", "original_symptom_check"]
+  };
+}
+
 // src/brain/agent-orchestrator.js
 var ROLE_CATALOG = {
   coordinator: "\u0645\u0646\u0633\u0642 \u0627\u0644\u0645\u0647\u0645\u0629: \u0627\u0641\u0647\u0645 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u060C \u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u0646\u0637\u0627\u0642 \u0627\u0644\u0637\u0644\u0628\u060C \u0648\u0627\u062C\u0645\u0639 \u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u0646\u0647\u0627\u0626\u064A\u0629.",
@@ -2993,13 +3112,13 @@ async function runBoundedSpecialistAgents({
     return { used: false, roles: [], findings: [] };
   }
   const source = (Array.isArray(conversation) ? conversation : []).filter((m) => m && (m.role === "user" || m.role === "assistant")).slice(-6);
-  const bounded = source.map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 5e3) }));
+  const bounded2 = source.map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 5e3) }));
   const tasks = selected.map(async (role) => {
     const preferred = typeof modelsForRole === "function" ? modelsForRole(role) : [];
     const candidates = [...new Set([...Array.isArray(preferred) ? preferred : [preferred], model].filter((item) => typeof item === "string" && item))].slice(0, 3);
     const messages = [
       { role: "system", content: "\u0623\u0646\u062A \u0645\u062A\u062E\u0635\u0635 \u0645\u0633\u062A\u0642\u0644 \u0636\u0645\u0646 \u0641\u0631\u064A\u0642 ECHO. \u0642\u062F\u0645 \u062A\u062D\u0644\u064A\u0644\u0627\u064B \u0645\u0631\u0643\u0632\u0627\u064B \u0648\u0645\u0641\u064A\u062F\u0627\u064B \u0644\u0644\u0645\u0646\u0633\u0642\u060C \u0644\u0627 \u062A\u062C\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0645\u0628\u0627\u0634\u0631\u0629. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0623\u0648 \u0646\u062A\u0627\u0626\u062C.\n" + SPECIALIST_GUIDANCE[role] },
-      ...bounded,
+      ...bounded2,
       { role: "user", content: "\u0623\u062E\u0631\u062C \u0646\u0642\u0627\u0637\u0643 \u0627\u0644\u0623\u0633\u0627\u0633\u064A\u0629 \u0641\u064A 5 \u0646\u0642\u0627\u0637 \u0643\u062D\u062F \u0623\u0642\u0635\u0649\u060C \u0648\u0627\u0630\u0643\u0631 \u0623\u064A \u0634\u0643 \u0623\u0648 \u0646\u0642\u0635 \u0641\u064A \u0627\u0644\u0645\u0639\u0637\u064A\u0627\u062A." }
     ];
     for (const selectedModel of candidates) {
@@ -6269,7 +6388,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.47";
+var VERSION = "12.48";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -6568,7 +6687,8 @@ async function reportErrorToEchoEvolution(env, details) {
     route: getSafeErrorRoute(details?.route),
     appVersion: VERSION,
     requestId: randomToken(12),
-    occurredAt: (/* @__PURE__ */ new Date()).toISOString()
+    occurredAt: (/* @__PURE__ */ new Date()).toISOString(),
+    ...details?.diagnostic ? { diagnostic: toEvolutionDiagnostic(details.diagnostic) } : {}
   };
   const rawBody = JSON.stringify(report);
   const timestamp = String(
@@ -10293,11 +10413,18 @@ var worker_cloudflare_editor_default = {
       const status = error instanceof EchoError ? error.status : 500;
       let evolutionRepair = null;
       if (status >= 500) {
+        const selfImprovementPlan = buildSelfImprovementPlan({
+          status,
+          route: path,
+          errorName: error?.name || "Error",
+          errorMessage: error?.message || ""
+        });
         let reportResult = null;
         try {
           reportResult = await reportErrorToEchoEvolution(env, {
             status,
-            route: path
+            route: path,
+            diagnostic: selfImprovementPlan
           });
         } catch (reportError) {
           console.error("Evolution repair tracking failed:", reportError?.message || "Unknown error");
@@ -10307,6 +10434,7 @@ var worker_cloudflare_editor_default = {
           repairAccepted: reportResult?.repairAccepted === true,
           nextStep: typeof reportResult?.nextStep === "string" ? reportResult.nextStep : "report_unavailable",
           repairTracking: reportResult?.repairTracking || null,
+          selfImprovement: selfImprovementPlan,
           userNotice: typeof reportResult?.userNotice === "string" ? reportResult.userNotice : "\u062A\u0639\u0630\u0631 \u0625\u0631\u0633\u0627\u0644 \u062A\u0642\u0631\u064A\u0631 \u0627\u0644\u0639\u0637\u0644 \u0625\u0644\u0649 Evolution\u061B \u0644\u0627 \u064A\u0648\u062C\u062F \u062A\u0623\u0643\u064A\u062F \u0639\u0644\u0649 \u0628\u062F\u0621 \u0627\u0644\u0625\u0635\u0644\u0627\u062D \u0623\u0648 \u062D\u0644 \u0627\u0644\u0645\u0634\u0643\u0644\u0629."
         };
       }
@@ -10343,6 +10471,7 @@ export {
   getShardIndexFromToken,
   isGlobalQuotaError,
   makeDatabaseEnv,
+  reportErrorToEchoEvolution,
   resolveCentralModelRoute,
   selectModelRoute,
   sessionHmac,
