@@ -80,6 +80,8 @@ export function buildTemporalMemoryTimeline(memories, graph, {
         recordedAt,
         recordedTimestamp,
         eventDate,
+        timelineTimestamp: eventDate ? Date.parse(eventDate + "T00:00:00.000Z") : recordedTimestamp,
+        orderBasis: eventDate ? "explicit_event_date" : recordedTimestamp !== null ? "recorded_at" : "unknown",
         relativeCue,
         projectKeys: extractProjectKeys(content, node),
         temporalConfidence: eventDate ? 0.95 : recordedTimestamp !== null ? 0.65 : 0.25,
@@ -88,7 +90,7 @@ export function buildTemporalMemoryTimeline(memories, graph, {
     });
 
   events.sort((a, b) =>
-    (a.recordedTimestamp ?? Number.MAX_SAFE_INTEGER) - (b.recordedTimestamp ?? Number.MAX_SAFE_INTEGER) ||
+    (a.timelineTimestamp ?? Number.MIN_SAFE_INTEGER) - (b.timelineTimestamp ?? Number.MIN_SAFE_INTEGER) ||
     Number(a.id) - Number(b.id)
   );
 
@@ -106,12 +108,13 @@ export function buildTemporalMemoryTimeline(memories, graph, {
       const left = events.find(event => event.id === String(edge.source));
       const right = events.find(event => event.id === String(edge.target));
       if (!left || !right) return null;
-      const leftTime = left.recordedTimestamp;
-      const rightTime = right.recordedTimestamp;
+      const leftTime = left.timelineTimestamp;
+      const rightTime = right.timelineTimestamp;
       return {
         earlierId: leftTime !== null && rightTime !== null && leftTime > rightTime ? right.id : left.id,
         laterId: leftTime !== null && rightTime !== null && leftTime > rightTime ? left.id : right.id,
         type: edge.type,
+        orderBasis: left.orderBasis === "explicit_event_date" || right.orderBasis === "explicit_event_date" ? "event_date_or_recorded_date" : "recorded_at",
         confidence: Number(edge.confidence) || 0
       };
     }).filter(Boolean);
@@ -134,11 +137,12 @@ export function formatTemporalMemoryContext(timeline, selectedIds = null, { maxE
 
   const lines = events.map(event => {
     const recorded = event.recordedAt ? String(event.recordedAt).slice(0, 10) : "تاريخ التسجيل غير متاح";
+    const orderBasis = event.orderBasis === "explicit_event_date" ? "؛ ترتيب زمني حسب تاريخ حدث صريح" : "";
     const actual = event.eventDate ? `؛ تاريخ الحدث المذكور: ${event.eventDate}` : "";
     const relative = event.relativeCue ? `؛ إشارة زمنية بالنص: ${event.relativeCue}` : "";
     const projects = event.projectKeys.length ? `؛ الكيان/المشروع: ${event.projectKeys.join("، ")}` : "";
     const future = event.isFutureDated ? "؛ تاريخ مستقبلي مذكور، لا تعتبره حدثًا وقع" : "";
-    return `- [${event.eventLabel}] ذكرى (${event.id})؛ تاريخ تسجيلها: ${recorded}${actual}${relative}${projects}${future}: ${event.content}`;
+    return `- [${event.eventLabel}] ذكرى (${event.id})؛ تاريخ تسجيلها: ${recorded}${actual}${relative}${projects}${future}${orderBasis}: ${event.content}`;
   });
 
   const transitions = (timeline.transitions || [])
@@ -146,8 +150,8 @@ export function formatTemporalMemoryContext(timeline, selectedIds = null, { maxE
     .slice(0, 4)
     .map(item => `- تسلسل محتمل: الذكرى (${item.earlierId}) أقدم تسجيلًا من الذكرى (${item.laterId})؛ العلاقة: ${item.type}، وليست إثباتًا أن الثانية ألغت الأولى.`);
 
-  return "\\n\\nالتسلسل الزمني المستنتج من الذكريات (ميّز بين تاريخ التسجيل وتاريخ الحدث):\\n" +
-    lines.join("\\n") +
-    (transitions.length ? "\\nعلاقات التغيير المحتملة:\\n" + transitions.join("\\n") : "") +
-    "\\nلا تستنتج أن خطة نُفذت أو أن قرارًا أُلغي لمجرد وجوده في ذكرى أحدث. إذا لم يكن الترتيب أو التاريخ واضحًا، صرّح بذلك واسأل المستخدم عند تأثيره على الإجابة.";
+  return "\n\\nالتسلسل الزمني المستنتج من الذكريات (ميّز بين تاريخ التسجيل وتاريخ الحدث):\\n" +
+    lines.join("\n") +
+    (transitions.length ? "\nعلاقات التغيير المحتملة:\\n" + transitions.join("\n") : "") +
+    "\nلا تستنتج أن خطة نُفذت أو أن قرارًا أُلغي لمجرد وجوده في ذكرى أحدث. إذا لم يكن الترتيب أو التاريخ واضحًا، صرّح بذلك واسأل المستخدم عند تأثيره على الإجابة.";
 }
