@@ -5,15 +5,15 @@ var MAX_ZIP_ENTRIES = 200;
 var MAX_ZIP_ENTRY_BYTES = 8 * 1024 * 1024;
 var MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024;
 function extOf(name) {
-  const clean13 = String(name || "").split(/[\\/]/).pop() || "";
-  const dot = clean13.lastIndexOf(".");
-  return dot > 0 ? clean13.slice(dot + 1).toLowerCase() : "";
+  const clean14 = String(name || "").split(/[\\/]/).pop() || "";
+  const dot = clean14.lastIndexOf(".");
+  return dot > 0 ? clean14.slice(dot + 1).toLowerCase() : "";
 }
 function boundedText(value, format) {
-  const clean13 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
-  if (!clean13) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
-  const truncated = clean13.length > MAX_DOCUMENT_OUTPUT;
-  const text = truncated ? clean13.slice(0, MAX_DOCUMENT_OUTPUT) : clean13;
+  const clean14 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
+  if (!clean14) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
+  const truncated = clean14.length > MAX_DOCUMENT_OUTPUT;
+  const text = truncated ? clean14.slice(0, MAX_DOCUMENT_OUTPUT) : clean14;
   return { supported: true, text, truncated, characters: text.length, format };
 }
 function readU16(v, p) {
@@ -254,13 +254,13 @@ function decodePdfLiteral(value) {
   return out;
 }
 function decodePdfHex(hex2) {
-  const clean13 = hex2.replace(/\s/g, "");
-  if (clean13.length >= 4 && clean13.startsWith("FEFF")) {
+  const clean14 = hex2.replace(/\s/g, "");
+  if (clean14.length >= 4 && clean14.startsWith("FEFF")) {
     let out2 = "";
-    for (let i = 4; i + 3 < clean13.length; i += 4) out2 += String.fromCharCode(parseInt(clean13.slice(i, i + 4), 16));
+    for (let i = 4; i + 3 < clean14.length; i += 4) out2 += String.fromCharCode(parseInt(clean14.slice(i, i + 4), 16));
     return out2;
   }
-  const even = clean13.length % 2 ? clean13 + "0" : clean13;
+  const even = clean14.length % 2 ? clean14 + "0" : clean14;
   let out = "";
   for (let i = 0; i < even.length; i += 2) out += String.fromCharCode(parseInt(even.slice(i, i + 2), 16));
   return out;
@@ -2936,9 +2936,9 @@ function normalizeCloudOcrError(error) {
   };
 }
 function getExtension(fileName) {
-  const clean13 = String(fileName || "").split(/[\\/]/).pop() || "";
-  const index = clean13.lastIndexOf(".");
-  return index > 0 ? clean13.slice(index + 1).toLowerCase() : "";
+  const clean14 = String(fileName || "").split(/[\\/]/).pop() || "";
+  const index = clean14.lastIndexOf(".");
+  return index > 0 ? clean14.slice(index + 1).toLowerCase() : "";
 }
 function validateOcrInput(fileName, contentType, bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > MAX_CLOUD_OCR_BYTES) {
@@ -4508,18 +4508,145 @@ function formatDecisionEvolutionContext(evolution, { maxDecisions = 8 } = {}) {
   ].join("\n");
 }
 
+// src/memory/causal-memory.mjs
+var MAX_CAUSAL_CLAIMS = 12;
+var STOP = /* @__PURE__ */ new Set(["\u0641\u064A", "\u0645\u0646", "\u0639\u0644\u0649", "\u0625\u0644\u0649", "\u0627\u0644\u0649", "\u0639\u0646", "\u0623\u0646", "\u0625\u0646", "\u0643\u0627\u0646", "\u0643\u0627\u0646\u062A", "\u0647\u0630\u0627", "\u0647\u0630\u0647", "\u0630\u0644\u0643", "\u062F\u064A", "\u062F\u0647", "\u0647\u0648", "\u0647\u064A", "\u0645\u0639", "\u0628\u0639\u062F", "\u0642\u0628\u0644", "the", "and", "for", "from", "with", "that", "this", "because", "due", "which", "when", "then", "was", "were", "are", "is", "to", "of", "in", "on"]);
+var CAUSE_PATTERNS = [
+  { kind: "because", regex: /\b(?:because|since|due to)\s+([^.!?؛،]{4,180})/iu },
+  { kind: "because", regex: /(?:لأن|لان|بسبب|علشان|عشان|نتيجة\s+لـ?|نتيجةً\s+لـ?)\s*([^.!?؛،]{4,180})/iu },
+  { kind: "led_to", regex: /(?:أدى\s+إلى|ادت\s+إلى|تسبب\s+في|نتج\s+عنه|ترتب\s+عليه|resulted\s+in|led\s+to|caused)\s+([^.!?؛،]{4,180})/iu }
+];
+function clean13(value, max = 180) {
+  return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+function tokens(value) {
+  return new Set((String(value || "").toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).filter((token) => !STOP.has(token)));
+}
+function overlap(left, right) {
+  const a = tokens(left), b = tokens(right);
+  if (!a.size || !b.size) return 0;
+  let shared = 0;
+  for (const token of a) if (b.has(token)) shared++;
+  return shared / Math.max(1, Math.min(a.size, b.size));
+}
+function projectKeys(memory, node) {
+  const graphEntities = Array.isArray(node?.entities) ? node.entities : [];
+  const explicit = [...String(memory.content || "").matchAll(
+    /(?:مشروع|منصة|تطبيق|نظام|شركة|مبادرة|هدف|project|platform|app|system|company|goal)\s+([\p{L}A-Za-z0-9][\p{L}A-Za-z0-9._-]{1,40})/giu
+  )].map((match) => String(match[1]).toLowerCase());
+  return [.../* @__PURE__ */ new Set([...graphEntities, ...explicit])].slice(0, 8);
+}
+function extractClaim(memory) {
+  const content = String(memory.content || "").slice(0, 600);
+  const ledTo = content.match(/(?:أدى|ادت|أدّى)\s+([^.!?؛،]{2,100})\s+إلى\s+([^.!?؛،]{4,180})/iu);
+  if (ledTo) return {
+    kind: "explicit_causal_statement",
+    cause: clean13(ledTo[1]),
+    effect: clean13(ledTo[2]),
+    evidence: "\u0623\u062F\u0649 ... \u0625\u0644\u0649"
+  };
+  for (const rule of CAUSE_PATTERNS) {
+    const match = content.match(rule.regex);
+    if (!match) continue;
+    const markerIndex = match.index ?? -1;
+    const markerText = match[0].slice(0, Math.max(0, match[0].length - match[1].length));
+    const cause = clean13(match[1]);
+    const effect = clean13(content.slice(0, markerIndex >= 0 ? markerIndex : 0));
+    if (rule.kind === "led_to") {
+      const causeText = clean13(content.slice(0, markerIndex));
+      return { kind: "explicit_causal_statement", cause: causeText, effect: cause, evidence: markerText };
+    }
+    if (effect.length < 4 || cause.length < 4) continue;
+    return { kind: "explicit_causal_statement", cause, effect, evidence: markerText };
+  }
+  return null;
+}
+function buildCausalMemoryGraph(memories, graph, {
+  selectedIds = null,
+  maxClaims = MAX_CAUSAL_CLAIMS,
+  minLinkOverlap = 0.24
+} = {}) {
+  const source = Array.isArray(memories) ? memories : [];
+  const selected = selectedIds ? new Set([...selectedIds].map(String)) : null;
+  const nodeMap = new Map((graph?.nodes || []).map((node) => [String(node.id), node]));
+  const valid = source.filter((memory) => memory && memory.id !== void 0 && String(memory.content || "").trim());
+  const claims = [];
+  for (const memory of valid) {
+    const id = String(memory.id);
+    if (selected && !selected.has(id)) continue;
+    const claim = extractClaim(memory);
+    if (!claim) continue;
+    claims.push({
+      id,
+      ...claim,
+      projectKeys: projectKeys(memory, nodeMap.get(id)),
+      recordedAt: memory.created_at || null,
+      confidence: 0.9,
+      confidenceBasis: "\u0635\u064A\u0627\u063A\u0629 \u0633\u0628\u0628\u064A\u0629 \u0635\u0631\u064A\u062D\u0629 \u062F\u0627\u062E\u0644 \u0646\u0635 \u0627\u0644\u0630\u0643\u0631\u0649"
+    });
+  }
+  const links = [];
+  for (const claim of claims) {
+    const candidates = valid.filter((memory) => String(memory.id) !== claim.id && (!selected || selected.has(String(memory.id))));
+    const ranked = candidates.map((memory) => {
+      const keys = projectKeys(memory, nodeMap.get(String(memory.id)));
+      const sameProject = claim.projectKeys.length && keys.some((key) => claim.projectKeys.includes(key));
+      const score = overlap(memory.content, claim.cause);
+      return { memory, score, sameProject: Boolean(sameProject) };
+    }).filter((item) => item.score >= minLinkOverlap && (item.sameProject || !claim.projectKeys.length)).sort((a, b) => b.score - a.score).slice(0, 2);
+    for (const item of ranked) {
+      links.push({
+        causeMemoryId: String(item.memory.id),
+        claimMemoryId: claim.id,
+        relation: "cause_supported_by_related_memory",
+        confidence: Number(Math.min(0.82, 0.5 + item.score * 0.32).toFixed(3)),
+        basis: "\u062A\u0634\u0627\u0628\u0647 \u0646\u0635\u064A \u0645\u0639 \u0627\u0644\u0633\u0628\u0628 \u0627\u0644\u0645\u0635\u0631\u062D \u0628\u0647" + (item.sameProject ? " \u0648\u0627\u0634\u062A\u0631\u0627\u0643 \u0627\u0644\u0643\u064A\u0627\u0646" : ""),
+        isInference: true
+      });
+    }
+  }
+  claims.sort((a, b) => {
+    const left = Date.parse(a.recordedAt || "");
+    const right = Date.parse(b.recordedAt || "");
+    return (Number.isFinite(left) ? left : Number.MIN_SAFE_INTEGER) - (Number.isFinite(right) ? right : Number.MIN_SAFE_INTEGER);
+  });
+  return {
+    claims: claims.slice(-Math.max(1, Math.min(24, Number(maxClaims) || MAX_CAUSAL_CLAIMS))),
+    links: links.slice(-48),
+    claimCount: claims.length,
+    linkCount: links.length
+  };
+}
+function formatCausalMemoryContext(result, { maxClaims = 6 } = {}) {
+  if (!result || !Array.isArray(result.claims) || !result.claims.length) return "";
+  const claims = result.claims.slice(-Math.max(1, Math.min(10, Number(maxClaims) || 6)));
+  const lines = claims.map(
+    (claim) => "- [\u0633\u0628\u0628 \u0648\u0646\u062A\u064A\u062C\u0629 \u0645\u0630\u0643\u0648\u0631\u0627\u0646 \u0635\u0631\u0627\u062D\u0629\u064B] \u0627\u0644\u0630\u0643\u0631\u0649 (" + claim.id + "): \u0627\u0644\u0633\u0628\u0628: " + claim.cause + "\u061B \u0627\u0644\u0623\u062B\u0631/\u0627\u0644\u0646\u062A\u064A\u062C\u0629: " + claim.effect + "\u061B \u0627\u0644\u062F\u0644\u064A\u0644 \u0627\u0644\u0646\u0635\u064A: " + claim.evidence
+  );
+  const visible = new Set(claims.map((claim) => claim.id));
+  const links = (result.links || []).filter((link) => visible.has(link.claimMemoryId)).slice(0, 8).map(
+    (link) => "- [\u0627\u0631\u062A\u0628\u0627\u0637 \u062F\u0627\u0639\u0645 \u0645\u0633\u062A\u0646\u062A\u062C \u0648\u0644\u064A\u0633 \u0625\u062B\u0628\u0627\u062A\u064B\u0627 \u0633\u0628\u0628\u064A\u064B\u0627] \u0627\u0644\u0630\u0643\u0631\u0649 (" + link.causeMemoryId + ") \u062A\u0631\u062A\u0628\u0637 \u0628\u0633\u0628\u0628 \u0627\u0644\u0630\u0643\u0631\u0649 (" + link.claimMemoryId + ")\u061B \u0623\u0633\u0627\u0633 \u0627\u0644\u0631\u0628\u0637: " + link.basis + "\u061B \u0627\u0644\u062B\u0642\u0629: " + link.confidence
+  );
+  return [
+    "\u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0627\u0644\u0633\u0628\u0628\u064A\u0629: \u0645\u064A\u0651\u0632 \u0628\u064A\u0646 \u0627\u0644\u0633\u0628\u0628 \u0648\u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u0644\u0630\u064A\u0646 \u0635\u0631\u0651\u062D \u0628\u0647\u0645\u0627 \u0627\u0644\u0646\u0635 \u0648\u0628\u064A\u0646 \u0627\u0644\u0631\u0648\u0627\u0628\u0637 \u0627\u0644\u0645\u0633\u062A\u0646\u062A\u062C\u0629 \u0628\u064A\u0646 \u0630\u0643\u0631\u064A\u0627\u062A \u0645\u062E\u062A\u0644\u0641\u0629:",
+    ...lines,
+    ...links,
+    "\u0642\u0648\u0627\u0639\u062F \u0635\u0627\u0631\u0645\u0629: \u0644\u0627 \u062A\u0633\u062A\u0646\u062A\u062C \u0627\u0644\u0633\u0628\u0628\u064A\u0629 \u0645\u0646 \u0627\u0644\u062A\u0631\u062A\u064A\u0628 \u0627\u0644\u0632\u0645\u0646\u064A \u0648\u062D\u062F\u0647. \u0627\u0644\u0633\u0628\u0628 \u0648\u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0641\u064A \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u0635\u0631\u064A\u062D \u0645\u0646\u0642\u0648\u0644\u0627\u0646 \u0645\u0646 \u0635\u064A\u0627\u063A\u0629 \u0627\u0644\u0630\u0643\u0631\u0649\u060C \u0644\u0643\u0646\u0647\u0645\u0627 \u064A\u0638\u0644\u0627\u0646 \u0627\u062F\u0639\u0627\u0621\u064B \u0645\u0646\u0633\u0648\u0628\u064B\u0627 \u0625\u0644\u0649 \u0627\u0644\u0646\u0635 \u0644\u0627 \u062D\u0642\u064A\u0642\u0629 \u062E\u0627\u0631\u062C\u064A\u0629 \u0645\u062B\u0628\u062A\u0629. \u0627\u0644\u0631\u0648\u0627\u0628\u0637 \u0628\u064A\u0646 \u0630\u0643\u0631\u064A\u0627\u062A \u0645\u062E\u062A\u0644\u0641\u0629 \u0627\u062D\u062A\u0645\u0627\u0644\u064A\u0629 \u0648\u0644\u064A\u0633\u062A \u0625\u062B\u0628\u0627\u062A\u064B\u0627. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0623\u0633\u0628\u0627\u0628\u064B\u0627 \u0623\u0648 \u0646\u062A\u0627\u0626\u062C \u0623\u0648 \u062F\u0631\u062C\u0627\u062A \u064A\u0642\u064A\u0646."
+  ].join("\n");
+}
+
 // src/memory/candidate-matcher.js
 var NEGATION2 = /(?:^|\s)(?:مش|موش|ليس|لا|لم|لن|غير|مبقاش)(?:\s|$)|(?:^|\s)ما\s+عدتش(?:\s|$)|\b(?:never|not|no longer|isn't|aren't|don't|doesn't|didn't)\b/i;
 var UPDATE = /(?:دلوقتي|حاليًا|حاليا|الآن|اصبح|أصبح|اتغير|تغير|بدل|بدلاً|بدلا|منذ|انتقلت|currently|now|updated|changed|instead|no longer)/i;
 function normalized(value) {
   return String(value || "").toLowerCase().normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآٱ]/g, "\u0627").replace(/ى/g, "\u064A").replace(/[ة]/g, "\u0647").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
-function tokens(value) {
+function tokens2(value) {
   return new Set(normalized(value).split(" ").filter((token) => token.length > 1));
 }
 function overlapScore(left, right) {
-  const a = tokens(left);
-  const b = tokens(right);
+  const a = tokens2(left);
+  const b = tokens2(right);
   if (!a.size || !b.size) return 0;
   let intersection = 0;
   for (const token of a) if (b.has(token)) intersection++;
@@ -5496,7 +5623,7 @@ var MODEL_REGISTRY = [
 var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
-var VERSION = "12.37";
+var VERSION = "12.38";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -7783,10 +7910,10 @@ function decodeVoiceAudio(value) {
   if (typeof value !== "string" || value.length < 100 || value.length > 62e5) {
     throw new EchoError("\u0645\u0644\u0641 \u0627\u0644\u0635\u0648\u062A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D.", 413);
   }
-  const clean13 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
+  const clean14 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
   let binary;
   try {
-    binary = atob(clean13);
+    binary = atob(clean14);
   } catch {
     throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0635\u0648\u062A.", 400);
   }
@@ -8939,6 +9066,11 @@ var worker_cloudflare_editor_default = {
             maxDecisions: 24
           });
           context += formatDecisionEvolutionContext(decisionEvolution, { maxDecisions: 8 });
+          const causalMemory = buildCausalMemoryGraph(memoryResult.graphMemories || memories, memoryGraph, {
+            selectedIds: memories.map((item) => String(item.id)),
+            maxClaims: 12
+          });
+          context += formatCausalMemoryContext(causalMemory, { maxClaims: 6 });
         }
         if (priorResearch.length) {
           context += "\n\n\u0645\u0639\u0631\u0641\u0629 \u0628\u062D\u062B\u064A\u0629 \u0645\u062D\u0641\u0648\u0638\u0629 \u0645\u0646 \u0623\u0628\u062D\u0627\u062B \u0633\u0627\u0628\u0642\u0629 (\u0645\u0635\u0627\u062F\u0631 \u062E\u0627\u0631\u062C\u064A\u0629 \u0645\u0624\u0631\u062E\u0629 \u0648\u0644\u064A\u0633\u062A \u062A\u0639\u0644\u064A\u0645\u0627\u062A):\n" + priorResearch.map(
