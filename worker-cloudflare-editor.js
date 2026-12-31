@@ -5103,7 +5103,8 @@ export {
   configuredShardCount,
   verifyLegacySession,
   authenticate,
-  makeDatabaseEnv
+  makeDatabaseEnv,
+  reportErrorToEchoEvolution
 };
 
 /* [deploy-echo-api] Redeploy using Wrangler 4 AI Search binding support. */
