@@ -3,6 +3,7 @@ import {
  getSimpleGreetingReply,
  getSimpleIdentityReply,
  getSimpleConversationReply,
+ getSimpleFrustrationReply,
  repairAssistantText,
  assessAssistantOutput,
  buildAssistantOutputQualityInstruction
@@ -15,6 +16,11 @@ assert.equal(getSimpleIdentityReply("أنت مين؟"), "اسمي ECHO.");
 assert.equal(getSimpleIdentityReply("اسمك إيه والذكاء الاصطناعي بيشتغل إزاي؟"), null);
 assert.equal(getSimpleGreetingReply("السلام عليكم"), "وعليكم السلام ورحمة الله وبركاته. أهلًا بيك!");
 assert.equal(getSimpleGreetingReply("اهلا، ممكن تشرح البرمجة؟"), null);
+assert.equal(getSimpleFrustrationReply("تبا لك"), "واضح إن ردي ضايقك. هراجع اللي قلته وأصلّح الخطأ بدل ما أغيّر الموضوع.");
+assert.equal(getSimpleFrustrationReply("تباً لك!"), "واضح إن ردي ضايقك. هراجع اللي قلته وأصلّح الخطأ بدل ما أغيّر الموضوع.");
+assert.equal(getSimpleFrustrationReply("إنت غبي"), "واضح إن ردي ضايقك. هراجع اللي قلته وأصلّح الخطأ بدل ما أغيّر الموضوع.");
+assert.equal(getSimpleFrustrationReply("اشرح لي ليه ده حصل"), null);
+assert.equal(getSimpleFrustrationReply("تبا لك، اشرح لي الخطأ في الكود"), null);
 assert.equal(getSimpleConversationReply([
  {role:"assistant",content:"أهلًا بيك! عامل إيه؟"},
  {role:"user",content:"بخير"}
