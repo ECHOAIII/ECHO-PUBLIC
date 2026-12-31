@@ -77,10 +77,10 @@ export function evaluateInitiative({ state=null, userText="", lastTask=null, now
   }
 
   const mode=selectedGoals.length ? (continuationRequested?"continue":"review") : "observe";
-  const instruction=buildInitiativeInstruction({
+  const instruction=selectedGoals.length ? buildInitiativeInstruction({
     mode, selectedGoals, needsReviewGoals, blockedTask,
     continuationRequested, reviewRequested
-  });
+  }) : "";
   return {
     mode, continuationRequested, reviewRequested,
     selectedGoals:selectedGoals.map(goal=>({id:clean(goal.id,64),title:clean(goal.title,140),updatedAt:clean(goal.updatedAt,40)})),
