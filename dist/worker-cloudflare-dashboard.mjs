@@ -5,15 +5,15 @@ var MAX_ZIP_ENTRIES = 200;
 var MAX_ZIP_ENTRY_BYTES = 8 * 1024 * 1024;
 var MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024;
 function extOf(name) {
-  const clean15 = String(name || "").split(/[\\/]/).pop() || "";
-  const dot = clean15.lastIndexOf(".");
-  return dot > 0 ? clean15.slice(dot + 1).toLowerCase() : "";
+  const clean16 = String(name || "").split(/[\\/]/).pop() || "";
+  const dot = clean16.lastIndexOf(".");
+  return dot > 0 ? clean16.slice(dot + 1).toLowerCase() : "";
 }
 function boundedText(value, format) {
-  const clean15 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
-  if (!clean15) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
-  const truncated = clean15.length > MAX_DOCUMENT_OUTPUT;
-  const text = truncated ? clean15.slice(0, MAX_DOCUMENT_OUTPUT) : clean15;
+  const clean16 = String(value || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
+  if (!clean16) return { supported: false, reason: "no_extractable_text", text: "", truncated: false, characters: 0, format };
+  const truncated = clean16.length > MAX_DOCUMENT_OUTPUT;
+  const text = truncated ? clean16.slice(0, MAX_DOCUMENT_OUTPUT) : clean16;
   return { supported: true, text, truncated, characters: text.length, format };
 }
 function readU16(v, p) {
@@ -254,13 +254,13 @@ function decodePdfLiteral(value) {
   return out;
 }
 function decodePdfHex(hex2) {
-  const clean15 = hex2.replace(/\s/g, "");
-  if (clean15.length >= 4 && clean15.startsWith("FEFF")) {
+  const clean16 = hex2.replace(/\s/g, "");
+  if (clean16.length >= 4 && clean16.startsWith("FEFF")) {
     let out2 = "";
-    for (let i = 4; i + 3 < clean15.length; i += 4) out2 += String.fromCharCode(parseInt(clean15.slice(i, i + 4), 16));
+    for (let i = 4; i + 3 < clean16.length; i += 4) out2 += String.fromCharCode(parseInt(clean16.slice(i, i + 4), 16));
     return out2;
   }
-  const even = clean15.length % 2 ? clean15 + "0" : clean15;
+  const even = clean16.length % 2 ? clean16 + "0" : clean16;
   let out = "";
   for (let i = 0; i < even.length; i += 2) out += String.fromCharCode(parseInt(even.slice(i, i + 2), 16));
   return out;
@@ -2747,6 +2747,130 @@ async function getOwnedEntityState(env, visitorId) {
   }
 }
 
+// src/brain/initiative-engine.mjs
+var CONTINUE_CUES = /(?:^|[\s،,.!?])(?:اكمل|أكمل|كمل|كمّل|تابع|استمر|ابدأ|ابدا|ابدأ التنفيذ|الخطوه التاليه|الخطوة التالية|نكمل|continue|proceed|resume|next step)(?:$|[\s،,.!?])/iu;
+var REVIEW_CUES = /(?:راجع|مراجعه|مراجعة|اهدافي|أهدافي|الأهداف النشطه|الأهداف النشطة|ما الخطوه التاليه|ما الخطوة التالية|ايه الخطوه الجايه|إيه الخطوة الجاية|what next|review my goals|review goals)/iu;
+var STOP_WORDS = /* @__PURE__ */ new Set(["\u0627\u0644\u0647\u062F\u0641", "\u0647\u062F\u0641\u064A", "\u0647\u062F\u0641", "\u062A\u0637\u0648\u064A\u0631", "\u0639\u0645\u0644", "\u0639\u0645\u0644\u0647", "\u0645\u0634\u0631\u0648\u0639", "\u0646\u0638\u0627\u0645", "\u0645\u0646\u0635\u0629", "\u0628\u0631\u0646\u0627\u0645\u062C", "\u0639\u0627\u064A\u0632", "\u0627\u0631\u064A\u062F", "\u0623\u0631\u064A\u062F", "\u0639\u0644\u0649", "\u0627\u0644\u0649", "\u0625\u0644\u0649", "\u0645\u0646", "\u0641\u064A", "\u0645\u0639", "the", "and", "for", "project", "goal", "build", "make"]);
+var MAX_GOALS2 = 8;
+var MAX_TASK_ERRORS = 4;
+function clean12(value, max = 180) {
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+function tokens(value) {
+  return [...new Set((String(value ?? "").toLowerCase().match(/[a-z0-9_]{3,}|[\u0600-\u06ff]{3,}/giu) || []).filter((token) => !STOP_WORDS.has(token)))].slice(0, 40);
+}
+function overlap(a, b) {
+  const left = tokens(a), right = new Set(tokens(b));
+  if (!left.length || !right.size) return 0;
+  return left.filter((token) => right.has(token)).length / Math.max(1, Math.min(left.length, right.size));
+}
+function activeGoals(state) {
+  return (Array.isArray(state?.goals) ? state.goals : []).filter((goal) => goal && goal.status === "active" && clean12(goal.title, 140).length >= 3).slice(-MAX_GOALS2);
+}
+function isContinuation(text) {
+  return CONTINUE_CUES.test(" " + clean12(text, 1200) + " ");
+}
+function isReview(text) {
+  return REVIEW_CUES.test(clean12(text, 1200));
+}
+function ageDays(timestamp, now) {
+  const parsed = Date.parse(timestamp || "");
+  if (!Number.isFinite(parsed) || parsed > now) return null;
+  return (now - parsed) / 864e5;
+}
+function shouldInspectTaskCheckpoint(state, userText) {
+  return activeGoals(state).length > 0 && (isContinuation(userText) || isReview(userText));
+}
+function evaluateInitiative({ state = null, userText = "", lastTask = null, now = Date.now() } = {}) {
+  const goals = activeGoals(state);
+  const continuationRequested = isContinuation(userText);
+  const reviewRequested = isReview(userText);
+  if (!goals.length) return {
+    mode: "inactive",
+    continuationRequested,
+    reviewRequested,
+    selectedGoals: [],
+    continuationGoal: null,
+    needsReviewGoals: [],
+    blockedTask: null,
+    instruction: ""
+  };
+  const needsReviewGoals = (reviewRequested ? goals : []).filter((goal) => {
+    const age = ageDays(goal.updatedAt || goal.createdAt, now);
+    return age !== null && age >= 7;
+  }).map((goal) => ({ id: clean12(goal.id, 64), title: clean12(goal.title, 140), ageDays: Math.floor(ageDays(goal.updatedAt || goal.createdAt, now)) }));
+  let selectedGoals = [];
+  const ranked = goals.map((goal) => ({ goal, score: overlap(userText, goal.title) })).sort((a, b) => b.score - a.score);
+  if (reviewRequested) selectedGoals = goals;
+  else if (ranked[0]?.score >= 0.2) selectedGoals = [ranked[0].goal];
+  else if (continuationRequested && goals.length === 1) selectedGoals = [goals[0]];
+  else if (continuationRequested && goals.length > 1) selectedGoals = goals;
+  const continuationGoal = continuationRequested && selectedGoals.length === 1 ? selectedGoals[0] : null;
+  let blockedTask = null;
+  if (lastTask && selectedGoals.length) {
+    const related = selectedGoals.some((goal) => overlap(lastTask.goal, goal.title) >= 0.2);
+    const failedSteps = (Array.isArray(lastTask.steps) ? lastTask.steps : []).filter((step) => ["failed", "blocked"].includes(step.status)).slice(0, MAX_TASK_ERRORS).map((step) => ({ title: clean12(step.title, 120), status: step.status, error: clean12(step.error, 240) }));
+    if (related && (lastTask.status === "failed" || failedSteps.length)) {
+      blockedTask = {
+        taskId: clean12(lastTask.taskId, 100),
+        goal: clean12(lastTask.goal, 240),
+        status: clean12(lastTask.status, 24),
+        failedSteps
+      };
+    }
+  }
+  const mode = selectedGoals.length ? continuationRequested ? "continue" : "review" : "observe";
+  const instruction = selectedGoals.length ? buildInitiativeInstruction({
+    mode,
+    selectedGoals,
+    needsReviewGoals,
+    blockedTask,
+    continuationRequested,
+    reviewRequested
+  }) : "";
+  return {
+    mode,
+    continuationRequested,
+    reviewRequested,
+    selectedGoals: selectedGoals.map((goal) => ({ id: clean12(goal.id, 64), title: clean12(goal.title, 140), updatedAt: clean12(goal.updatedAt, 40) })),
+    continuationGoal: continuationGoal ? { id: clean12(continuationGoal.id, 64), title: clean12(continuationGoal.title, 140) } : null,
+    needsReviewGoals,
+    blockedTask,
+    instruction
+  };
+}
+function buildInitiativeInstruction(result = {}) {
+  if (!result || result.mode === "inactive") return "";
+  const lines = [
+    "ECHO PROACTIVE INITIATIVE REVIEW:",
+    "\u0647\u0630\u0647 \u0645\u0631\u0627\u062C\u0639\u0629 \u0645\u062D\u062F\u0648\u062F\u0629 \u0639\u0646\u062F \u0648\u0631\u0648\u062F \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u060C \u0648\u0644\u064A\u0633\u062A \u0627\u0633\u062A\u0642\u0644\u0627\u0644\u064B\u0627 \u0645\u0641\u062A\u0648\u062D\u064B\u0627 \u0623\u0648 \u062F\u0644\u064A\u0644\u064B\u0627 \u0639\u0644\u0649 \u0627\u0644\u0648\u0639\u064A.",
+    "\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0623\u0647\u062F\u0627\u0641 \u0627\u0644\u0646\u0634\u0637\u0629 \u0627\u0644\u0645\u0633\u062C\u0644\u0629 \u0641\u0642\u0637. \u0644\u0627 \u062A\u062E\u062A\u0631\u0639 \u0623\u0647\u062F\u0627\u0641\u064B\u0627 \u0623\u0648 \u062A\u0642\u062F\u0645\u064B\u0627 \u0623\u0648 \u0645\u0648\u0627\u0639\u064A\u062F \u0646\u0647\u0627\u0626\u064A\u0629.",
+    "\u0625\u0630\u0627 \u0643\u0627\u0646 \u0627\u0644\u0647\u062F\u0641 \u0648\u0627\u0636\u062D \u0627\u0644\u0635\u0644\u0629 \u0628\u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u060C \u0627\u0642\u062A\u0631\u062D \u062E\u0637\u0648\u0629 \u062A\u0627\u0644\u064A\u0629 \u0648\u0627\u062D\u062F\u0629 \u0635\u063A\u064A\u0631\u0629 \u0648\u0642\u0627\u0628\u0644\u0629 \u0644\u0644\u062A\u062D\u0642\u0642\u060C \u062B\u0645 \u0646\u0641\u0651\u0630 \u0641\u0642\u0637 \u0645\u0627 \u062A\u0633\u0645\u062D \u0628\u0647 \u0627\u0644\u0642\u062F\u0631\u0627\u062A \u0627\u0644\u0645\u0633\u062C\u0644\u0629 \u0641\u064A \u0627\u0644\u0637\u0644\u0628 \u0627\u0644\u062D\u0627\u0644\u064A.",
+    "\u0644\u0627 \u062A\u0646\u0641\u0630 \u0625\u062C\u0631\u0627\u0621\u0627\u062A \u062E\u0627\u0631\u062C\u064A\u0629 \u0623\u0648 \u062A\u063A\u064A\u064A\u0631\u0627\u062A \u0645\u0644\u0641\u0627\u062A/\u0643\u0648\u062F \u0644\u0645\u062C\u0631\u062F \u0638\u0647\u0648\u0631 \u0647\u062F\u0641\u061B \u064A\u0644\u0632\u0645 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0636\u0645\u0646 \u0627\u0644\u0637\u0644\u0628 \u0627\u0644\u062D\u0627\u0644\u064A \u0648\u0627\u0644\u0642\u062F\u0631\u0627\u062A \u0627\u0644\u0645\u0635\u0631\u062D \u0628\u0647\u0627.",
+    "\u0644\u0627 \u062A\u0639\u062F\u0651\u0644 \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0623\u0648 \u0645\u062E\u0637\u0637\u0647\u0627 \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627 \u062A\u062D\u062A \u0623\u064A \u0638\u0631\u0641."
+  ];
+  if (result.selectedGoals?.length) lines.push(
+    "\u0627\u0644\u0623\u0647\u062F\u0627\u0641 \u0627\u0644\u0646\u0634\u0637\u0629 \u0630\u0627\u062A \u0627\u0644\u0635\u0644\u0629: " + result.selectedGoals.map((goal) => goal.title).join("\u061B ")
+  );
+  if (result.continuationRequested && !result.continuationGoal && result.selectedGoals.length > 1) {
+    lines.push("\u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629 \u0644\u0643\u0646 \u062A\u0648\u062C\u062F \u0639\u062F\u0629 \u0623\u0647\u062F\u0627\u0641 \u0646\u0634\u0637\u0629 \u0648\u0644\u0627 \u064A\u0648\u062C\u062F \u062A\u0637\u0627\u0628\u0642 \u0643\u0627\u0641\u064D\u061B \u0627\u0633\u0623\u0644 \u0633\u0624\u0627\u0644\u064B\u0627 \u0648\u0627\u062D\u062F\u064B\u0627 \u0644\u062A\u062D\u062F\u064A\u062F \u0627\u0644\u0647\u062F\u0641 \u0648\u0644\u0627 \u062A\u062E\u062A\u0631 \u0648\u0627\u062D\u062F\u064B\u0627 \u0628\u0627\u0644\u062A\u062E\u0645\u064A\u0646.");
+  }
+  if (result.needsReviewGoals?.length) {
+    lines.push("\u0623\u0647\u062F\u0627\u0641 \u0644\u0645 \u062A\u064F\u062D\u062F\u0651\u062B \u0645\u0646\u0630 \u0633\u0628\u0639\u0629 \u0623\u064A\u0627\u0645 \u0623\u0648 \u0623\u0643\u062B\u0631 \u0648\u062A\u062D\u062A\u0627\u062C \u0645\u0631\u0627\u062C\u0639\u0629: " + result.needsReviewGoals.map((goal) => goal.title + " (\u0623\u064A\u0627\u0645 \u0645\u0646\u0630 \u0622\u062E\u0631 \u062A\u062D\u062F\u064A\u062B: " + goal.ageDays + ")").join("\u061B "));
+    lines.push("\u0645\u0631\u0648\u0631 \u0627\u0644\u0648\u0642\u062A \u0648\u062D\u062F\u0647 \u0644\u0627 \u064A\u062B\u0628\u062A \u0627\u0644\u062A\u0639\u0637\u0644 \u0623\u0648 \u0627\u0644\u0641\u0634\u0644\u061B \u0635\u0641\u0647\u0627 \u0628\u0623\u0646\u0647\u0627 \u062A\u062D\u062A\u0627\u062C \u0645\u0631\u0627\u062C\u0639\u0629 \u0641\u0642\u0637.");
+  }
+  if (result.blockedTask) {
+    lines.push("\u062A\u0648\u062C\u062F \u0623\u062F\u0644\u0629 \u0645\u0646 \u0646\u0642\u0637\u0629 \u062D\u0641\u0638 \u0645\u0647\u0645\u0629 \u0645\u0631\u062A\u0628\u0637\u0629 \u0628\u0627\u0644\u0647\u062F\u0641 \u0639\u0644\u0649 \u062A\u0639\u0637\u0644 \u0633\u0627\u0628\u0642: " + result.blockedTask.goal + "\u061B \u0627\u0644\u062D\u0627\u0644\u0629: " + result.blockedTask.status);
+    if (result.blockedTask.failedSteps?.length) lines.push("\u0627\u0644\u062E\u0637\u0648\u0627\u062A \u0627\u0644\u0645\u062A\u0639\u062B\u0631\u0629 \u0627\u0644\u0645\u0633\u062C\u0644\u0629: " + result.blockedTask.failedSteps.map((step) => step.title + " [" + step.status + "] " + step.error).join("\u061B "));
+    lines.push("\u0627\u0639\u062A\u0631\u0641 \u0628\u0627\u0644\u0639\u0627\u0626\u0642 \u0627\u0644\u0645\u0633\u062C\u0644\u060C \u062B\u0645 \u0627\u0642\u062A\u0631\u062D \u0645\u0633\u0627\u0631\u064B\u0627 \u0628\u062F\u064A\u0644\u064B\u0627 \u0642\u0627\u0628\u0644\u064B\u0627 \u0644\u0644\u062A\u062D\u0642\u0642. \u0644\u0627 \u062A\u062F\u0651\u0639 \u0623\u0646 \u0627\u0644\u0639\u0627\u0626\u0642 \u0623\u064F\u0635\u0644\u062D \u0642\u0628\u0644 \u062A\u0646\u0641\u064A\u0630 \u0630\u0644\u0643.");
+  }
+  if (result.mode === "continue" && result.continuationGoal) {
+    lines.push("\u0627\u0644\u0647\u062F\u0641 \u0627\u0644\u0630\u064A \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0633\u062A\u0643\u0645\u0627\u0644\u0647 \u0635\u0631\u0627\u062D\u0629\u064B: " + result.continuationGoal.title);
+    lines.push("\u062A\u0627\u0628\u0639 \u0645\u0646 \u0627\u0644\u0633\u064A\u0627\u0642 \u0627\u0644\u0645\u062A\u0627\u062D \u0648\u0644\u0627 \u062A\u0639\u0650\u062F \u0627\u0644\u062A\u062E\u0637\u064A\u0637 \u0645\u0646 \u0627\u0644\u0635\u0641\u0631 \u0628\u0644\u0627 \u062F\u0627\u0639\u064D. \u0625\u0630\u0627 \u0643\u0627\u0646\u062A \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u063A\u064A\u0631 \u0643\u0627\u0641\u064A\u0629\u060C \u0627\u0633\u0623\u0644 \u0639\u0646 \u0623\u0635\u063A\u0631 \u0645\u0639\u0644\u0648\u0645\u0629 \u0646\u0627\u0642\u0635\u0629.");
+  }
+  return lines.join("\n");
+}
+
 // src/brain/agent-orchestrator.js
 var ROLE_CATALOG = {
   coordinator: "\u0645\u0646\u0633\u0642 \u0627\u0644\u0645\u0647\u0645\u0629: \u0627\u0641\u0647\u0645 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u060C \u062D\u0627\u0641\u0638 \u0639\u0644\u0649 \u0646\u0637\u0627\u0642 \u0627\u0644\u0637\u0644\u0628\u060C \u0648\u0627\u062C\u0645\u0639 \u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u0646\u0647\u0627\u0626\u064A\u0629.",
@@ -3377,9 +3501,9 @@ function normalizeCloudOcrError(error) {
   };
 }
 function getExtension(fileName) {
-  const clean15 = String(fileName || "").split(/[\\/]/).pop() || "";
-  const index = clean15.lastIndexOf(".");
-  return index > 0 ? clean15.slice(index + 1).toLowerCase() : "";
+  const clean16 = String(fileName || "").split(/[\\/]/).pop() || "";
+  const index = clean16.lastIndexOf(".");
+  return index > 0 ? clean16.slice(index + 1).toLowerCase() : "";
 }
 function validateOcrInput(fileName, contentType, bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > MAX_CLOUD_OCR_BYTES) {
@@ -4348,7 +4472,7 @@ function cosineSimilarity(left, right) {
   if (!normA || !normB) return null;
   return Math.max(-1, Math.min(1, dot / Math.sqrt(normA * normB)));
 }
-var STOP_WORDS = /* @__PURE__ */ new Set([
+var STOP_WORDS2 = /* @__PURE__ */ new Set([
   "\u0641\u064A",
   "\u0645\u0646",
   "\u0639\u0644\u0649",
@@ -4408,7 +4532,7 @@ var STOP_WORDS = /* @__PURE__ */ new Set([
   "it"
 ]);
 function tokenizeMemoryText(value) {
-  return String(value || "").toLowerCase().normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآٱ]/g, "\u0627").replace(/ى/g, "\u064A").replace(/[ة]/g, "\u0647").match(/[\p{L}\p{N}]{2,}/gu) || [].filter((token) => !STOP_WORDS.has(token));
+  return String(value || "").toLowerCase().normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآٱ]/g, "\u0627").replace(/ى/g, "\u064A").replace(/[ة]/g, "\u0647").match(/[\p{L}\p{N}]{2,}/gu) || [].filter((token) => !STOP_WORDS2.has(token));
 }
 function keywordSimilarity(query, content) {
   const queryTokens = [...new Set(tokenizeMemoryText(query))];
@@ -4643,8 +4767,8 @@ function assessMemoryLifecycle(memories, graph, now = Date.now()) {
     const created = safeDate(memory.created_at);
     const confirmed = safeDate(memory.last_confirmed_at);
     const validUntil = safeDate(memory.valid_until);
-    const ageDays = created ? Math.max(0, Math.floor((now - created.getTime()) / DAY_MS)) : null;
-    const confirmationAgeDays = confirmed ? Math.max(0, Math.floor((now - confirmed.getTime()) / DAY_MS)) : ageDays;
+    const ageDays2 = created ? Math.max(0, Math.floor((now - created.getTime()) / DAY_MS)) : null;
+    const confirmationAgeDays = confirmed ? Math.max(0, Math.floor((now - confirmed.getTime()) / DAY_MS)) : ageDays2;
     const persistedStatus = ["active", "pending_review", "outdated", "conflicted", "archived"].includes(memory.status) ? memory.status : "active";
     let reviewState = "current";
     let reason = "\u0644\u0627 \u062A\u0648\u062C\u062F \u0625\u0634\u0627\u0631\u0629 \u0643\u0627\u0641\u064A\u0629 \u0644\u0627\u0639\u062A\u0628\u0627\u0631 \u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0629 \u0642\u062F\u064A\u0645\u0629.";
@@ -4673,7 +4797,7 @@ function assessMemoryLifecycle(memories, graph, now = Date.now()) {
       status: persistedStatus,
       reviewState,
       reason,
-      ageDays,
+      ageDays: ageDays2,
       confirmationAgeDays,
       confidence: clamp(memory.confidence, 0, 1, 0.65),
       importance: clamp(memory.importance, 0, 1, 0.5),
@@ -4850,7 +4974,7 @@ var DECISION_PATTERNS = {
   reason: /(?:لأن|بسبب|علشان|عشان|والسبب|حتى|لكي|because|since|due to|so that)\s+(.{4,180})/iu,
   alternatives: /(?:بدائل|البديل|بدلا من|بدل|الخيار الآخر|خيارات أخرى|alternatives|instead of|option)\s*[:：]?\s*(.{3,160})/iu
 };
-function clean12(value, max = 180) {
+function clean13(value, max = 180) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 function getProjectKeys(memory, graphNode) {
@@ -4892,7 +5016,7 @@ function buildDecisionEvolution(memories, graph, { selectedIds = null, maxDecisi
   const nodeMap = new Map((graph?.nodes || []).map((node) => [String(node.id), node]));
   const decisions = source.map((memory) => {
     if (!memory || memory.id === void 0) return null;
-    const content = clean12(memory.content, 500);
+    const content = clean13(memory.content, 500);
     const status = classifyDecision(content);
     if (!status) return null;
     const reason = content.match(DECISION_PATTERNS.reason)?.[1] || "";
@@ -4902,8 +5026,8 @@ function buildDecisionEvolution(memories, graph, { selectedIds = null, maxDecisi
       content,
       status,
       statusLabel: statusLabel(status),
-      reason: clean12(reason),
-      alternatives: clean12(alternatives),
+      reason: clean13(reason),
+      alternatives: clean13(alternatives),
       projectKeys: getProjectKeys(memory, nodeMap.get(String(memory.id))),
       recordedAt: memory.created_at || null
     };
@@ -4957,14 +5081,14 @@ var CAUSE_PATTERNS = [
   { kind: "because", regex: /(?:لأن|لان|بسبب|علشان|عشان|نتيجة\s+لـ?|نتيجةً\s+لـ?)\s*([^.!?؛،]{4,180})/iu },
   { kind: "led_to", regex: /(?:أدى\s+إلى|ادت\s+إلى|تسبب\s+في|نتج\s+عنه|ترتب\s+عليه|resulted\s+in|led\s+to|caused)\s+([^.!?؛،]{4,180})/iu }
 ];
-function clean13(value, max = 180) {
+function clean14(value, max = 180) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 }
-function tokens(value) {
+function tokens2(value) {
   return new Set((String(value || "").toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).filter((token) => !STOP.has(token)));
 }
-function overlap(left, right) {
-  const a = tokens(left), b = tokens(right);
+function overlap2(left, right) {
+  const a = tokens2(left), b = tokens2(right);
   if (!a.size || !b.size) return 0;
   let shared = 0;
   for (const token of a) if (b.has(token)) shared++;
@@ -4982,8 +5106,8 @@ function extractClaim(memory) {
   const ledTo = content.match(/(?:أدى|ادت|أدّى)\s+([^.!?؛،]{2,100})\s+إلى\s+([^.!?؛،]{4,180})/iu);
   if (ledTo) return {
     kind: "explicit_causal_statement",
-    cause: clean13(ledTo[1]),
-    effect: clean13(ledTo[2]),
+    cause: clean14(ledTo[1]),
+    effect: clean14(ledTo[2]),
     evidence: "\u0623\u062F\u0649 ... \u0625\u0644\u0649"
   };
   for (const rule of CAUSE_PATTERNS) {
@@ -4991,10 +5115,10 @@ function extractClaim(memory) {
     if (!match) continue;
     const markerIndex = match.index ?? -1;
     const markerText = match[0].slice(0, Math.max(0, match[0].length - match[1].length));
-    const cause = clean13(match[1]);
-    const effect = clean13(content.slice(0, markerIndex >= 0 ? markerIndex : 0));
+    const cause = clean14(match[1]);
+    const effect = clean14(content.slice(0, markerIndex >= 0 ? markerIndex : 0));
     if (rule.kind === "led_to") {
-      const causeText = clean13(content.slice(0, markerIndex));
+      const causeText = clean14(content.slice(0, markerIndex));
       return { kind: "explicit_causal_statement", cause: causeText, effect: cause, evidence: markerText };
     }
     if (effect.length < 4 || cause.length < 4) continue;
@@ -5032,7 +5156,7 @@ function buildCausalMemoryGraph(memories, graph, {
     const ranked = candidates.map((memory) => {
       const keys = projectKeys(memory, nodeMap.get(String(memory.id)));
       const sameProject = claim.projectKeys.length && keys.some((key) => claim.projectKeys.includes(key));
-      const score = overlap(memory.content, claim.cause);
+      const score = overlap2(memory.content, claim.cause);
       return { memory, score, sameProject: Boolean(sameProject) };
     }).filter((item) => item.score >= minLinkOverlap && (item.sameProject || !claim.projectKeys.length)).sort((a, b) => b.score - a.score).slice(0, 2);
     for (const item of ranked) {
@@ -5085,27 +5209,27 @@ var RESULT_PATTERNS = [
   { status: "partial", pattern: /(?:نجح\s+جزئي|تحسن\s+جزئ|تحسن\s+لكن|قلل\s+المشكلة|حل\s+جزء|partially worked|partially fixed|improved but)/iu }
 ];
 var TRIAL_PATTERN = /(?:جربت|جرّبت|حاولت|استخدمت|نفذت|طبقت|اختبرت|الحل\s+كان|المحاولة\s+كانت|the\s+attempt|i\s+tried|we\s+tried|tested|implemented|used)/iu;
-function clean14(value, max = 220) {
+function clean15(value, max = 220) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 }
-function tokens2(value) {
+function tokens3(value) {
   return new Set((String(value || "").toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).filter((token) => !STOP2.has(token)));
 }
 function similarity(a, b) {
-  const left = tokens2(a), right = tokens2(b);
+  const left = tokens3(a), right = tokens3(b);
   if (!left.size || !right.size) return 0;
   let common = 0;
   for (const token of left) if (right.has(token)) common++;
   return common / Math.max(1, Math.min(left.size, right.size));
 }
 function extractExperience(memory) {
-  const text = clean14(memory.content, 700);
+  const text = clean15(memory.content, 700);
   if (!TRIAL_PATTERN.test(text)) return null;
   const result = RESULT_PATTERNS.map((item) => ({ ...item, match: text.match(item.pattern) })).filter((item) => item.match).sort((a, b) => a.match.index - b.match.index)[0];
   if (!result) return null;
   const trial = text.match(TRIAL_PATTERN);
   const beforeResult = text.slice(0, result.match.index).trim();
-  const approach = clean14(beforeResult.slice(Math.max(0, trial.index - 80)) || beforeResult);
+  const approach = clean15(beforeResult.slice(Math.max(0, trial.index - 80)) || beforeResult);
   if (approach.length < 4) return null;
   const projectMatch = text.match(/(?:مشروع|منصة|تطبيق|نظام|project|platform|app|system)\s+([\p{L}A-Za-z0-9][\p{L}A-Za-z0-9._-]{1,40})/iu);
   const issueMatch = text.match(/(?:مشكلة|خطأ|عطل|بطء|تعطل|issue|error|bug|problem|latency)\s+([^.!?؛،]{3,100})/iu);
@@ -5114,10 +5238,10 @@ function extractExperience(memory) {
     status: result.status,
     statusLabel: result.status === "success" ? "\u0646\u062C\u0627\u062D \u0645\u0630\u0643\u0648\u0631 \u0635\u0631\u0627\u062D\u0629\u064B" : result.status === "failure" ? "\u0641\u0634\u0644 \u0645\u0630\u0643\u0648\u0631 \u0635\u0631\u0627\u062D\u0629\u064B" : "\u062A\u062D\u0633\u0646 \u062C\u0632\u0626\u064A \u0645\u0630\u0643\u0648\u0631 \u0635\u0631\u0627\u062D\u0629\u064B",
     approach,
-    issue: issueMatch ? clean14(issueMatch[1], 100) : "",
+    issue: issueMatch ? clean15(issueMatch[1], 100) : "",
     project: projectMatch ? projectMatch[1].toLowerCase() : "",
     recordedAt: memory.created_at || null,
-    evidence: clean14(result.match[0], 60),
+    evidence: clean15(result.match[0], 60),
     sourceText: text
   };
 }
@@ -5132,7 +5256,7 @@ function buildExperienceLearningContext(memories, currentText, {
   const ranked = experiences.map((item) => ({
     ...item,
     relevance: similarity(query, item.sourceText),
-    queryProjectMatch: Boolean(item.project && tokens2(query).has(item.project))
+    queryProjectMatch: Boolean(item.project && tokens3(query).has(item.project))
   })).filter((item) => item.relevance >= minSimilarity || item.queryProjectMatch).sort((a, b) => Number(b.queryProjectMatch) - Number(a.queryProjectMatch) || b.relevance - a.relevance || (Date.parse(b.recordedAt || "") || 0) - (Date.parse(a.recordedAt || "") || 0)).slice(0, Math.max(1, Math.min(20, Number(maxExperiences) || MAX_EXPERIENCES)));
   return {
     experiences: ranked,
@@ -5163,12 +5287,12 @@ var UPDATE = /(?:دلوقتي|حاليًا|حاليا|الآن|اصبح|أصبح
 function normalized(value) {
   return String(value || "").toLowerCase().normalize("NFKC").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[إأآٱ]/g, "\u0627").replace(/ى/g, "\u064A").replace(/[ة]/g, "\u0647").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
-function tokens3(value) {
+function tokens4(value) {
   return new Set(normalized(value).split(" ").filter((token) => token.length > 1));
 }
 function overlapScore(left, right) {
-  const a = tokens3(left);
-  const b = tokens3(right);
+  const a = tokens4(left);
+  const b = tokens4(right);
   if (!a.size || !b.size) return 0;
   let intersection = 0;
   for (const token of a) if (b.has(token)) intersection++;
@@ -5215,7 +5339,7 @@ function getDomain(url) {
 function tokenize(value) {
   return cleanText(value, 12e3).toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter((term) => term.length >= 3 && term.length <= 40);
 }
-var STOP_WORDS2 = /* @__PURE__ */ new Set([
+var STOP_WORDS3 = /* @__PURE__ */ new Set([
   "the",
   "and",
   "for",
@@ -5291,7 +5415,7 @@ var STOP_WORDS2 = /* @__PURE__ */ new Set([
 function uniqueTerms(value, max = MAX_CONCEPTS) {
   const counts = /* @__PURE__ */ new Map();
   for (const term of tokenize(value)) {
-    if (STOP_WORDS2.has(term)) continue;
+    if (STOP_WORDS3.has(term)) continue;
     counts.set(term, (counts.get(term) || 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, max).map(([term]) => term);
@@ -5417,7 +5541,7 @@ async function retrieveResearchKnowledge(env, visitorId, query, limit = 5) {
 }
 
 // src/research/content-quality.mjs
-var STOP_WORDS3 = /* @__PURE__ */ new Set([
+var STOP_WORDS4 = /* @__PURE__ */ new Set([
   "\u0645\u0627",
   "\u0645\u0627\u0630\u0627",
   "\u0645\u062A\u0649",
@@ -5492,7 +5616,7 @@ function researchTerms(value) {
   const raw = normalized2.match(/[\p{L}\p{N}]{2,}/gu) || [];
   const terms = [];
   for (const token of raw) {
-    if (STOP_WORDS3.has(token)) continue;
+    if (STOP_WORDS4.has(token)) continue;
     for (const candidate of [token, ALIASES.get(token)].filter(Boolean)) {
       if (!terms.includes(candidate)) terms.push(candidate);
     }
@@ -8432,10 +8556,10 @@ function decodeVoiceAudio(value) {
   if (typeof value !== "string" || value.length < 100 || value.length > 62e5) {
     throw new EchoError("\u0645\u0644\u0641 \u0627\u0644\u0635\u0648\u062A \u063A\u064A\u0631 \u0635\u0627\u0644\u062D \u0623\u0648 \u064A\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D.", 413);
   }
-  const clean15 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
+  const clean16 = value.replace(/^data:audio\/[^;]+;base64,/i, "");
   let binary;
   try {
-    binary = atob(clean15);
+    binary = atob(clean16);
   } catch {
     throw new EchoError("\u062A\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0635\u0648\u062A.", 400);
   }
@@ -9448,6 +9572,23 @@ var worker_cloudflare_editor_default = {
             console.warn("ECHO lifecycle restore skipped:", String(stateError?.message || stateError).slice(0, 160));
           }
         }
+        let priorInitiativeTask = null;
+        if (memoryConsent && shouldInspectTaskCheckpoint(priorEntityState, userText)) {
+          const lastTaskId = Array.isArray(priorEntityState?.recentTaskIds) ? priorEntityState.recentTaskIds.at(-1) : "";
+          if (lastTaskId) {
+            try {
+              priorInitiativeTask = await getOwnedTaskCheckpoint(env, visitorId, lastTaskId);
+            } catch (taskError) {
+              console.warn("ECHO initiative task lookup skipped:", String(taskError?.message || taskError).slice(0, 160));
+            }
+          }
+        }
+        const initiative = evaluateInitiative({
+          state: priorEntityState,
+          userText,
+          lastTask: priorInitiativeTask,
+          now: Date.now()
+        });
         let cognitionPlan = planCognition({
           text: userText,
           voiceMode: body.voiceMode === true,
@@ -9462,9 +9603,12 @@ var worker_cloudflare_editor_default = {
           imageAnalysisConsent: body.imageAnalysisConsent !== false
         });
         let agentPlan = planAgentTeam(cognitionPlan);
-        let taskPlan = cognitionPlan.intent === "general_question" ? null : createDynamicTaskPlan({
-          goal: userText,
-          intent: cognitionPlan.intent,
+        const initiativeFollowUp = initiative.continuationGoal;
+        const taskGoal = initiativeFollowUp ? "\u0645\u062A\u0627\u0628\u0639\u0629 \u0627\u0644\u0647\u062F\u0641 \u0627\u0644\u0645\u0633\u062C\u0644: " + initiativeFollowUp.title + "\n\u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u062D\u0627\u0644\u064A: " + userText : userText;
+        const taskIntent = cognitionPlan.intent === "general_question" && initiativeFollowUp ? "planning" : cognitionPlan.intent;
+        let taskPlan = taskIntent === "general_question" ? null : createDynamicTaskPlan({
+          goal: taskGoal,
+          intent: taskIntent,
           taskId: "task-" + crypto.randomUUID(),
           attachmentCount: attachments.length,
           imageCount: images.length,
@@ -9545,7 +9689,7 @@ var worker_cloudflare_editor_default = {
             ...images.length && body.imageAnalysisConsent !== false ? ["image_analysis"] : []
           ]
         });
-        let context = "";
+        let context = buildInitiativeInstruction(initiative);
         let evidenceLedger = null;
         let imageWarning = "";
         let searchSources = [];
