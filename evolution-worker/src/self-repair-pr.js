@@ -435,6 +435,7 @@ async function createSelfRepairPullRequestWithLease(env, input) {
     { name: "compatibility", instruction: "Look for the smallest compatibility-preserving correction and preserve existing public behavior." }
   ];
   const proposed = [];
+  const proposedStrategies = [];
   for (const strategy of strategies) {
     const prompt = [
       "You are a cautious ECHO code-maintenance agent.",
@@ -462,6 +463,7 @@ async function createSelfRepairPullRequestWithLease(env, input) {
       const candidate = parseModelObject(result?.response || result?.choices?.[0]?.message?.content || "");
       if (candidate.path === "" && candidate.before === "" && candidate.after === "") continue;
       proposed.push(candidate);
+      proposedStrategies.push(strategy.name);
     } catch {
       // A malformed or unavailable candidate is rejected; the other independent attempts continue.
     }
