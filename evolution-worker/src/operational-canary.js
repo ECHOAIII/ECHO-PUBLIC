@@ -40,6 +40,15 @@ function aggregate(buckets, commit, startMs, endMs) {
   return result;
 }
 
+export function isProductionBranchAlignedWithActiveRelease(commits, activeIndex) {
+  if (!Array.isArray(commits) || !Number.isInteger(activeIndex) ||
+      activeIndex < 0 || activeIndex >= commits.length) return false;
+  return commits.slice(0, activeIndex).every(item =>
+    typeof item?.commit?.message === "string" &&
+    item.commit.message.trim().split("\\n")[0] === "Build Cloudflare Dashboard Worker"
+  );
+}
+
 /**
  * Conservative release canary. Requires a full two-hour observation and at
  * least 30 attempts in both adjacent release windows. Missing data is
