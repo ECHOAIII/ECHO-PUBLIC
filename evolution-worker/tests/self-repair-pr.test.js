@@ -250,8 +250,8 @@ test("suppresses an existing incident branch whose PR is still being created", a
 
 test("recovers a validated orphaned repair commit into a draft PR", async () => {
   const originalFetch = globalThis.fetch;
-  const baseSource = "const MAX_ROUTE = 96;\\n";
-  const repairedSource = "const MAX_ROUTE = 100;\\n";
+  const baseSource = "const MAX_ROUTE = 96;\n";
+  const repairedSource = "const MAX_ROUTE = 100;\n";
   globalThis.fetch = async (url, init = {}) => {
     const method = init.method || "GET";
     const parsed = new URL(url);
@@ -318,7 +318,7 @@ test("suppresses the losing isolate when atomic branch creation races", async ()
     }
     if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
       return branchClaimed
-        ? new Response(JSON.stringify({ object: { sha: "a".repeat(40) } }), { status: 200 })
+        ? new Response(JSON.stringify({ object: { sha: "c".repeat(40) } }), { status: 200 })
         : new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
     }
     if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
