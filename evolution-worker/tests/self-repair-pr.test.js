@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import {
   validateSelfRepairDiagnostic,
   validateSelfRepairEdit,
+  selectRepairTarget,
   createSelfRepairPullRequest,
   getSelfRepairPullRequestStatus
 } from "../src/self-repair-pr.js";
@@ -65,6 +66,15 @@ function diagnostic(overrides = {}) {
     ...overrides
   };
 }
+
+test("routes incidents only to the matching approved brain modules", () => {
+  assert.equal(selectRepairTarget(diagnostic()), "src/brain/orchestrator.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/files/upload" })), "src/brain/message-understanding.mjs");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/voice" })), "src/brain/adaptive-hybrid-stack.js");
+  assert.equal(selectRepairTarget(diagnostic({ category: "provider_capacity" })), "src/brain/capability-router.js");
+  assert.equal(selectRepairTarget(diagnostic({ category: "dependency_connectivity" })), "src/brain/universal-model-protocol.mjs");
+  assert.equal(selectRepairTarget(diagnostic({ category: "unknown" })), null);
+});
 
 test("accepts only the expected constrained repair protocol", () => {
   assert.equal(validateSelfRepairDiagnostic(diagnostic()).ok, true);
