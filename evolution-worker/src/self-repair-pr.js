@@ -166,16 +166,21 @@ async function recoverOrphanedRepair(env, branch) {
 async function inspectExistingRepair(env, branch) {
   const pull = await findOpenRepairPull(env, branch);
   if (pull) return existingPullResult(pull, branch);
-
   try {
-    await github(env, "/repos/" + REPO + "/git/ref/heads/" + encodeURIComponent(branch));
-    return {
-      accepted: false,
-      suppressed: true,
-      error: "repair_branch_exists_without_open_pull_request",
-      branch,
-      retryable: false
-    };
+    const ref = await github(env, "/repos/" + REPO + "/git/ref/heads/" + encodeURIComponent(branch));
+    const branchSha = ref?.object?.sha;
+    if (typeof branchSha !== "string" || !/^[a-f0-9]{40}$/.test(branchSha)) {
+      throw new Error("Existing repair branch SHA could not be verified.");
+    }
+    const baseRef = await github(env, "/repos/" + REPO + "/git/ref/heads/" + BASE_BRANCH);
+    if (branchSha === baseRef?.object?.sha) {
+      return {
+        accepted: false, suppressed: true,
+        error: "repair_branch_exists_without_open_pull_request",
+        branch, retryable: false
+      };
+    }
+    return await recoverOrphanedRepair(env, branch);
   } catch (error) {
     if (/GitHub API 404:/.test(String(error?.message || error))) return null;
     throw error;
