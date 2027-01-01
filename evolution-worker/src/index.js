@@ -467,10 +467,13 @@ export default {
           incidentKey,
           repair: proposal,
           repairAccepted: proposal.accepted === true,
+          repairSuppressed: proposal.suppressed === true,
           repairTracking,
           nextStep: proposal.accepted
-            ? "draft_pr_created_required_checks_pending_no_merge_no_deploy"
-            : "diagnosis_received_no_safe_repair_pr_created"
+            ? "draft_pr_created_or_existing_required_checks_pending_no_merge_no_deploy"
+            : proposal.suppressed
+              ? "duplicate_repair_proposal_suppressed"
+              : "diagnosis_received_no_safe_repair_pr_created"
         }, proposal.accepted ? 201 : 200, origin);
       }
 
