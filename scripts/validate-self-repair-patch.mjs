@@ -8,7 +8,7 @@ function git(args) {
 }
 const event = process.env.GITHUB_EVENT_NAME || "";
 const branch = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || "";
-if (event !== "pull_request" || !branch.startsWith("echo-self-repair/")) {
+if (event !== "pull_request" || !branch.startsWith("echo-self-repair/") && !branch.startsWith("echo-repair-candidate/")) {
   console.log("No Evolution self-repair PR detected; patch gate skipped.");
   process.exit(0);
 }
