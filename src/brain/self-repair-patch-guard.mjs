@@ -43,7 +43,7 @@ function allowedRepairPath(path) {
 
 export function validateSelfRepairPatch({ branch, files = [], diff = "" } = {}) {
   const errors = [];
-  if (typeof branch !== "string" || !branch.startsWith("echo-self-repair/")) {
+  if (typeof branch !== "string" || !branch.startsWith("echo-self-repair/") && !branch.startsWith("echo-repair-candidate/")) {
     errors.push("repair_branch_prefix_required");
   }
   const normalized = [...new Set(files.map(normalizePath))];
