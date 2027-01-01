@@ -249,6 +249,7 @@ export default {
           githubWriteToken: Boolean(env.GITHUB_TOKEN),
           ingestionSecret: Boolean(env.EVOLUTION_INGEST_SECRET),
           repairLeaseCoordinator: repairLeaseConfigured,
+          operationalMetrics: repairLeaseConfigured,
           databaseAdminSecret: databaseAdminConfigured,
           databaseBindings: databaseTargets.length,
           databaseTargets: databaseTargets.map(item => item.target)
@@ -263,7 +264,7 @@ export default {
         databaseOperations: ["inspect", "select", "parameterized_crud", "additive_schema_migrations", "ai_agent"],
         databaseDestructivePolicy: "DELETE and DROP INDEX require explicit confirmation; DROP TABLE and destructive ALTER are blocked",
         productionAppDeployment: false,
-        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/repair/status", "/dependencies", "/database/inspect", "/database/query", "/database/execute", "/database/migrate", "/database/agent"] }
+        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/repair/status", "/dependencies", "/metrics/ingest", "/metrics/snapshot", "/database/inspect", "/database/query", "/database/execute", "/database/migrate", "/database/agent"] }
       });
     }
 
@@ -315,7 +316,7 @@ export default {
       }
     }
 
-    if (!["/report", "/repair", "/extend", "/repair/status", "/dependencies"].includes(url.pathname) || request.method !== "POST") {
+    if (!["/report", "/repair", "/extend", "/repair/status", "/dependencies", "/metrics/ingest", "/metrics/snapshot"].includes(url.pathname) || request.method !== "POST") {
       return send({ error: "Not found" }, 404, origin);
     }
 
@@ -358,6 +359,50 @@ export default {
     catch { return send({ error: "Invalid JSON." }, 400, origin); }
 
     try {
+      if (url.pathname === "/metrics/ingest" || url.pathname === "/metrics/snapshot") {
+        if (!env.REPAIR_LEASES || typeof env.REPAIR_LEASES.idFromName !== "function" ||
+            typeof env.REPAIR_LEASES.get !== "function") {
+          return send({ error: "Operational metrics storage is unavailable." }, 503);
+        }
+        if (url.pathname === "/metrics/ingest") {
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return send({ error: "Invalid operational metric." }, 400);
+          }
+          const shardSeed = typeof body.eventId === "string" && /^[a-f0-9]{32}$/.test(body.eventId)
+            ? parseInt(body.eventId.slice(0, 8), 16) % 8
+            : -1;
+          if (shardSeed < 0) return send({ error: "Invalid operational metric identifier." }, 400);
+          const id = env.REPAIR_LEASES.idFromName("echo-operational-metrics-v1-" + shardSeed);
+          const stub = env.REPAIR_LEASES.get(id);
+          const stored = await stub.fetch("https://metrics.internal/metrics/record", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body)
+          });
+          const result = await stored.json().catch(() => ({}));
+          return send(result, stored.status);
+        }
+        if (Object.keys(body || {}).length !== 0) {
+          return send({ error: "Metrics snapshot accepts an empty object only." }, 400);
+        }
+        const shards = await Promise.all(Array.from({ length: 8 }, async (_, index) => {
+          const id = env.REPAIR_LEASES.idFromName("echo-operational-metrics-v1-" + index);
+          const stub = env.REPAIR_LEASES.get(id);
+          const result = await stub.fetch("https://metrics.internal/metrics/snapshot", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "{}"
+          });
+          if (!result.ok) throw new Error("Metrics shard snapshot failed.");
+          return result.json();
+        }));
+        const buckets = shards.flatMap(item => Array.isArray(item.buckets) ? item.buckets : [])
+          .sort((a, b) => a.hour - b.hour || a.buildCommit.localeCompare(b.buildCommit))
+          .slice(-3000);
+        return send({ service: "ECHO Evolution", version: VERSION, buckets,
+          retentionDays: 30, databaseChangesAllowed: false }, 200);
+      }
+
       if (url.pathname === "/repair/status") {
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return send({ error: "A valid repair status request is required." }, 400, origin);

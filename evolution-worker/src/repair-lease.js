@@ -1,5 +1,63 @@
 const MAX_LEASE_MS = 10 * 60 * 1000;
 const MIN_LEASE_MS = 1000;
+const METRIC_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_METRIC_BUCKETS = 1000;
+const METRIC_EVENTS = new Set(["generation_completed", "generation_failed", "stream_completed", "stream_failed"]);
+const LATENCY_BUCKETS_MS = [250, 500, 1000, 2000, 4000, 8000, 15000, 30000, 60000, 120000];
+
+function validMetric(input, now = Date.now()) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const allowedKeys = new Set(["eventId", "buildCommit", "version", "event", "timestamp", "durationMs", "totalMs", "firstTokenEndToEndMs"]);
+  if (Object.keys(input).some(key => !allowedKeys.has(key))) return null;
+  if (typeof input.eventId !== "string" || !/^[a-f0-9]{32}$/.test(input.eventId)) return null;
+  if (typeof input.buildCommit !== "string" || !/^[a-f0-9]{40}$/.test(input.buildCommit)) return null;
+  if (typeof input.version !== "string" || !/^[0-9A-Za-z._-]{1,40}$/.test(input.version)) return null;
+  if (!METRIC_EVENTS.has(input.event)) return null;
+  if (!Number.isSafeInteger(input.timestamp) || input.timestamp < now - METRIC_RETENTION_MS || input.timestamp > now + 5 * 60 * 1000) return null;
+  const number = value => Number.isFinite(value) && value >= 0 && value <= 300000 ? value : null;
+  const durationMs = number(input.durationMs);
+  const totalMs = number(input.totalMs);
+  const firstTokenEndToEndMs = number(input.firstTokenEndToEndMs);
+  if (input.durationMs !== undefined && durationMs === null) return null;
+  if (input.totalMs !== undefined && totalMs === null) return null;
+  if (input.firstTokenEndToEndMs !== undefined && firstTokenEndToEndMs === null) return null;
+  if (durationMs === null && totalMs === null) return null;
+  return { eventId: input.eventId, buildCommit: input.buildCommit, version: input.version,
+    event: input.event, timestamp: input.timestamp, durationMs, totalMs, firstTokenEndToEndMs };
+}
+
+function addHistogram(histogram, value) {
+  if (!Number.isFinite(value) || value < 0) return;
+  const index = LATENCY_BUCKETS_MS.findIndex(boundary => value <= boundary);
+  histogram[index < 0 ? LATENCY_BUCKETS_MS.length : index] += 1;
+}
+
+function estimateP95(histogram, count) {
+  if (!count) return null;
+  const target = Math.ceil(count * 0.95);
+  let cumulative = 0;
+  for (let index = 0; index < histogram.length; index++) {
+    cumulative += histogram[index];
+    if (cumulative >= target) return index < LATENCY_BUCKETS_MS.length ? LATENCY_BUCKETS_MS[index] : ">120000";
+  }
+  return null;
+}
+
+function summarizeBucket(bucket) {
+  return {
+    buildCommit: bucket.buildCommit,
+    version: bucket.version,
+    hour: bucket.hour,
+    attempts: bucket.attempts,
+    successes: bucket.successes,
+    failures: bucket.failures,
+    failureRate: bucket.attempts ? Number((bucket.failures / bucket.attempts).toFixed(4)) : 0,
+    latencySamples: bucket.latencySamples,
+    latencyP95Ms: estimateP95(bucket.latencyHistogram, bucket.latencySamples),
+    firstTokenSamples: bucket.firstTokenSamples,
+    firstTokenP95Ms: estimateP95(bucket.firstTokenHistogram, bucket.firstTokenSamples)
+  };
+}
 
 export class RepairLeaseCoordinator {
   constructor(ctx) {
@@ -8,12 +66,77 @@ export class RepairLeaseCoordinator {
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (request.method !== "POST" || (url.pathname !== "/acquire" && url.pathname !== "/release")) {
+    if (request.method !== "POST" || !["/acquire", "/release", "/metrics/record", "/metrics/snapshot"].includes(url.pathname)) {
       return new Response("Not found", { status: 404 });
     }
     let body;
     try { body = await request.json(); }
     catch { return Response.json({ error: "invalid_json" }, { status: 400 }); }
+
+    if (url.pathname === "/metrics/record") {
+      const metric = validMetric(body);
+      if (!metric) return Response.json({ error: "invalid_metric" }, { status: 400 });
+      const dedupeKey = "metric-event:" + metric.eventId;
+      const result = await this.ctx.storage.transaction(async storage => {
+        if (await storage.get(dedupeKey)) return { accepted: true, duplicate: true };
+        const hour = Math.floor(metric.timestamp / 3600000);
+        const key = "metric:" + metric.buildCommit + ":" + hour;
+        const bucket = await storage.get(key) || {
+          buildCommit: metric.buildCommit,
+          version: metric.version,
+          hour,
+          attempts: 0,
+          successes: 0,
+          failures: 0,
+          latencySamples: 0,
+          latencyHistogram: Array(LATENCY_BUCKETS_MS.length + 1).fill(0),
+          firstTokenSamples: 0,
+          firstTokenHistogram: Array(LATENCY_BUCKETS_MS.length + 1).fill(0)
+        };
+        if (bucket.version !== metric.version) return { accepted: false, error: "commit_version_conflict" };
+        bucket.attempts += 1;
+        const succeeded = metric.event === "generation_completed" || metric.event === "stream_completed";
+        if (succeeded) bucket.successes += 1;
+        else bucket.failures += 1;
+        const latency = metric.totalMs ?? metric.durationMs;
+        if (latency !== null) {
+          bucket.latencySamples += 1;
+          addHistogram(bucket.latencyHistogram, latency);
+        }
+        if (metric.firstTokenEndToEndMs !== null) {
+          bucket.firstTokenSamples += 1;
+          addHistogram(bucket.firstTokenHistogram, metric.firstTokenEndToEndMs);
+        }
+        await storage.put(key, bucket);
+        await storage.put(dedupeKey, true, { expirationTtl: Math.ceil(METRIC_RETENTION_MS / 1000) });
+        return { accepted: true, duplicate: false, summary: summarizeBucket(bucket) };
+      });
+      return Response.json(result, { headers: { "cache-control": "no-store" } });
+    }
+
+    if (url.pathname === "/metrics/snapshot") {
+      const now = Date.now();
+      const entries = await this.ctx.storage.list({ prefix: "metric:" });
+      const buckets = [];
+      for (const [key, bucket] of entries) {
+        if (!bucket || !Number.isSafeInteger(bucket.hour) || bucket.hour * 3600000 < now - METRIC_RETENTION_MS) {
+          await this.ctx.storage.delete(key);
+          continue;
+        }
+        buckets.push(summarizeBucket(bucket));
+      }
+      buckets.sort((a, b) => a.hour - b.hour || a.buildCommit.localeCompare(b.buildCommit));
+      if (buckets.length > MAX_METRIC_BUCKETS) {
+        const remove = buckets.length - MAX_METRIC_BUCKETS;
+        for (const bucket of buckets.slice(0, remove)) {
+          await this.ctx.storage.delete("metric:" + bucket.buildCommit + ":" + bucket.hour);
+        }
+        buckets.splice(0, remove);
+      }
+      return Response.json({ buckets, retentionDays: 30, databaseChangesAllowed: false }, {
+        headers: { "cache-control": "no-store" }
+      });
+    }
 
     if (url.pathname === "/acquire") {
       const requested = Number(body?.leaseMs);
