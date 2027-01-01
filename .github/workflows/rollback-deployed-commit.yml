@@ -129,6 +129,12 @@ jobs:
           git cat-file -e "$BASELINE_COMMIT^{commit}"
           git merge-base --is-ancestor "$EXPECTED_ACTIVE_COMMIT" "$BASE_SHA"
           git merge-base --is-ancestor "$BASELINE_COMMIT" "$EXPECTED_ACTIVE_COMMIT"
+          while IFS= read -r SUBJECT; do
+            if [[ "$SUBJECT" != "Build Cloudflare Dashboard Worker" ]]; then
+              echo "A newer source change exists after the active deployment; refusing stale rollback."
+              exit 1
+            fi
+          done < <(git log --format=%s "$EXPECTED_ACTIVE_COMMIT..$BASE_SHA")
 
           TARGET_TITLE="$(git show -s --format=%s "$EXPECTED_ACTIVE_COMMIT")"
           if [[ "$TARGET_TITLE" != *"[deploy-echo-api]"* ]]; then
