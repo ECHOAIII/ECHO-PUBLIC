@@ -1,3 +1,4 @@
+import { RepairLeaseCoordinator } from "./repair-lease.js";
 import { runDependencyProposal } from "./dependency-manager.js";
 import { readBoundedJsonBody } from "./request-guard.js";
 import { inspectDatabase, queryDatabase, executeDatabase, applyDatabaseMigration, runDatabaseAgent, configuredDatabaseTargets } from "./database-admin.js";
@@ -553,3 +554,5 @@ export default {
     }
   }
 };
+
+export { RepairLeaseCoordinator };

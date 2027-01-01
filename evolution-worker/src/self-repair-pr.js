@@ -293,7 +293,7 @@ export function validateSelfRepairEdit(candidate, source) {
   return { updated, reason, diffBytes, changedLines };
 }
 
-export async function createSelfRepairPullRequest(env, input) {
+async function createSelfRepairPullRequestWithLease(env, input) {
   if (!env.AI || typeof env.AI.run !== "function") {
     return { accepted: false, error: "workers_ai_unavailable" };
   }
@@ -442,6 +442,50 @@ export async function createSelfRepairPullRequest(env, input) {
       }
     }
     throw error;
+  }
+}
+
+export async function createSelfRepairPullRequest(env, input) {
+  const checked = validateSelfRepairDiagnostic(input?.diagnostic);
+  if (!checked.ok) return { accepted: false, error: checked.error };
+  if (!env.REPAIR_LEASES || typeof env.REPAIR_LEASES.idFromName !== "function" ||
+      typeof env.REPAIR_LEASES.get !== "function") {
+    return { accepted: false, error: "repair_lease_coordinator_unavailable" };
+  }
+  const leaseName = typeof input?.incidentKey === "string" && /^inc_[a-f0-9]{20}$/.test(input.incidentKey)
+    ? input.incidentKey
+    : await deterministicRepairBranch(checked.diagnostic);
+  const stub = env.REPAIR_LEASES.get(env.REPAIR_LEASES.idFromName(leaseName));
+  const acquiredResponse = await stub.fetch("https://repair-lease.internal/acquire", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ leaseMs: 600000 })
+  });
+  if (!acquiredResponse.ok) {
+    return { accepted: false, error: "repair_lease_coordinator_unavailable" };
+  }
+  const acquired = await acquiredResponse.json();
+  if (acquired.acquired !== true || typeof acquired.token !== "string") {
+    return {
+      accepted: false,
+      suppressed: true,
+      retryable: true,
+      error: "repair_attempt_already_in_progress",
+      retryAfterMs: Number.isFinite(acquired.retryAfterMs) ? acquired.retryAfterMs : 1000
+    };
+  }
+  try {
+    return await createSelfRepairPullRequestWithLease(env, input);
+  } finally {
+    try {
+      await stub.fetch("https://repair-lease.internal/release", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: acquired.token })
+      });
+    } catch {
+      // The bounded lease expires automatically if the isolate terminates.
+    }
   }
 }
 

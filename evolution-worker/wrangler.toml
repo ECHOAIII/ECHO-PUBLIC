@@ -79,3 +79,12 @@ head_sampling_rate = 0.05
 
 [observability.issues]
 enabled = true
+
+# Isolated, serialized self-repair leases. This storage is separate from all D1 databases.
+[[durable_objects.bindings]]
+name = "REPAIR_LEASES"
+class_name = "RepairLeaseCoordinator"
+
+[[migrations]]
+tag = "v1-repair-leases"
+new_sqlite_classes = ["RepairLeaseCoordinator"]
