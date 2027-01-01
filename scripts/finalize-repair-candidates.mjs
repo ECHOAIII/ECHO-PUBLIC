@@ -21,18 +21,18 @@ function validateFinalRepairPatch({ branch, files, diff }) {
   for (const path of paths) if (!SAFE_REPAIR_PATHS.has(path)) errors.push("forbidden_path:" + path);
   const patch = String(diff || "");
   if (new TextEncoder().encode(patch).length > 80 * 1024) errors.push("patch_too_large");
-  const changedLines = patch.split("\\n").filter(line =>
+  const changedLines = patch.split("\n").filter(line =>
     (line.startsWith("+") && !line.startsWith("+++")) ||
     (line.startsWith("-") && !line.startsWith("---"))
   ).length;
   if (changedLines > 1200) errors.push("too_many_changed_lines");
   const dangerous = [
     /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
-    /(?:api[_-]?key|access[_-]?token|client[_-]?secret)\\s*[:=]\\s*["'][^"']{12,}/i,
-    /\\b(?:DROP|TRUNCATE)\\s+(?:TABLE|DATABASE)\\b/i,
-    /\\bALTER\\s+TABLE\\b/i, /\\bCREATE\\s+TABLE\\b/i,
-    /\\b(?:INSERT\\s+INTO|DELETE\\s+FROM)\\b/i,
-    /\\.\\s*(?:prepare|run|exec|batch)\\s*\\(/i
+    /(?:api[_-]?key|access[_-]?token|client[_-]?secret)\s*[:=]\s*["'][^"']{12,}/i,
+    /\b(?:DROP|TRUNCATE)\s+(?:TABLE|DATABASE)\b/i,
+    /\bALTER\s+TABLE\b/i, /\bCREATE\s+TABLE\b/i,
+    /\b(?:INSERT\s+INTO|DELETE\s+FROM)\b/i,
+    /\.\s*(?:prepare|run|exec|batch)\s*\(/i
   ];
   if (dangerous.some(pattern => pattern.test(patch))) errors.push("database_or_secret_mutation_detected");
   return { ok: errors.length === 0, errors };
