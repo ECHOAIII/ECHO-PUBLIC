@@ -133,6 +133,14 @@ async function readFile(ref) {
   }
   return { content: Buffer.from(item.content.replace(/\s/g, ""), "base64").toString("utf8"), sha: item.sha };
 }
+const comparison = await api("/repos/" + REPO + "/compare/" +
+  encodeURIComponent(BASE) + "..." + encodeURIComponent(winner.pull.head.ref));
+if (comparison.status !== "ahead" || comparison.total_commits !== 1 ||
+    comparison.merge_base_commit?.sha !== baseSha ||
+    !Array.isArray(comparison.files) || comparison.files.length !== 1 ||
+    comparison.files[0].filename !== path || comparison.files[0].status !== "modified") {
+  throw new Error("Winning candidate is stale or contains an unexpected commit/file set.");
+}
 const [baseFile, candidateFile] = await Promise.all([
   readFile(baseSha),
   readFile(winner.pull.head.ref)
@@ -145,8 +153,14 @@ while (prefix < beforeSource.length && prefix < afterSource.length &&
 let suffix = 0;
 while (suffix < beforeSource.length - prefix && suffix < afterSource.length - prefix &&
   beforeSource[beforeSource.length - 1 - suffix] === afterSource[afterSource.length - 1 - suffix]) suffix++;
-const before = beforeSource.slice(prefix, beforeSource.length - suffix);
-const after = afterSource.slice(prefix, afterSource.length - suffix);
+const beforeStart = beforeSource.lastIndexOf("\\n", Math.max(0, prefix - 1)) + 1;
+const afterStart = afterSource.lastIndexOf("\\n", Math.max(0, prefix - 1)) + 1;
+let beforeEnd = beforeSource.indexOf("\\n", beforeSource.length - suffix);
+let afterEnd = afterSource.indexOf("\\n", afterSource.length - suffix);
+beforeEnd = beforeEnd < 0 ? beforeSource.length : beforeEnd + 1;
+afterEnd = afterEnd < 0 ? afterSource.length : afterEnd + 1;
+const before = beforeSource.slice(beforeStart, beforeEnd);
+const after = afterSource.slice(afterStart, afterEnd);
 if (before.length < 12 || !after || beforeSource.indexOf(before) < 0 ||
     beforeSource.indexOf(before, beforeSource.indexOf(before) + 1) !== -1 ||
     beforeSource.slice(0, beforeSource.indexOf(before)) + after +
