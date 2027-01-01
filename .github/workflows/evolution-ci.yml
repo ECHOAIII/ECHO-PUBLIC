@@ -30,6 +30,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check trusted repair candidate finalizer syntax
+        run: node --check scripts/finalize-repair-candidates.mjs
+
       - name: Verify proposed site file exists
         run: test -s index.html
 
