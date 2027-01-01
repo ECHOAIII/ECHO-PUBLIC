@@ -3006,7 +3006,7 @@ function toEvolutionDiagnostic(plan) {
 
 // src/brain/operational-self-assessment.mjs
 var MAX_WINDOW = 200;
-var MIN_COMPLETIONS = 10;
+var MIN_ATTEMPTS = 10;
 function finiteNonNegative(value) {
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : null;
@@ -3024,17 +3024,19 @@ function countQualityRepairs(events) {
 function buildOperationalSelfAssessment(events = []) {
   const safeEvents = Array.isArray(events) ? events.slice(-MAX_WINDOW) : [];
   const completions = safeEvents.filter((event) => event?.event === "stream_completed");
+  const failures = safeEvents.filter((event) => event?.event === "stream_failed" || event?.event === "generation_failed");
+  const attempts = completions.length + failures.length;
   const totalLatencies = completions.map((event) => finiteNonNegative(event.totalMs)).filter((value) => value !== null);
   const firstTokenLatencies = completions.map((event) => finiteNonNegative(event.firstTokenMs)).filter((value) => value !== null);
   const repairs = countQualityRepairs(safeEvents);
   const attemptedRepairs = repairs.filter((event) => event.attempted === true);
   const successfulRepairs = repairs.filter((event) => event.succeeded === true);
   const findings = [];
-  if (completions.length < MIN_COMPLETIONS) {
+  if (attempts < MIN_ATTEMPTS) {
     return {
       status: "insufficient_samples",
-      sampleCount: completions.length,
-      requiredSamples: MIN_COMPLETIONS,
+      sampleCount: attempts,
+      requiredSamples: MIN_ATTEMPTS,
       findings: [],
       databaseChangesAllowed: false,
       automaticCodeChangesAllowed: false
@@ -3042,17 +3044,22 @@ function buildOperationalSelfAssessment(events = []) {
   }
   const totalP95Ms = percentile(totalLatencies, 0.95);
   const firstTokenP95Ms = percentile(firstTokenLatencies, 0.95);
-  const repairRate = repairs.length / completions.length;
+  const repairRate = completions.length ? repairs.length / completions.length : 0;
+  const failureRate = failures.length / attempts;
   const repairSuccessRate = attemptedRepairs.length ? successfulRepairs.length / attemptedRepairs.length : null;
   if (totalP95Ms !== null && totalP95Ms > 3e4) findings.push("high_total_latency_p95");
   if (firstTokenP95Ms !== null && firstTokenP95Ms > 8e3) findings.push("high_first_token_latency_p95");
   if (repairRate >= 0.25) findings.push("frequent_output_quality_repairs");
+  if (failureRate > 0.15) findings.push("high_generation_failure_rate");
   if (attemptedRepairs.length >= 3 && repairSuccessRate < 0.7) findings.push("low_output_repair_success_rate");
-  const penalty = (findings.includes("high_total_latency_p95") ? 25 : 0) + (findings.includes("high_first_token_latency_p95") ? 20 : 0) + (findings.includes("frequent_output_quality_repairs") ? 30 : 0) + (findings.includes("low_output_repair_success_rate") ? 25 : 0);
+  const penalty = (findings.includes("high_total_latency_p95") ? 25 : 0) + (findings.includes("high_first_token_latency_p95") ? 20 : 0) + (findings.includes("frequent_output_quality_repairs") ? 30 : 0) + (findings.includes("low_output_repair_success_rate") ? 25 : 0) + (findings.includes("high_generation_failure_rate") ? 35 : 0);
   return {
     status: findings.length ? "needs_attention" : "healthy",
-    sampleCount: completions.length,
+    sampleCount: attempts,
     metrics: {
+      completedGenerations: completions.length,
+      failedGenerations: failures.length,
+      generationFailureRate: Number(failureRate.toFixed(3)),
       totalLatencyP95Ms: totalP95Ms,
       firstTokenLatencyP95Ms: firstTokenP95Ms,
       outputQualityRepairRate: Number(repairRate.toFixed(3)),
@@ -3067,10 +3074,10 @@ function buildOperationalSelfAssessment(events = []) {
   };
 }
 function appendOperationalSample(window, event, fields = {}) {
-  if (!Array.isArray(window) || !["stream_completed", "output_quality_repair", "stream_output_quality_repair"].includes(event)) return window;
+  if (!Array.isArray(window) || !["stream_completed", "stream_failed", "generation_failed", "output_quality_repair", "stream_output_quality_repair"].includes(event)) return window;
   const sample = { event };
   for (const key of ["totalMs", "firstTokenMs", "attempted", "succeeded"]) {
-    const value = fields[key];
+    const value = key === "totalMs" && fields.totalMs === void 0 ? fields.durationMs : fields[key];
     if (typeof value === "boolean") sample[key] = value;
     else {
       const number = finiteNonNegative(value);
