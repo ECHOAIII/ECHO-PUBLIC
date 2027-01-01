@@ -104,3 +104,47 @@ test("rejects malformed lease requests without changing ownership", async () => 
   }));
   assert.equal(unsupportedMethod.status, 404);
 });
+
+
+test("recovers an abandoned lease after a worker crash and preserves the new owner", async () => {
+  const storage = createStorage();
+  const originalNow = Date.now;
+  let now = 3_000_000;
+  Date.now = () => now;
+  try {
+    // The first worker acquires a lease and then disappears without releasing it.
+    const crashedWorkerCoordinator = new RepairLeaseCoordinator({ storage });
+    const abandoned = await (await crashedWorkerCoordinator.fetch(new Request("https://lease/acquire", {
+      method: "POST", body: JSON.stringify({ leaseMs: 2_000 })
+    }))).json();
+    assert.equal(abandoned.acquired, true);
+
+    // A replacement worker instance shares the Durable Object's persistent storage.
+    const replacementWorkerCoordinator = new RepairLeaseCoordinator({ storage });
+    const blockedBeforeExpiry = await (await replacementWorkerCoordinator.fetch(new Request("https://lease/acquire", {
+      method: "POST", body: JSON.stringify({ leaseMs: 2_000 })
+    }))).json();
+    assert.equal(blockedBeforeExpiry.acquired, false);
+
+    // The old worker never sends /release; the bounded lease expires on its own.
+    now += 2_001;
+    const recovered = await (await replacementWorkerCoordinator.fetch(new Request("https://lease/acquire", {
+      method: "POST", body: JSON.stringify({ leaseMs: 2_000 })
+    }))).json();
+    assert.equal(recovered.acquired, true);
+    assert.notEqual(recovered.token, abandoned.token);
+
+    // A delayed cleanup from the crashed worker must not release the replacement lease.
+    const staleRelease = await replacementWorkerCoordinator.fetch(new Request("https://lease/release", {
+      method: "POST", body: JSON.stringify({ token: abandoned.token })
+    }));
+    assert.equal((await staleRelease.json()).released, false);
+
+    const stillOwned = await (await replacementWorkerCoordinator.fetch(new Request("https://lease/acquire", {
+      method: "POST", body: JSON.stringify({ leaseMs: 2_000 })
+    }))).json();
+    assert.equal(stillOwned.acquired, false);
+  } finally {
+    Date.now = originalNow;
+  }
+});
