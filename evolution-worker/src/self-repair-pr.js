@@ -1,10 +1,69 @@
 const REPO = "ECHOAIII/ECHO-PUBLIC";
 const BASE_BRANCH = "cloudflare-dashboard-build";
 const BRANCH_PREFIX = "echo-self-repair/";
-const TARGET_PATH = "src/brain/self-improvement-engine.mjs";
+const SAFE_REPAIR_PATHS = new Set([
+  "src/brain/academic-hybrid.js",
+  "src/brain/adaptive-hybrid-stack.js",
+  "src/brain/agent-orchestrator.js",
+  "src/brain/assistant-output-quality.mjs",
+  "src/brain/calculator.js",
+  "src/brain/capability-router.js",
+  "src/brain/conversation-context-hybrid.js",
+  "src/brain/dialogue-flow-hybrid.js",
+  "src/brain/domain-hybrid-system.js",
+  "src/brain/egyptian-correction-eighty.js",
+  "src/brain/egyptian-fifty-hybrids.js",
+  "src/brain/evidence-trust.js",
+  "src/brain/five-response-hybrids.js",
+  "src/brain/human-hybrid.js",
+  "src/brain/hybrid-entity.mjs",
+  "src/brain/islamic-fifty-hybrids.js",
+  "src/brain/message-understanding.mjs",
+  "src/brain/multilingual-proofreading-fifty.js",
+  "src/brain/natural-phrasing-hybrid.js",
+  "src/brain/orchestrator.js",
+  "src/brain/output-language-integrity.js",
+  "src/brain/personality.js",
+  "src/brain/response-editing-hybrid.js",
+  "src/brain/response-policy.js",
+  "src/brain/tone-pragmatics-hybrid.js",
+  "src/brain/universal-model-protocol.mjs"
+]);
 const MAX_SOURCE_BYTES = 100 * 1024;
 const MAX_PATCH_BYTES = 80 * 1024;
 const MAX_CHANGED_LINES = 1200;
+
+
+function isAllowedRepairPath(path) {
+  return typeof path === "string" && SAFE_REPAIR_PATHS.has(path);
+}
+
+function selectRepairTarget(diagnostic) {
+  const route = String(diagnostic?.route || "").toLowerCase();
+  const category = String(diagnostic?.category || "");
+  let path = "";
+  if (category === "application_defect") {
+    if (/file|upload|document/.test(route)) path = "src/brain/message-understanding.mjs";
+    else if (/voice|audio|speech/.test(route)) path = "src/brain/adaptive-hybrid-stack.js";
+    else if (/search|research/.test(route)) path = "src/brain/evidence-trust.js";
+    else if (/image|vision/.test(route)) path = "src/brain/domain-hybrid-system.js";
+    else if (/calculat|math/.test(route)) path = "src/brain/calculator.js";
+    else if (/arabic|language|translat/.test(route)) path = "src/brain/output-language-integrity.js";
+    else if (/model|provider/.test(route)) path = "src/brain/capability-router.js";
+    else path = "src/brain/orchestrator.js";
+  } else if (category === "dependency_timeout") {
+    path = /model|provider/.test(route) ? "src/brain/universal-model-protocol.mjs" : "src/brain/adaptive-hybrid-stack.js";
+  } else if (category === "provider_capacity") {
+    path = "src/brain/capability-router.js";
+  } else if (category === "dependency_connectivity") {
+    path = "src/brain/universal-model-protocol.mjs";
+  } else if (category === "service_configuration_or_capacity") {
+    path = "src/brain/agent-orchestrator.js";
+  } else if (category === "upstream_failure") {
+    path = "src/brain/capability-router.js";
+  }
+  return isAllowedRepairPath(path) ? path : null;
+}
 
 function clean(value, max = 180) {
   return typeof value === "string"
@@ -105,13 +164,14 @@ async function recoverOrphanedRepair(env, branch) {
     encodeURIComponent(BASE_BRANCH) + "..." + encodeURIComponent(branch));
   const files = Array.isArray(comparison.files) ? comparison.files : [];
   if (comparison.status !== "ahead" || comparison.total_commits !== 1 ||
-      files.length !== 1 || files[0]?.filename !== TARGET_PATH ||
+      files.length !== 1 || !isAllowedRepairPath(files[0]?.filename) ||
       files[0]?.status !== "modified") {
     return { accepted: false, suppressed: true,
       error: "orphaned_repair_branch_failed_recovery_validation", branch, retryable: false };
   }
+  const repairPath = files[0].filename;
   const read = async ref => {
-    const file = await github(env, "/repos/" + REPO + "/contents/" + TARGET_PATH +
+    const file = await github(env, "/repos/" + REPO + "/contents/" + repairPath +
       "?ref=" + encodeURIComponent(ref));
     if (file?.type !== "file" || typeof file.content !== "string") {
       throw new Error("Recovery source unavailable.");
@@ -132,7 +192,7 @@ async function recoverOrphanedRepair(env, branch) {
   beforeEnd = beforeEnd < 0 ? beforeSource.length : beforeEnd + 1;
   afterEnd = afterEnd < 0 ? afterSource.length : afterEnd + 1;
   const edit = validateSelfRepairEdit({
-    path: TARGET_PATH,
+    path: repairPath,
     before: beforeSource.slice(beforeStart, beforeEnd),
     after: afterSource.slice(afterStart, afterEnd),
     reason: "Recovered a previously validated repair commit after interrupted PR creation."
@@ -154,7 +214,7 @@ async function recoverOrphanedRepair(env, branch) {
       accepted: true, recovered: true, mode: "autonomous_pull_request",
       repository: REPO, branch, baseBranch: BASE_BRANCH,
       pullRequestNumber: pull.number, pullRequestUrl: pull.html_url,
-      commitSha: comparison.head_commit?.sha || null, changedFile: TARGET_PATH,
+      commitSha: comparison.head_commit?.sha || null, changedFile: repairPath,
       checks: "pending", autoMerge: true, autoDeploy: true,
       databaseChangesAllowed: false, symptomResolution: "not_measured"
     };
@@ -249,7 +309,7 @@ export function validateSelfRepairEdit(candidate, source) {
       Object.keys(candidate).sort().join(",") !== "after,before,path,reason") {
     throw new Error("Model edit schema is invalid.");
   }
-  if (candidate.path !== TARGET_PATH) throw new Error("Repair path is not allowlisted.");
+  if (!isAllowedRepairPath(candidate.path)) throw new Error("Repair path is not allowlisted.");
   const before = typeof candidate.before === "string" ? candidate.before : "";
   const after = typeof candidate.after === "string" ? candidate.after : "";
   const reason = clean(candidate.reason, 400);
@@ -309,8 +369,10 @@ async function createSelfRepairPullRequestWithLease(env, input) {
   const existing = await inspectExistingRepair(env, branch);
   if (existing) return existing;
 
+  const targetPath = selectRepairTarget(checked.diagnostic);
+  if (!targetPath) return { accepted: false, error: "no_safe_repair_target" };
   const sourceFile = await github(env,
-    "/repos/" + REPO + "/contents/" + TARGET_PATH + "?ref=" + BASE_BRANCH);
+    "/repos/" + REPO + "/contents/" + targetPath + "?ref=" + BASE_BRANCH);
   if (sourceFile.type !== "file" || !sourceFile.content || !sourceFile.sha) {
     throw new Error("Allowlisted source file could not be loaded.");
   }
@@ -322,7 +384,7 @@ async function createSelfRepairPullRequestWithLease(env, input) {
     "Only edit the supplied file. Do not add imports, dependencies, network access, storage, secrets, database access, deployment logic, or workflow changes.",
     "Preserve public interfaces unless the diagnostic clearly requires a small correction.",
     "Return JSON only with exactly these string keys: path, before, after, reason.",
-    "path must equal " + TARGET_PATH + ". before must be a unique exact substring from SOURCE.",
+    "path must equal " + targetPath + ". before must be a unique exact substring from SOURCE.",
     "If no safe, justified change exists, return empty path/before/after and reason 'No safe change'.",
     "DIAGNOSTIC: " + JSON.stringify(checked.diagnostic),
     "SOURCE: " + source
@@ -373,7 +435,7 @@ async function createSelfRepairPullRequestWithLease(env, input) {
       throw error;
     }
 
-    const commit = await github(env, "/repos/" + REPO + "/contents/" + TARGET_PATH, {
+    const commit = await github(env, "/repos/" + REPO + "/contents/" + targetPath, {
       method: "PUT",
       body: JSON.stringify({
         message: "ECHO self-repair proposal: " + checked.diagnostic.incidentCode,
@@ -402,7 +464,7 @@ async function createSelfRepairPullRequestWithLease(env, input) {
           "- Category: " + checked.diagnostic.category,
           "- Severity: " + checked.diagnostic.severity,
           "- Route: " + checked.diagnostic.route,
-          "- Changed file: " + TARGET_PATH,
+          "- Changed file: " + targetPath,
           "- Reason: " + edit.reason,
           "",
           "## Safety",
@@ -427,7 +489,7 @@ async function createSelfRepairPullRequestWithLease(env, input) {
       pullRequestNumber: pull.number,
       pullRequestUrl: pull.html_url,
       commitSha,
-      changedFile: TARGET_PATH,
+      changedFile: targetPath,
       reason: edit.reason,
       checks: "pending",
       autoMerge: true,
