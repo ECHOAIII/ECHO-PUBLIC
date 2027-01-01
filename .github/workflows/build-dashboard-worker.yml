@@ -23,9 +23,20 @@ jobs:
       - name: Checkout build branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: cloudflare-dashboard-build
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify checked-out source matches the triggering commit
+        run: |
+          set -euo pipefail
+          CHECKED_OUT_SHA="$(git rev-parse HEAD)"
+          if [ "$CHECKED_OUT_SHA" != "$GITHUB_SHA" ]; then
+            echo "Branch advanced after this workflow was queued; refusing to build or deploy a mismatched source commit."
+            echo "Expected: $GITHUB_SHA"
+            echo "Checked out: $CHECKED_OUT_SHA"
+            exit 1
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
