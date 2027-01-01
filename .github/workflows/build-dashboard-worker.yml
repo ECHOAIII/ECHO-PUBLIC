@@ -132,6 +132,9 @@ jobs:
       - name: Test safe ECHO self-improvement diagnostics
         run: node scripts/test-self-improvement-engine.mjs
 
+      - name: Test rolling operational self-assessment
+        run: node scripts/test-operational-self-assessment.mjs
+
       - name: Test self-repair patch safety gate
         run: node scripts/test-self-repair-patch-guard.mjs
 
