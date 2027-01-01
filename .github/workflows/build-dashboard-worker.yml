@@ -6,6 +6,12 @@ concurrency:
 
 on:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the primary ECHO API Worker after all checks pass
+        required: true
+        type: boolean
+        default: false
   push:
     branches:
       - cloudflare-dashboard-build
@@ -213,7 +219,7 @@ jobs:
       # Production deployment is deliberately opt-in: only a push whose commit
       # message includes [deploy-echo-api] can publish the primary ECHO API Worker.
       - name: Deploy primary ECHO API Worker
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-echo-api]')
+        if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-echo-api]')) || (github.event_name == 'workflow_dispatch' && inputs.deploy == true)
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -222,7 +228,7 @@ jobs:
           workingDirectory: .
 
       - name: Verify deployed ECHO API version and Evolution connectivity
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-echo-api]')
+        if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-echo-api]')) || (github.event_name == 'workflow_dispatch' && inputs.deploy == true)
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
