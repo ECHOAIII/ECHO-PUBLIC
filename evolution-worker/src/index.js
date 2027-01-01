@@ -256,12 +256,18 @@ async function loadOperationalMetricBuckets(env) {
 
 async function runOperationalCanary(env) {
   let heartbeat = { status: "skipped", stage: "startup", reason: "preconditions_not_met" };
-  if (!env.GITHUB_TOKEN || !env.REPAIR_LEASES) {
-    console.info("ECHO_CANARY_HEARTBEAT " + JSON.stringify({ ...heartbeat, timestamp: Date.now() }));
-    return;
-  }
-  let stage = "primary_health";
+  let stage = "startup";
   try {
+    if (!env.GITHUB_TOKEN) {
+      heartbeat = { status: "failed", stage, reason: "github_token_missing" };
+      return;
+    }
+    if (!env.REPAIR_LEASES || typeof env.REPAIR_LEASES.idFromName !== "function" ||
+        typeof env.REPAIR_LEASES.get !== "function") {
+      heartbeat = { status: "failed", stage, reason: "repair_leases_binding_missing" };
+      return;
+    }
+    stage = "primary_health";
     let healthResponse;
     try {
       healthResponse = await fetch(PRIMARY_ECHO_HEALTH_URL + "?canary=" + Date.now(), {
@@ -447,17 +453,22 @@ async function runOperationalCanary(env) {
     }
     const record = { ...heartbeat, timestamp: Date.now() };
     console.info("ECHO_CANARY_HEARTBEAT " + JSON.stringify(record));
-    try {
-      const id = env.REPAIR_LEASES.idFromName("echo-operational-metrics-v1-0");
-      const stub = env.REPAIR_LEASES.get(id);
-      const saved = await stub.fetch("https://metrics.internal/canary/heartbeat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(record)
-      });
-      if (!saved.ok) console.warn("ECHO_CANARY_HEARTBEAT_STORAGE_FAILED " + saved.status);
-    } catch (error) {
-      console.warn("ECHO_CANARY_HEARTBEAT_STORAGE_FAILED " + String(error?.name || "storage_error"));
+    if (!env.REPAIR_LEASES || typeof env.REPAIR_LEASES.idFromName !== "function" ||
+        typeof env.REPAIR_LEASES.get !== "function") {
+      console.warn("ECHO_CANARY_HEARTBEAT_STORAGE_UNAVAILABLE repair_leases_binding_missing");
+    } else {
+      try {
+        const id = env.REPAIR_LEASES.idFromName("echo-operational-metrics-v1-0");
+        const stub = env.REPAIR_LEASES.get(id);
+        const saved = await stub.fetch("https://metrics.internal/canary/heartbeat", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(record)
+        });
+        if (!saved.ok) console.warn("ECHO_CANARY_HEARTBEAT_STORAGE_FAILED " + saved.status);
+      } catch (error) {
+        console.warn("ECHO_CANARY_HEARTBEAT_STORAGE_FAILED " + String(error?.name || "storage_error"));
+      }
     }
   }
 }
