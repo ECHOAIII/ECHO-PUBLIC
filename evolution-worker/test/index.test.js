@@ -191,3 +191,63 @@ test("unsigned /repair requests are rejected before repair execution", async () 
   );
   assert.equal(response.status, 401);
 });
+
+async function runPrimaryHealthCanary(fetchImpl) {
+  const originalFetch = globalThis.fetch;
+  let savedHeartbeat = null;
+  globalThis.fetch = fetchImpl;
+  try {
+    let scheduled;
+    await worker.scheduled({}, {
+      GITHUB_TOKEN: "test-token",
+      REPAIR_LEASES: {
+        idFromName: () => "test",
+        get: () => ({
+          fetch: async (_url, init) => {
+            savedHeartbeat = JSON.parse(init.body);
+            return new Response("{}", { status: 200 });
+          }
+        })
+      }
+    }, {
+      waitUntil: promise => { scheduled = promise; }
+    });
+    await scheduled;
+    return savedHeartbeat;
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+test("canary records primary health HTTP status without leaking response details", async () => {
+  const heartbeat = await runPrimaryHealthCanary(async () =>
+    new Response("private upstream detail", { status: 503 })
+  );
+  assert.equal(heartbeat.status, "failed");
+  assert.equal(heartbeat.stage, "primary_health");
+  assert.equal(heartbeat.reason, "health_http_503");
+  assert.equal(Object.hasOwn(heartbeat, "error"), false);
+});
+
+test("canary distinguishes invalid primary health JSON", async () => {
+  const heartbeat = await runPrimaryHealthCanary(async () =>
+    new Response("{not-json", { status: 200 })
+  );
+  assert.equal(heartbeat.reason, "health_invalid_json");
+});
+
+test("canary distinguishes primary health timeouts", async () => {
+  const heartbeat = await runPrimaryHealthCanary(async () => {
+    const error = new Error("private timeout detail");
+    error.name = "TimeoutError";
+    throw error;
+  });
+  assert.equal(heartbeat.reason, "health_timeout");
+});
+
+test("canary distinguishes primary health network failures", async () => {
+  const heartbeat = await runPrimaryHealthCanary(async () => {
+    throw new TypeError("private network detail");
+  });
+  assert.equal(heartbeat.reason, "health_network_error");
+});
