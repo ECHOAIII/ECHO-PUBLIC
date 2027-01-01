@@ -97,3 +97,14 @@ test("requires two matching regression observations separated by time", () => {
   const tooSoon = confirmRepeatedRegression(first, current, now + 1000);
   assert.equal(tooSoon.confirmed, false);
 });
+
+test("blocks rollback while newer non-build source commits are pending deployment", async () => {
+  const active = { sha: activeCommit, commit: { message: "[deploy-echo-api] current release" } };
+  const buildArtifact = { sha: "c".repeat(40), commit: { message: "Build Cloudflare Dashboard Worker" } };
+  const sourceChange = { sha: "d".repeat(40), commit: { message: "Add rollback validation workflow" } };
+  const { isProductionBranchAlignedWithActiveRelease } = await import("../src/operational-canary.js");
+  assert.equal(isProductionBranchAlignedWithActiveRelease([buildArtifact, active], 1), true);
+  assert.equal(isProductionBranchAlignedWithActiveRelease([sourceChange, active], 1), false);
+  assert.equal(isProductionBranchAlignedWithActiveRelease([active], 0), true);
+  assert.equal(isProductionBranchAlignedWithActiveRelease([], 0), false);
+});
