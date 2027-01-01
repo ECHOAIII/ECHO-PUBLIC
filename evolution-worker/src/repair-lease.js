@@ -66,7 +66,7 @@ export class RepairLeaseCoordinator {
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (request.method !== "POST" || !["/acquire", "/release", "/metrics/record", "/metrics/snapshot"].includes(url.pathname)) {
+    if (request.method !== "POST" || !["/acquire", "/release", "/metrics/record", "/metrics/snapshot", "/canary/observe", "/canary/claim"].includes(url.pathname)) {
       return new Response("Not found", { status: 404 });
     }
     let body;
@@ -114,6 +114,55 @@ export class RepairLeaseCoordinator {
       return Response.json(result, { headers: { "cache-control": "no-store" } });
     }
 
+    if (url.pathname === "/canary/observe") {
+      const commitSha = body?.commitSha;
+      const fingerprint = body?.fingerprint;
+      const observedAt = body?.observedAt;
+      if (Object.keys(body || {}).some(key => !["commitSha", "fingerprint", "observedAt", "regression"].includes(key)) ||
+          typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha) ||
+          !Number.isSafeInteger(observedAt) || Math.abs(Date.now() - observedAt) > 5 * 60 * 1000 ||
+          typeof body.regression !== "boolean" ||
+          (body.regression && (typeof fingerprint !== "string" || !/^[a-z0-9_:-]{1,100}$/.test(fingerprint)))) {
+        return Response.json({ error: "invalid_canary_observation" }, { status: 400 });
+      }
+      const key = "canary:observation:" + commitSha;
+      const observation = await this.ctx.storage.transaction(async storage => {
+        if (!body.regression) {
+          await storage.delete(key);
+          return { count: 0, confirmed: false, fingerprint: null };
+        }
+        const previous = await storage.get(key);
+        const consecutive = previous && previous.fingerprint === fingerprint &&
+          observedAt - previous.observedAt >= 10 * 60 * 1000 &&
+          observedAt - previous.observedAt <= 45 * 60 * 1000;
+        const count = consecutive ? Math.min(2, (previous.count || 1) + 1) : 1;
+        const next = { fingerprint, observedAt, count };
+        await storage.put(key, next, { expirationTtl: 24 * 60 * 60 });
+        return { count, confirmed: count >= 2, fingerprint };
+      });
+      return Response.json(observation, { headers: { "cache-control": "no-store" } });
+    }
+
+    if (url.pathname === "/canary/claim") {
+      const commitSha = body?.commitSha;
+      const release = body?.release === true;
+      if (Object.keys(body || {}).some(key => !["commitSha", "release"].includes(key)) ||
+          typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha)) {
+        return Response.json({ error: "invalid_canary_claim" }, { status: 400 });
+      }
+      const key = "canary:rollback-dispatched:" + commitSha;
+      const result = await this.ctx.storage.transaction(async storage => {
+        if (release) {
+          await storage.delete(key);
+          return { claimed: false, released: true };
+        }
+        if (await storage.get(key)) return { claimed: false, alreadyClaimed: true };
+        await storage.put(key, { claimedAt: Date.now() }, { expirationTtl: 30 * 24 * 60 * 60 });
+        return { claimed: true, alreadyClaimed: false };
+      });
+      return Response.json(result, { headers: { "cache-control": "no-store" } });
+    }
+
     if (url.pathname === "/metrics/snapshot") {
       const now = Date.now();
       const entries = await this.ctx.storage.list({ prefix: "metric:" });
@@ -123,7 +172,11 @@ export class RepairLeaseCoordinator {
           await this.ctx.storage.delete(key);
           continue;
         }
-        buckets.push(summarizeBucket(bucket));
+        buckets.push({
+          ...summarizeBucket(bucket),
+          latencyHistogram: [...bucket.latencyHistogram],
+          firstTokenHistogram: [...bucket.firstTokenHistogram]
+        });
       }
       buckets.sort((a, b) => a.hour - b.hour || a.buildCommit.localeCompare(b.buildCommit));
       if (buckets.length > MAX_METRIC_BUCKETS) {
