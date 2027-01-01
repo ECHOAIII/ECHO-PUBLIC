@@ -78,6 +78,49 @@ test("ping is read-only and does not require secrets", async () => {
   assert.equal(body.changesPerformed, false);
 });
 
+test("heartbeat status exposes only a sanitized read-only summary", async () => {
+  const timestamp = Date.now() - 60_000;
+  const env = {
+    REPAIR_LEASES: {
+      idFromName: name => name,
+      get: () => ({
+        fetch: async () => Response.json({
+          heartbeats: [
+            { status: "completed", stage: "record_canary_assessment", reason: "healthy",
+              timestamp, activeCommit: "a".repeat(40), candidateAttempts: 9 }
+          ],
+          retentionDays: 30
+        })
+      })
+    }
+  };
+  const response = await worker.fetch(new Request("https://evolution.test/canary/heartbeat/status"), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.status, "completed");
+  assert.equal(body.reason, "healthy");
+  assert.equal(body.fresh, true);
+  assert.equal(body.recordsAvailable, 1);
+  assert.equal(Object.hasOwn(body, "activeCommit"), false);
+  assert.equal(Object.hasOwn(body, "candidateAttempts"), false);
+  assert.equal(body.databaseChangesAllowed, false);
+});
+
+test("heartbeat status reports not_seen when no scheduled heartbeat exists", async () => {
+  const env = {
+    REPAIR_LEASES: {
+      idFromName: name => name,
+      get: () => ({ fetch: async () => Response.json({ heartbeats: [], retentionDays: 30 }) })
+    }
+  };
+  const response = await worker.fetch(new Request("https://evolution.test/canary/heartbeat/status"), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.status, "not_seen");
+  assert.equal(body.fresh, false);
+  assert.equal(body.lastHeartbeatAt, null);
+});
+
 test("rejects non-JSON requests before signature processing", async () => {
   const request = await signedRequest("/report", safeReport);
   const headers = new Headers(request.headers);
