@@ -66,12 +66,50 @@ export class RepairLeaseCoordinator {
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (request.method !== "POST" || !["/acquire", "/release", "/metrics/record", "/metrics/snapshot", "/canary/observe", "/canary/claim"].includes(url.pathname)) {
+    if (request.method !== "POST" || !["/acquire", "/release", "/metrics/record", "/metrics/snapshot", "/canary/observe", "/canary/claim", "/canary/heartbeat", "/canary/heartbeat/snapshot"].includes(url.pathname)) {
       return new Response("Not found", { status: 404 });
     }
     let body;
     try { body = await request.json(); }
     catch { return Response.json({ error: "invalid_json" }, { status: 400 }); }
+
+    if (url.pathname === "/canary/heartbeat") {
+      const allowedStatuses = new Set(["completed", "skipped", "failed"]);
+      const allowedStages = new Set(["startup", "primary_health", "github_release_alignment",
+        "load_operational_metrics", "record_canary_assessment", "rollback_preflight", "rollback_dispatch"]);
+      const allowedReasons = new Set(["preconditions_not_met", "health_unavailable", "release_not_identified",
+        "branch_not_aligned", "baseline_unavailable", "insufficient_release_window",
+        "insufficient_samples", "healthy", "regression_suspected", "monitor_error"]);
+      const validSha = value => value === undefined || (typeof value === "string" && /^[a-f0-9]{40}$/.test(value));
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).some(key => !["status", "stage", "reason", "timestamp", "activeCommit",
+            "baselineCommit", "baselineAttempts", "candidateAttempts"].includes(key)) ||
+          !allowedStatuses.has(body.status) || !allowedStages.has(body.stage) ||
+          !allowedReasons.has(body.reason) || !Number.isSafeInteger(body.timestamp) ||
+          body.timestamp > Date.now() + 5 * 60 * 1000 || body.timestamp < Date.now() - 10 * 60 * 1000 ||
+          !validSha(body.activeCommit) || !validSha(body.baselineCommit) ||
+          (body.baselineAttempts !== undefined && (!Number.isSafeInteger(body.baselineAttempts) || body.baselineAttempts < 0)) ||
+          (body.candidateAttempts !== undefined && (!Number.isSafeInteger(body.candidateAttempts) || body.candidateAttempts < 0))) {
+        return Response.json({ error: "invalid_canary_heartbeat" }, { status: 400 });
+      }
+      const key = "canary:heartbeat:" + String(body.timestamp).padStart(16, "0");
+      await this.ctx.storage.put(key, body, { expirationTtl: 30 * 24 * 60 * 60 });
+      const entries = await this.ctx.storage.list({ prefix: "canary:heartbeat:" });
+      if (entries.size > 96) {
+        const oldest = [...entries.keys()].sort().slice(0, entries.size - 96);
+        for (const oldKey of oldest) await this.ctx.storage.delete(oldKey);
+      }
+      return Response.json({ accepted: true }, { headers: { "cache-control": "no-store" } });
+    }
+
+    if (url.pathname === "/canary/heartbeat/snapshot") {
+      if (Object.keys(body || {}).length !== 0) {
+        return Response.json({ error: "snapshot_requires_empty_object" }, { status: 400 });
+      }
+      const entries = await this.ctx.storage.list({ prefix: "canary:heartbeat:" });
+      const heartbeats = [...entries.values()].sort((a, b) => a.timestamp - b.timestamp).slice(-96);
+      return Response.json({ heartbeats, retentionDays: 30 }, { headers: { "cache-control": "no-store" } });
+    }
 
     if (url.pathname === "/metrics/record") {
       const metric = validMetric(body);

@@ -255,7 +255,12 @@ async function loadOperationalMetricBuckets(env) {
 }
 
 async function runOperationalCanary(env) {
-  if (!env.GITHUB_TOKEN || !env.REPAIR_LEASES) return;
+  let heartbeat = { status: "skipped", stage: "startup", reason: "preconditions_not_met" };
+  if (!env.GITHUB_TOKEN || !env.REPAIR_LEASES) {
+    console.info("ECHO_CANARY_HEARTBEAT " + JSON.stringify({ ...heartbeat, timestamp: Date.now() }));
+    return;
+  }
+  let stage = "primary_health";
   try {
     const healthResponse = await fetch(PRIMARY_ECHO_HEALTH_URL + "?canary=" + Date.now(), {
       headers: { accept: "application/json", "cache-control": "no-cache" },
@@ -267,6 +272,7 @@ async function runOperationalCanary(env) {
     if (health?.service !== "ECHO" || health?.status !== "online" ||
         !/^[a-f0-9]{40}$/.test(activeCommit || "")) return;
 
+    stage = "github_release_alignment";
     const commits = await githubRequest(env,
       "/repos/" + REPOSITORY + "/commits?sha=" + DEPLOY_BRANCH + "&per_page=100");
     if (!Array.isArray(commits)) return;
@@ -297,6 +303,7 @@ async function runOperationalCanary(env) {
     const baselineDeployedAt = Date.parse(previous.commit?.committer?.date || previous.commit?.author?.date || "");
     if (!Number.isFinite(activeDeployedAt) || !Number.isFinite(baselineDeployedAt)) return;
 
+    stage = "load_operational_metrics";
     const buckets = await loadOperationalMetricBuckets(env);
     const assessment = evaluateOperationalCanary({
       buckets,
@@ -307,6 +314,11 @@ async function runOperationalCanary(env) {
       now: Date.now()
     });
 
+    stage = "record_canary_assessment";
+    heartbeat = { status: "completed", stage, reason: assessment.status,
+      activeCommit, baselineCommit: previous.sha,
+      baselineAttempts: assessment.baselineAttempts || 0,
+      candidateAttempts: assessment.candidateAttempts || 0 };
     const regression = assessment.status === "regression_suspected";
     const observedAt = Date.now();
     const fingerprint = regression ? assessment.reason + ":" + activeCommit : undefined;
@@ -331,6 +343,7 @@ async function runOperationalCanary(env) {
       return;
     }
 
+    stage = "rollback_preflight";
     const recheck = await fetch(PRIMARY_ECHO_HEALTH_URL + "?rollback_guard=" + Date.now(), {
       headers: { accept: "application/json", "cache-control": "no-cache" },
       signal: AbortSignal.timeout(5000)
@@ -350,6 +363,7 @@ async function runOperationalCanary(env) {
     if (claim.claimed !== true) return;
 
     try {
+      stage = "rollback_dispatch";
       await githubRequest(env, "/repos/" + REPOSITORY +
         "/actions/workflows/rollback-deployed-commit.yml/dispatches", {
         method: "POST",
@@ -381,7 +395,33 @@ async function runOperationalCanary(env) {
       throw error;
     }
   } catch (error) {
+    heartbeat = { status: "failed", stage: typeof stage === "string" ? stage : "unknown",
+      reason: "monitor_error" };
     console.warn("ECHO_CANARY_MONITOR_UNAVAILABLE " + String(error?.name || "monitor_error"));
+  } finally {
+    if (heartbeat.status === "skipped") {
+      const reasonByStage = {
+        primary_health: "health_unavailable",
+        github_release_alignment: "release_not_identified",
+        load_operational_metrics: "baseline_unavailable",
+        record_canary_assessment: "insufficient_samples"
+      };
+      heartbeat = { ...heartbeat, stage, reason: reasonByStage[stage] || "release_not_identified" };
+    }
+    const record = { ...heartbeat, timestamp: Date.now() };
+    console.info("ECHO_CANARY_HEARTBEAT " + JSON.stringify(record));
+    try {
+      const id = env.REPAIR_LEASES.idFromName("echo-operational-metrics-v1-0");
+      const stub = env.REPAIR_LEASES.get(id);
+      const saved = await stub.fetch("https://metrics.internal/canary/heartbeat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(record)
+      });
+      if (!saved.ok) console.warn("ECHO_CANARY_HEARTBEAT_STORAGE_FAILED " + saved.status);
+    } catch (error) {
+      console.warn("ECHO_CANARY_HEARTBEAT_STORAGE_FAILED " + String(error?.name || "storage_error"));
+    }
   }
 }
 
