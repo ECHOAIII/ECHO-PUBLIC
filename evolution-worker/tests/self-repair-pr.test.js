@@ -248,6 +248,62 @@ test("suppresses an existing incident branch whose PR is still being created", a
 });
 
 
+test("recovers a validated orphaned repair commit into a draft PR", async () => {
+  const originalFetch = globalThis.fetch;
+  const baseSource = "const MAX_ROUTE = 96;\\n";
+  const repairedSource = "const MAX_ROUTE = 100;\\n";
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || "GET";
+    const parsed = new URL(url);
+    if (method === "GET" && parsed.pathname.endsWith("/pulls")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
+      return new Response(JSON.stringify({ object: { sha: "d".repeat(40) } }), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.endsWith("/git/ref/heads/cloudflare-dashboard-build")) {
+      return new Response(JSON.stringify({ object: { sha: "c".repeat(40) } }), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.includes("/compare/")) {
+      return new Response(JSON.stringify({
+        status: "ahead", total_commits: 1, head_commit: { sha: "d".repeat(40) },
+        files: [{ filename: "src/brain/self-improvement-engine.mjs", status: "modified" }]
+      }), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+      const source = parsed.searchParams.get("ref") === "cloudflare-dashboard-build" ? baseSource : repairedSource;
+      return new Response(JSON.stringify({
+        type: "file", content: Buffer.from(source, "utf8").toString("base64")
+      }), { status: 200 });
+    }
+    if (method === "POST" && parsed.pathname.endsWith("/pulls")) {
+      const body = JSON.parse(init.body);
+      assert.equal(body.draft, true);
+      assert.equal(body.base, "cloudflare-dashboard-build");
+      return new Response(JSON.stringify({
+        number: 789, html_url: "https://github.com/ECHOAIII/ECHO-PUBLIC/pull/789"
+      }), { status: 201 });
+    }
+    throw new Error("Unexpected orphan recovery request: " + method + " " + parsed.pathname);
+  };
+  try {
+    const result = await createSelfRepairPullRequest({
+      GITHUB_TOKEN: "test-token",
+      AI: { async run() { throw new Error("Model must not rerun during orphan recovery."); } }
+    }, {
+      diagnostic: diagnostic(),
+      incidentKey: "inc_0123456789abcdefabcd"
+    });
+    assert.equal(result.accepted, true);
+    assert.equal(result.recovered, true);
+    assert.equal(result.pullRequestNumber, 789);
+    assert.equal(result.autoMerge, false);
+    assert.equal(result.autoDeploy, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("suppresses the losing isolate when atomic branch creation races", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
