@@ -23,7 +23,7 @@ jobs:
       - name: Checkout build branch
         uses: actions/checkout@v4
         with:
-          ref: cloudflare-dashboard-build
+          ref: ${{ github.sha }}
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -135,6 +135,9 @@ jobs:
       - name: Test rolling operational self-assessment
         run: node scripts/test-operational-self-assessment.mjs
 
+      - name: Test privacy-safe persistent operational telemetry payloads
+        run: node scripts/test-operational-telemetry.mjs
+
       - name: Test self-repair patch safety gate
         run: node scripts/test-self-repair-patch-guard.mjs
 
@@ -228,12 +231,16 @@ jobs:
       - name: Verify deployed ECHO API version and Evolution connectivity
         id: verify-echo-api
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-echo-api]')
+        env:
+          EXPECTED_BUILD_COMMIT: ${{ github.sha }}
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           const workerSource = fs.readFileSync("worker-cloudflare-editor.js", "utf8");
           const expectedVersion = workerSource.match(/const VERSION = "([^"]+)"/)?.[1];
+          const expectedBuildCommit = process.env.EXPECTED_BUILD_COMMIT;
           if (!expectedVersion) throw new Error("Could not determine the expected ECHO Worker version from source.");
+          if (!/^[a-f0-9]{40}$/.test(expectedBuildCommit || "")) throw new Error("Expected source commit SHA is invalid.");
           const baseUrl = "https://echo-api.khaled-alsawey-77.workers.dev/health";
           let health = null;
           let lastIdentity = null;
@@ -245,12 +252,14 @@ jobs:
             });
             if (!response.ok) throw new Error("ECHO health returned HTTP " + response.status);
             health = await response.json();
-            lastIdentity = { service: health.service, status: health.status, version: health.version };
-            if (health.service === "ECHO" && health.status === "online" && health.version === expectedVersion) break;
+            lastIdentity = { service: health.service, status: health.status, version: health.version, buildCommit: health.buildCommit };
+            if (health.service === "ECHO" && health.status === "online" &&
+                health.version === expectedVersion && health.buildCommit === expectedBuildCommit) break;
             if (attempt < 8) await new Promise(resolve => setTimeout(resolve, 2000));
           }
-          if (health?.service !== "ECHO" || health?.status !== "online" || health?.version !== expectedVersion) {
-            throw new Error("ECHO " + expectedVersion + " was not visible after cache-busted retries: " + JSON.stringify(lastIdentity));
+          if (health?.service !== "ECHO" || health?.status !== "online" ||
+              health?.version !== expectedVersion || health?.buildCommit !== expectedBuildCommit) {
+            throw new Error("ECHO deployment identity did not match the expected source commit after cache-busted retries: " + JSON.stringify(lastIdentity));
           }
           if (health.evolutionHealth?.reachable !== true) {
             throw new Error("ECHO " + expectedVersion + " is online, but Evolution is not reachable.");
