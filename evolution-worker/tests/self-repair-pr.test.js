@@ -68,6 +68,16 @@ function diagnostic(overrides = {}) {
 
 test("accepts only the expected constrained repair protocol", () => {
   assert.equal(validateSelfRepairDiagnostic(diagnostic()).ok, true);
+  const legacyProtocol = {
+    ...diagnostic(),
+    repairProtocol: {
+      ...diagnostic().repairProtocol,
+      delivery: "draft_pull_request_only",
+      autoMerge: false,
+      autoDeploy: false
+    }
+  };
+  assert.equal(validateSelfRepairDiagnostic(legacyProtocol).ok, true);
   assert.equal(validateSelfRepairDiagnostic(diagnostic({ databaseChangesAllowed: true })).ok, false);
   assert.equal(validateSelfRepairDiagnostic(diagnostic({
     repairProtocol: { ...diagnostic().repairProtocol, autoMerge: false }
