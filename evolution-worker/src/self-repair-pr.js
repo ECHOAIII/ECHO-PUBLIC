@@ -212,14 +212,16 @@ export function validateSelfRepairDiagnostic(input) {
     return { ok: false, error: "invalid_diagnostic" };
   }
   const protocol = input.repairProtocol;
+  const autonomousDelivery = protocol?.delivery === "autonomous_merge_after_checks" &&
+    protocol.autoMerge === true && protocol.autoDeploy === true;
+  const legacyDelivery = protocol?.delivery === "draft_pull_request_only" &&
+    protocol.autoMerge === false && protocol.autoDeploy === false;
   const valid = input.databaseChangesAllowed === false &&
     input.codeChangeRequiresTests === true &&
     protocol && protocol.repository === REPO &&
     protocol.baseBranch === BASE_BRANCH &&
     protocol.proposalBranchPrefix === BRANCH_PREFIX &&
-    protocol.delivery === "autonomous_merge_after_checks" &&
-    protocol.autoMerge === true &&
-    protocol.autoDeploy === true &&
+    (autonomousDelivery || legacyDelivery) &&
     protocol.databaseChangesAllowed === false &&
     protocol.secretChangesAllowed === false &&
     Array.isArray(protocol.allowedPaths) &&
