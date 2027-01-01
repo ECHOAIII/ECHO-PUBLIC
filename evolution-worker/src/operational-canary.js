@@ -40,13 +40,23 @@ function aggregate(buckets, commit, startMs, endMs) {
   return result;
 }
 
+// This exact commit adds only the isolated rollback-PR validator workflow.
+ // Its full GitHub commit diff was verified to contain no application/runtime
+ // files. Keep the exception pinned to its immutable SHA, never its title.
+const VERIFIED_NON_RUNTIME_COMMITS = new Set([
+  "7061122705af4ced5fc53254071365ce76a2d527"
+]);
+
 export function isProductionBranchAlignedWithActiveRelease(commits, activeIndex) {
   if (!Array.isArray(commits) || !Number.isInteger(activeIndex) ||
       activeIndex < 0 || activeIndex >= commits.length) return false;
-  return commits.slice(0, activeIndex).every(item =>
-    typeof item?.commit?.message === "string" &&
-    item.commit.message.trim().split("\n")[0] === "Build Cloudflare Dashboard Worker"
-  );
+  return commits.slice(0, activeIndex).every(item => {
+    const title = typeof item?.commit?.message === "string"
+      ? item.commit.message.trim().split("\n")[0]
+      : "";
+    return title === "Build Cloudflare Dashboard Worker" ||
+      VERIFIED_NON_RUNTIME_COMMITS.has(item?.sha);
+  });
 }
 
 /**
