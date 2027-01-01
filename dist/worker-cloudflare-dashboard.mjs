@@ -6603,7 +6603,7 @@ var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
 var VERSION = "12.51";
-var BUILD_COMMIT = "f314730becc09b26792c1e2fa40c68e9d79c0377";
+var BUILD_COMMIT = "7061122705af4ced5fc53254071365ce76a2d527";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
