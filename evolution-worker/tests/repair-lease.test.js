@@ -148,3 +148,42 @@ test("recovers an abandoned lease after a worker crash and preserves the new own
     Date.now = originalNow;
   }
 });
+
+
+test("stores bounded, validated canary heartbeat history without user or secret fields", async () => {
+  const storage = createStorage();
+  const coordinator = new RepairLeaseCoordinator({ storage });
+  const record = {
+    status: "completed",
+    stage: "record_canary_assessment",
+    reason: "insufficient_samples",
+    timestamp: 4_000_000,
+    activeCommit: "a".repeat(40),
+    baselineCommit: "b".repeat(40),
+    baselineAttempts: 18,
+    candidateAttempts: 7
+  };
+  const write = await coordinator.fetch(new Request("https://lease/canary/heartbeat", {
+    method: "POST", body: JSON.stringify(record)
+  }));
+  assert.equal(write.status, 200);
+  const snapshot = await coordinator.fetch(new Request("https://lease/canary/heartbeat/snapshot", {
+    method: "POST", body: "{}"
+  }));
+  assert.deepEqual((await snapshot.json()).heartbeats, [record]);
+  const invalid = await coordinator.fetch(new Request("https://lease/canary/heartbeat", {
+    method: "POST", body: JSON.stringify({ ...record, secret: "must-not-be-stored" })
+  }));
+  assert.equal(invalid.status, 400);
+});
+
+test("rejects heartbeat records with unknown stage, reason, or malformed counters", async () => {
+  const coordinator = new RepairLeaseCoordinator({ storage: createStorage() });
+  const base = { status: "skipped", stage: "startup", reason: "preconditions_not_met", timestamp: Date.now() };
+  for (const patch of [{ stage: "arbitrary" }, { reason: "unknown_reason" }, { baselineAttempts: -1 }]) {
+    const result = await coordinator.fetch(new Request("https://lease/canary/heartbeat", {
+      method: "POST", body: JSON.stringify({ ...base, ...patch })
+    }));
+    assert.equal(result.status, 400);
+  }
+});
