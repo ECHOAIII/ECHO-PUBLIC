@@ -418,3 +418,5 @@ export async function getSelfRepairPullRequestStatus(env, pullRequestNumber) {
     autoDeploy: false
   };
 }
+
+// Orphan recovery is implemented in the following isolated change set.
