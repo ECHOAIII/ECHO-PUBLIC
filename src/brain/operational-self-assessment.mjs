@@ -168,7 +168,7 @@ export const OPERATIONAL_ASSESSMENT_INTERVAL = 10;
 export function sanitizeOperationalMetricFields(fields = {}) {
   const safe = {};
   for (const key of [
-    "totalMs", "firstTokenMs", "firstTokenEndToEndMs", "requestTotalMs",
+    "totalMs", "durationMs", "firstTokenMs", "firstTokenEndToEndMs", "requestTotalMs",
     "providerSetupMs", "contextMs", "outputCharacters"
   ]) {
     const value = finiteNonNegative(fields?.[key]);
