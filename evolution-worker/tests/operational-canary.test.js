@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateOperationalCanary, confirmRepeatedRegression } from "../src/operational-canary.js";
+import { evaluateOperationalCanary, confirmRepeatedRegression, isProductionBranchAlignedWithActiveRelease } from "../src/operational-canary.js";
 
 const HOUR = 3600000;
 const baselineCommit = "a".repeat(40);
@@ -102,9 +102,12 @@ test("blocks rollback while newer non-build source commits are pending deploymen
   const active = { sha: activeCommit, commit: { message: "[deploy-echo-api] current release" } };
   const buildArtifact = { sha: "c".repeat(40), commit: { message: "Build Cloudflare Dashboard Worker" } };
   const sourceChange = { sha: "d".repeat(40), commit: { message: "Add rollback validation workflow" } };
-  const { isProductionBranchAlignedWithActiveRelease } = await import("../src/operational-canary.js");
+  const verifiedWorkflowOnly = { sha: "7061122705af4ced5fc53254071365ce76a2d527", commit: { message: "Add isolated CI validation for automatic rollback PRs" } };
   assert.equal(isProductionBranchAlignedWithActiveRelease([buildArtifact, active], 1), true);
+  assert.equal(isProductionBranchAlignedWithActiveRelease([verifiedWorkflowOnly, active], 1), true);
   assert.equal(isProductionBranchAlignedWithActiveRelease([sourceChange, active], 1), false);
+  const sameTitleDifferentSha = { sha: "e".repeat(40), commit: { message: "Add isolated CI validation for automatic rollback PRs" } };
+  assert.equal(isProductionBranchAlignedWithActiveRelease([sameTitleDifferentSha, active], 1), false);
   assert.equal(isProductionBranchAlignedWithActiveRelease([active], 0), true);
   assert.equal(isProductionBranchAlignedWithActiveRelease([], 0), false);
 });
