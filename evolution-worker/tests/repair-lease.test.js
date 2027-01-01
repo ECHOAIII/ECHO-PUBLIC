@@ -160,7 +160,7 @@ test("stores bounded, validated canary heartbeat history without user or secret 
     status: "completed",
     stage: "record_canary_assessment",
     reason: "insufficient_samples",
-    timestamp: 4_000_000,
+    timestamp: Date.now(),
     activeCommit: "a".repeat(40),
     baselineCommit: "b".repeat(40),
     baselineAttempts: 18,
