@@ -1,5 +1,5 @@
 import { RepairLeaseCoordinator } from "./repair-lease.js";
-import { evaluateOperationalCanary } from "./operational-canary.js";
+import { evaluateOperationalCanary, isProductionBranchAlignedWithActiveRelease } from "./operational-canary.js";
 import { runDependencyProposal } from "./dependency-manager.js";
 import { readBoundedJsonBody } from "./request-guard.js";
 import { inspectDatabase, queryDatabase, executeDatabase, applyDatabaseMigration, runDatabaseAgent, configuredDatabaseTargets } from "./database-admin.js";
@@ -275,6 +275,13 @@ async function runOperationalCanary(env) {
     const active = commits[activeIndex];
     const expectedBranchHead = commits[0]?.sha;
     if (!/^[a-f0-9]{40}$/.test(expectedBranchHead || "")) return;
+    if (!isProductionBranchAlignedWithActiveRelease(commits, activeIndex)) {
+      const reset = await canaryCoordinatorRequest(env, "/canary/observe", {
+        commitSha: activeCommit, regression: false, observedAt: Date.now()
+      });
+      if (!reset.ok) throw new Error("Could not reset canary state for an un-deployed source branch.");
+      return;
+    }
     const previous = commits.slice(activeIndex + 1).find(item =>
       typeof item?.commit?.message === "string" &&
       item.commit.message.includes("[deploy-echo-api]"));
