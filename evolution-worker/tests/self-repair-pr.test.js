@@ -8,6 +8,39 @@ import {
   getSelfRepairPullRequestStatus
 } from "../src/self-repair-pr.js";
 
+
+function createRepairLeaseBinding() {
+  const leases = new Map();
+  return {
+    idFromName(name) { return name; },
+    get(name) {
+      return {
+        async fetch(url, init = {}) {
+          const body = init.body ? JSON.parse(init.body) : {};
+          if (url.endsWith("/acquire")) {
+            const now = Date.now();
+            const current = leases.get(name);
+            if (current && current.expiresAt > now) {
+              return new Response(JSON.stringify({
+                acquired: false, retryAfterMs: current.expiresAt - now
+              }), { status: 200 });
+            }
+            const token = "lease-" + Math.random().toString(16).slice(2);
+            leases.set(name, { token, expiresAt: now + Math.min(600000, Math.max(1000, body.leaseMs || 600000)) });
+            return new Response(JSON.stringify({ acquired: true, token }), { status: 200 });
+          }
+          if (url.endsWith("/release")) {
+            const current = leases.get(name);
+            if (current?.token === body.token) leases.delete(name);
+            return new Response(JSON.stringify({ released: current?.token === body.token }), { status: 200 });
+          }
+          return new Response("Not found", { status: 404 });
+        }
+      };
+    }
+  };
+}
+
 function diagnostic(overrides = {}) {
   return {
     incidentCode: "APPLICATION_RUNTIME_ERROR",
@@ -143,6 +176,7 @@ test("creates a draft repair PR without merging or deploying", async () => {
   try {
     const result = await createSelfRepairPullRequest({
       GITHUB_TOKEN: "test-token",
+      REPAIR_LEASES: createRepairLeaseBinding(),
       AI: {
         async run() {
           return { response: JSON.stringify({
