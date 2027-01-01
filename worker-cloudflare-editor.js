@@ -24,6 +24,7 @@ import { advanceEntityLifecycle } from "./src/brain/entity-lifecycle.mjs";
 import { evaluateInitiative, shouldInspectTaskCheckpoint, buildInitiativeInstruction } from "./src/brain/initiative-engine.mjs";
 import { buildSelfImprovementPlan, toEvolutionDiagnostic } from "./src/brain/self-improvement-engine.mjs";
 import { appendOperationalSample, buildOperationalSelfAssessment, OPERATIONAL_ASSESSMENT_INTERVAL, sanitizeOperationalMetricFields } from "./src/brain/operational-self-assessment.mjs";
+import { createOperationalMetricPayload } from "./src/brain/operational-telemetry.mjs";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { buildResponseInstruction } from "./src/brain/response-policy.js";
 import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multilingual-proofreading-fifty.js";
@@ -115,7 +116,8 @@ const MODEL_REGISTRY = [
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 const GEMINI_LIVE_MODEL = "gemini-live-1";
-const VERSION = "12.51"; // Evidence-based experience learning and retrieval.; // Decision supersession ordering fix.; // Decision evolution with CI regression coverage.; // Explicit decision history and evolution reasoning.; // Temporal memory timeline with CI coverage.; // Chronological and temporal memory reasoning.; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
+const VERSION = "12.51";
+const BUILD_COMMIT = "__ECHO_BUILD_COMMIT__"; // Evidence-based experience learning and retrieval.; // Decision supersession ordering fix.; // Decision evolution with CI regression coverage.; // Explicit decision history and evolution reasoning.; // Temporal memory timeline with CI coverage.; // Chronological and temporal memory reasoning.; // Expanded cross-memory entity graph and retrieval.; // Consent-based persistent interaction preferences with Arabic variants.; // Consent-based persistent interaction preferences.; // Trusted conversation context and Unicode-aware Arabic understanding.; // Arabic negation and question understanding fix.; // Context-aware dialogue and intent improvements.; // Trusted-history cognition, nuanced tone and dialect detection.; // Trusted-history cognition, nuanced tone and dialect detection.; // Context-aware cognition and trusted conversation history.; // Context-aware frustration handling and Arabic dialect alignment.; // Fix lifecycle initialization for users without existing goals.; // Long-term goal tracking and explicit lifecycle controls.
 
 // Prefer a Cloudflare service binding for same-account Worker-to-Worker calls.
 // Keep the public HTTPS fallback for local/dev environments without the binding.
@@ -2038,7 +2040,46 @@ export function classifyModelGenerationFailure({ candidateCount = 0, quotaExhaus
 const operationalAssessmentWindow = [];
 let operationalAttemptCount = 0;
 
-function emitOperationalMetric(event, fields = {}) {
+function queuePersistentOperationalMetric(env, ctx, event, fields = {}) {
+  if (!ctx || typeof ctx.waitUntil !== "function" ||
+      typeof env?.EVOLUTION_REPORT_URL !== "string" ||
+      typeof env?.EVOLUTION_INGEST_SECRET !== "string" ||
+      new TextEncoder().encode(env.EVOLUTION_INGEST_SECRET).length < 32) return;
+
+  const payload = createOperationalMetricPayload({
+    buildCommit: BUILD_COMMIT,
+    version: VERSION,
+    event,
+    eventId: crypto.randomUUID().replaceAll("-", ""),
+    timestamp: Date.now(),
+    fields
+  });
+  if (!payload) return;
+
+  const rawBody = JSON.stringify(payload);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const task = (async () => {
+    const signatureBytes = await sessionHmac(timestamp + "." + rawBody, env.EVOLUTION_INGEST_SECRET);
+    const signature = Array.from(signatureBytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    const endpoint = new URL("/metrics/ingest", env.EVOLUTION_REPORT_URL).toString();
+    const response = await fetchEvolution(env, endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Echo-Timestamp": timestamp,
+        "X-Echo-Signature": signature
+      },
+      body: rawBody,
+      signal: AbortSignal.timeout(1800)
+    });
+    if (!response.ok) console.warn("ECHO operational telemetry delivery failed:", response.status);
+  })().catch(error => {
+    console.warn("ECHO operational telemetry delivery unavailable:", String(error?.name || "network_error"));
+  });
+  ctx.waitUntil(task);
+}
+
+function emitOperationalMetric(event, fields = {}, env = null, ctx = null) {
   appendOperationalSample(operationalAssessmentWindow, event, fields);
   const safeFields = sanitizeOperationalMetricFields(fields);
   const metric = {
@@ -2049,6 +2090,10 @@ function emitOperationalMetric(event, fields = {}) {
     ...safeFields
   };
   console.info("ECHO_METRIC " + JSON.stringify(metric));
+
+  if (["generation_completed", "generation_failed", "stream_completed", "stream_failed"].includes(event)) {
+    queuePersistentOperationalMetric(env, ctx, event, safeFields);
+  }
 
   if (event === "stream_completed" || event === "stream_failed" || event === "generation_failed") {
     operationalAttemptCount += 1;
@@ -2506,7 +2551,7 @@ async function generateReply(env, messages, context, options = {}) {
         fallbackCount: Math.max(0, modelAttempts - 1),
         quotaLimited: isGlobalQuotaError(error),
         durationMs: Date.now() - generationStartedAt
-      });
+      }, env, options.ctx);
       console.error("Cloudflare AI request failed for configured model route.");
       throw new EchoError(
         "تعذر الاتصال بنموذج ECHO حالياً. حاول مرة أخرى لاحقاً.",
@@ -2734,7 +2779,7 @@ async function generateReply(env, messages, context, options = {}) {
       quotaLimited: quotaExhausted,
       fallbackFailureReason: externalFallbackFailureReason,
       durationMs: Date.now() - generationStartedAt
-    });
+    }, env, options.ctx);
     throw new EchoError(failure.message, failure.status);
   }
 
@@ -2750,7 +2795,7 @@ async function generateReply(env, messages, context, options = {}) {
     specialistFanout: specialistTeam.used,
     specialistPolicy: automaticSpecialistReview ? "complex_task" : (options.enableSpecialists === true ? "explicit" : "fast_path"),
     durationMs: Date.now() - generationStartedAt
-  });
+  }, env, options.ctx);
   return sanitizeUnexpectedOutput(reply.trim(), lastUserMessage?.content || "").text;
 }
 
@@ -3332,6 +3377,7 @@ export default {
         service: "ECHO",
         status: "online",
         version: VERSION,
+        buildCommit: BUILD_COMMIT,
         imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function"),
         imageAnalysisModel: "@cf/google/gemma-4-26b-a4b-it",
         imageAnalysisMode: "deep-multimodal-with-moondream-point-detect-specialist",
@@ -4868,8 +4914,8 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
      const streamStartedAt=Date.now(),reader=provider.getReader(),decoder=new TextDecoder();let buffer="",full="",firstTokenMs=null,firstTokenEndToEndMs=null;
      const emit=(event,data)=>controller.enqueue(encoder.encode("event: "+event+"\ndata: "+JSON.stringify(data)+"\n\n"));
      const heartbeat=setInterval(()=>{try{controller.enqueue(encoder.encode(": keep-alive\n\n"))}catch{}},15000);let unexpectedScriptRemoved=0,streamRawChars=0,streamGuardBlocked=false,streamCodeFenceOpen=false,streamBacktickRun=0;const sourceUserText=lastUser?.content||"";const line=raw=>{const s=raw.trim();if(!s.startsWith("data:"))return;const v=s.slice(5).trim();if(!v||v==="[DONE]")return;try{const x=JSON.parse(v),t=typeof x.response==="string"?x.response:typeof x.choices?.[0]?.delta?.content==="string"?x.choices[0].delta.content:typeof x.choices?.[0]?.message?.content==="string"?x.choices[0].message.content:"";if(t&&!streamGuardBlocked){if(firstTokenMs===null){firstTokenMs=Date.now()-streamStartedAt;firstTokenEndToEndMs=Date.now()-requestStartedAt;}const wasInsideCode=streamCodeFenceOpen;for(const character of t){if(character.charCodeAt(0)===96){streamBacktickRun++;if(streamBacktickRun===3){streamCodeFenceOpen=!streamCodeFenceOpen;streamBacktickRun=0}}else streamBacktickRun=0}const preserveCode=wasInsideCode||streamCodeFenceOpen||t.includes("\x60");const safeChunk=preserveCode?t:sanitizeOutputChunk(t,sourceUserText);unexpectedScriptRemoved+=Math.max(0,[...t].length-[...safeChunk].length);streamRawChars+=[...t].length;full+=safeChunk;if(safeChunk)emit("delta",{text:safeChunk})}}catch{}};
-     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);const finalGuard=sanitizeUnexpectedOutput(full,sourceUserText);if(finalGuard.changed){full=finalGuard.text;emit("replace",{text:full})}const severeStreamContamination=unexpectedScriptRemoved>=8||(unexpectedScriptRemoved>=4&&streamRawChars>=24&&unexpectedScriptRemoved/streamRawChars>0.18);if((finalGuard.blocked||severeStreamContamination)&&route.models.find(candidate=>candidate!==model)){try{const repairModel=route.models.find(candidate=>candidate!==model);const repairMessages=streamMessages.map(m=>({...m}));repairMessages[0].content+="\n\nإعادة توليد إلزامية: أعد كتابة إجابة كاملة وواضحة بلغة المستخدم المطلوبة فقط. حافظ على الاقتباسات والكود والمصطلحات الصحيحة، ولا تضف أي أحرف من أنظمة كتابة غير مطلوبة. لا تذكر محاولة الإصلاح.";const repairResult=await env.AI.run(repairModel,getModelRequestOptions(repairModel,repairMessages,route.reasoningEffort,streamVoiceMode));const repaired=sanitizeUnexpectedOutput(extractModelReply(repairResult),sourceUserText);if(repaired.text&&!repaired.blocked){full=repaired.text;emit("replace",{text:full})}else{full=repaired.text;emit("replace",{text:full})}}catch(repairError){console.warn("ECHO output integrity fallback unavailable; returning safe retry message.");full=finalGuard.text;emit("replace",{text:full})}}else if(finalGuard.blocked){full=finalGuard.text;emit("replace",{text:full})}const streamQuality=assessAssistantOutput(full,sourceUserText);if(streamQuality.needsRepair){const repairModel=route.models.find(candidate=>candidate!==model);let repaired=false;if(repairModel){try{const repairMessages=streamMessages.map(m=>({...m}));repairMessages[0].content+="\n\nمراجعة نهائية إلزامية: أعد كتابة الإجابة كاملة بالعربية السليمة مع مسافات طبيعية بين الكلمات. احذف أي اسم مكوّن واجهة أو كلمة تصحيح برمجية تسربت إلى كلام عادي. لا تضف معلومات جديدة ولا تغيّر المعنى. أخرج الإجابة فقط.";const repairResult=await env.AI.run(repairModel,getModelRequestOptions(repairModel,repairMessages,route.reasoningEffort,streamVoiceMode));const languageSafe=sanitizeUnexpectedOutput(extractModelReply(repairResult),sourceUserText);const repairedQuality=assessAssistantOutput(languageSafe.text,sourceUserText);if(languageSafe.text&&!languageSafe.blocked&&!repairedQuality.needsRepair){full=languageSafe.text;repaired=true}}catch(repairError){console.warn("ECHO streaming output quality fallback unavailable.")}}if(!repaired)full=repairAssistantText(full,sourceUserText).text;emit("replace",{text:full});emitOperationalMetric("stream_output_quality_repair",{requestId,issues:streamQuality.issues,attempted:Boolean(repairModel),succeeded:repaired})}else{const cleaned=repairAssistantText(full,sourceUserText);if(cleaned.changed){full=cleaned.text;emit("replace",{text:full})}}if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());const streamTotalMs=Date.now()-streamStartedAt;const requestTotalMs=Date.now()-requestStartedAt;console.info("ECHO stream latency:",JSON.stringify({firstTokenMs,totalMs:streamTotalMs,contextMs:streamStartedAt-requestStartedAt}));emitOperationalMetric("stream_completed",{requestId,intent:cognitionPlan.intent,complexity:cognitionPlan.complexity,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs,firstTokenMs,firstTokenEndToEndMs,totalMs:streamTotalMs,requestTotalMs,outputCharacters:full.length});emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
-     catch(e){console.error("ECHO stream failed:",String(e?.message||e).slice(0,160));emitOperationalMetric("stream_failed",{requestId,intent:cognitionPlan.intent,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs,firstTokenEndToEndMs,totalMs:Date.now()-requestStartedAt,errorType:e?.name||"Error"});emit("error",{error:"انقطع توليد الرد أو تعذر إكماله. يمكنك إعادة المحاولة."})}
+     try{while(true){const p=await reader.read();if(p.done)break;buffer+=decoder.decode(p.value,{stream:true});const ls=buffer.split("\n");buffer=ls.pop()||"";for(const l of ls)line(l)}buffer+=decoder.decode();if(buffer.trim())line(buffer);const finalGuard=sanitizeUnexpectedOutput(full,sourceUserText);if(finalGuard.changed){full=finalGuard.text;emit("replace",{text:full})}const severeStreamContamination=unexpectedScriptRemoved>=8||(unexpectedScriptRemoved>=4&&streamRawChars>=24&&unexpectedScriptRemoved/streamRawChars>0.18);if((finalGuard.blocked||severeStreamContamination)&&route.models.find(candidate=>candidate!==model)){try{const repairModel=route.models.find(candidate=>candidate!==model);const repairMessages=streamMessages.map(m=>({...m}));repairMessages[0].content+="\n\nإعادة توليد إلزامية: أعد كتابة إجابة كاملة وواضحة بلغة المستخدم المطلوبة فقط. حافظ على الاقتباسات والكود والمصطلحات الصحيحة، ولا تضف أي أحرف من أنظمة كتابة غير مطلوبة. لا تذكر محاولة الإصلاح.";const repairResult=await env.AI.run(repairModel,getModelRequestOptions(repairModel,repairMessages,route.reasoningEffort,streamVoiceMode));const repaired=sanitizeUnexpectedOutput(extractModelReply(repairResult),sourceUserText);if(repaired.text&&!repaired.blocked){full=repaired.text;emit("replace",{text:full})}else{full=repaired.text;emit("replace",{text:full})}}catch(repairError){console.warn("ECHO output integrity fallback unavailable; returning safe retry message.");full=finalGuard.text;emit("replace",{text:full})}}else if(finalGuard.blocked){full=finalGuard.text;emit("replace",{text:full})}const streamQuality=assessAssistantOutput(full,sourceUserText);if(streamQuality.needsRepair){const repairModel=route.models.find(candidate=>candidate!==model);let repaired=false;if(repairModel){try{const repairMessages=streamMessages.map(m=>({...m}));repairMessages[0].content+="\n\nمراجعة نهائية إلزامية: أعد كتابة الإجابة كاملة بالعربية السليمة مع مسافات طبيعية بين الكلمات. احذف أي اسم مكوّن واجهة أو كلمة تصحيح برمجية تسربت إلى كلام عادي. لا تضف معلومات جديدة ولا تغيّر المعنى. أخرج الإجابة فقط.";const repairResult=await env.AI.run(repairModel,getModelRequestOptions(repairModel,repairMessages,route.reasoningEffort,streamVoiceMode));const languageSafe=sanitizeUnexpectedOutput(extractModelReply(repairResult),sourceUserText);const repairedQuality=assessAssistantOutput(languageSafe.text,sourceUserText);if(languageSafe.text&&!languageSafe.blocked&&!repairedQuality.needsRepair){full=languageSafe.text;repaired=true}}catch(repairError){console.warn("ECHO streaming output quality fallback unavailable.")}}if(!repaired)full=repairAssistantText(full,sourceUserText).text;emit("replace",{text:full});emitOperationalMetric("stream_output_quality_repair",{requestId,issues:streamQuality.issues,attempted:Boolean(repairModel),succeeded:repaired})}else{const cleaned=repairAssistantText(full,sourceUserText);if(cleaned.changed){full=cleaned.text;emit("replace",{text:full})}}if(!full.trim())throw Error("Empty stream");await saveConversationMessages(env,visitorId,conversationId,userText,full.trim());const streamTotalMs=Date.now()-streamStartedAt;const requestTotalMs=Date.now()-requestStartedAt;console.info("ECHO stream latency:",JSON.stringify({firstTokenMs,totalMs:streamTotalMs,contextMs:streamStartedAt-requestStartedAt}));emitOperationalMetric("stream_completed",{requestId,intent:cognitionPlan.intent,complexity:cognitionPlan.complexity,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs,firstTokenMs,firstTokenEndToEndMs,totalMs:streamTotalMs,requestTotalMs,outputCharacters:full.length},env,ctx);emit("done",{conversationId,memorySaveQueued:Boolean(memoryConsent&&userText.trim())})}
+     catch(e){console.error("ECHO stream failed:",String(e?.message||e).slice(0,160));emitOperationalMetric("stream_failed",{requestId,intent:cognitionPlan.intent,voiceMode:streamVoiceMode,model,providerSetupMs,contextMs,firstTokenEndToEndMs,totalMs:Date.now()-requestStartedAt,errorType:e?.name||"Error"},env,ctx);emit("error",{error:"انقطع توليد الرد أو تعذر إكماله. يمكنك إعادة المحاولة."})}
      finally{clearInterval(heartbeat);try{reader.releaseLock()}catch{}try{controller.close()}catch{}}
     }});
     if(memoryConsent&&userText.trim()&&ctx?.waitUntil)ctx.waitUntil(saveExtractedMemories(env,visitorId,userText).catch(e=>{console.error("Background memory save:",e?.message||e);return 0}));
@@ -4885,7 +4931,7 @@ if(body.stream===true&&!attachments.length&&!images.length&&!webSearchEnabled&&!
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId, enableQualityReview: cognitionPlan.qualityReviewRequired === true }
+          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId, ctx, enableQualityReview: cognitionPlan.qualityReviewRequired === true }
         );
         console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
 
