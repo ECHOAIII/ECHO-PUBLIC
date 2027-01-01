@@ -4,12 +4,18 @@ import { validateSelfRepairPatch } from "../src/brain/self-repair-patch-guard.mj
 const good = validateSelfRepairPatch({
  branch:"echo-self-repair/incident-123",
  files:["src/brain/response-policy.js"],
- diff:"--- a/src/brain/response-policy.mjs\n+++ b/src/brain/response-policy.mjs\n@@ -1 +1 @@\n-old\n+new\n"
+ diff:"--- a/src/brain/response-policy.js\n+++ b/src/brain/response-policy.js\n@@ -1 +1 @@\n-old\n+new\n"
 });
 assert.equal(good.ok,true);
 assert.equal(good.databaseChangesAllowed,false);
 assert.equal(good.autoMergeAfterRequiredChecksAllowed,true);
 assert.equal(good.productionDeployAfterMergeAllowed,true);
+
+assert.equal(validateSelfRepairPatch({
+ branch:"echo-self-repair/esm",
+ files:["src/brain/message-understanding.mjs"],
+ diff:"+const safe = true;"
+}).ok,true);
 
 for (const path of [
  "worker-cloudflare-editor.js",
