@@ -129,12 +129,18 @@ jobs:
           git cat-file -e "$BASELINE_COMMIT^{commit}"
           git merge-base --is-ancestor "$EXPECTED_ACTIVE_COMMIT" "$BASE_SHA"
           git merge-base --is-ancestor "$BASELINE_COMMIT" "$EXPECTED_ACTIVE_COMMIT"
-          while IFS= read -r SUBJECT; do
+          while IFS= read -r COMMIT_SHA; do
+            SUBJECT="$(git show -s --format=%s "$COMMIT_SHA")"
             if [[ "$SUBJECT" != "Build Cloudflare Dashboard Worker" ]]; then
               echo "A newer source change exists after the active deployment; refusing stale rollback."
               exit 1
             fi
-          done < <(git log --format=%s "$EXPECTED_ACTIVE_COMMIT..$BASE_SHA")
+            mapfile -t BUILD_FILES < <(git diff-tree --no-commit-id --name-only -r "$COMMIT_SHA")
+            if [[ "${#BUILD_FILES[@]}" -ne 1 || "${BUILD_FILES[0]}" != "dist/worker-cloudflare-dashboard.mjs" ]]; then
+              echo "A commit after the active release is not a generated Worker artifact; refusing rollback."
+              exit 1
+            fi
+          done < <(git rev-list "$EXPECTED_ACTIVE_COMMIT..$BASE_SHA")
 
           TARGET_TITLE="$(git show -s --format=%s "$EXPECTED_ACTIVE_COMMIT")"
           if [[ "$TARGET_TITLE" != *"[deploy-echo-api]"* ]]; then
