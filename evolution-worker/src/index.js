@@ -476,6 +476,42 @@ export default {
       return send({ service: "ECHO Evolution", status: "online", version: VERSION, check: "read-only", changesPerformed: false, timestamp: new Date().toISOString() });
     }
 
+    if (url.pathname === "/canary/heartbeat/status" && request.method === "GET") {
+      if (!env.REPAIR_LEASES || typeof env.REPAIR_LEASES.idFromName !== "function" ||
+          typeof env.REPAIR_LEASES.get !== "function") {
+        return send({ service: "ECHO Evolution", status: "unavailable", reason: "storage_unavailable" }, 503);
+      }
+      try {
+        const id = env.REPAIR_LEASES.idFromName("echo-operational-metrics-v1-0");
+        const stub = env.REPAIR_LEASES.get(id);
+        const snapshot = await stub.fetch("https://metrics.internal/canary/heartbeat/snapshot", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{}"
+        });
+        if (!snapshot.ok) throw new Error("snapshot_unavailable");
+        const data = await snapshot.json();
+        const records = Array.isArray(data?.heartbeats) ? data.heartbeats : [];
+        const latest = records.reduce((newest, item) =>
+          Number.isSafeInteger(item?.timestamp) && (!newest || item.timestamp > newest.timestamp)
+            ? item : newest, null);
+        const ageSeconds = latest ? Math.max(0, Math.floor((Date.now() - latest.timestamp) / 1000)) : null;
+        return send({
+          service: "ECHO Evolution",
+          status: latest ? latest.status : "not_seen",
+          stage: latest?.stage || null,
+          reason: latest?.reason || "no_heartbeat_recorded",
+          lastHeartbeatAt: latest ? new Date(latest.timestamp).toISOString() : null,
+          ageSeconds,
+          fresh: ageSeconds !== null && ageSeconds <= 20 * 60,
+          recordsAvailable: records.length,
+          databaseChangesAllowed: false
+        });
+      } catch {
+        return send({ service: "ECHO Evolution", status: "unavailable", reason: "snapshot_unavailable" }, 503);
+      }
+    }
+
     if (url.pathname === "/health" && request.method === "GET") {
       const databaseTargets = configuredDatabaseTargets(env);
       const databaseAdminConfigured = Boolean(env.EVOLUTION_DB_ADMIN_SECRET);
