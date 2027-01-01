@@ -262,16 +262,36 @@ async function runOperationalCanary(env) {
   }
   let stage = "primary_health";
   try {
-    const healthResponse = await fetch(PRIMARY_ECHO_HEALTH_URL + "?canary=" + Date.now(), {
-      headers: { accept: "application/json", "cache-control": "no-cache" },
-      signal: AbortSignal.timeout(5000)
-    });
-    if (!healthResponse.ok) throw new Error("Primary ECHO health unavailable.");
-    const health = await healthResponse.json();
+    let healthResponse;
+    try {
+      healthResponse = await fetch(PRIMARY_ECHO_HEALTH_URL + "?canary=" + Date.now(), {
+        headers: { accept: "application/json", "cache-control": "no-cache" },
+        signal: AbortSignal.timeout(5000)
+      });
+    } catch (error) {
+      const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+      heartbeat = { status: "failed", stage, reason: timedOut ? "health_timeout" : "health_network_error" };
+      return;
+    }
+    if (!healthResponse.ok) {
+      heartbeat = { status: "failed", stage, reason: "health_http_" + healthResponse.status };
+      return;
+    }
+
+    let health;
+    try {
+      health = await healthResponse.json();
+    } catch {
+      heartbeat = { status: "failed", stage, reason: "health_invalid_json" };
+      return;
+    }
     const activeCommit = health?.buildCommit;
-    if (health?.service !== "ECHO" || health?.status !== "online" ||
-        !/^[a-f0-9]{40}$/.test(activeCommit || "")) {
-      heartbeat = { status: "skipped", stage, reason: "health_unavailable" };
+    if (health?.service !== "ECHO" || health?.status !== "online") {
+      heartbeat = { status: "skipped", stage, reason: "health_identity_mismatch" };
+      return;
+    }
+    if (!/^[a-f0-9]{40}$/.test(activeCommit || "")) {
+      heartbeat = { status: "skipped", stage, reason: "health_commit_missing" };
       return;
     }
 
