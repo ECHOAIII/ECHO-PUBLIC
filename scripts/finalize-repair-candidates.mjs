@@ -186,20 +186,38 @@ const diff = "@@\n-" + before + "\n+" + after;
 const safe = validateSelfRepairPatch({ branch: finalBranch, files: [path], diff });
 if (!safe.ok) throw new Error("Winning candidate failed final patch validation: " + safe.errors.join(", "));
 
-await api("/repos/" + REPO + "/git/refs", {
-  method: "POST",
-  body: JSON.stringify({ ref: "refs/heads/" + finalBranch, sha: baseSha })
-});
-const commit = await api("/repos/" + REPO + "/contents/" + path, {
-  method: "PUT",
-  body: JSON.stringify({
-    message: "ECHO self-repair: promote independently tested " + winner.metadata.strategy + " candidate",
-    content: Buffer.from(afterSource, "utf8").toString("base64"),
-    sha: baseFile.sha,
-    branch: finalBranch
-  })
-});
-if (!/^[a-f0-9]{40}$/.test(commit?.commit?.sha || "")) throw new Error("Final repair commit SHA could not be verified.");
+let finalBranchExists = false;
+try {
+  await api("/repos/" + REPO + "/git/ref/heads/" + finalBranch);
+  finalBranchExists = true;
+} catch (error) {
+  if (!String(error?.message || error).includes("GitHub API 404:")) throw error;
+}
+if (finalBranchExists) {
+  const existingFile = await readFile(finalBranch);
+  if (existingFile.content === beforeSource) {
+    await api("/repos/" + REPO + "/git/refs/heads/" + finalBranch, { method: "DELETE" });
+    finalBranchExists = false;
+  } else if (existingFile.content !== afterSource) {
+    throw new Error("Existing final repair branch has unexpected content.");
+  }
+}
+if (!finalBranchExists) {
+  await api("/repos/" + REPO + "/git/refs", {
+    method: "POST",
+    body: JSON.stringify({ ref: "refs/heads/" + finalBranch, sha: baseSha })
+  });
+  const commit = await api("/repos/" + REPO + "/contents/" + path, {
+    method: "PUT",
+    body: JSON.stringify({
+      message: "ECHO self-repair: promote independently tested " + winner.metadata.strategy + " candidate",
+      content: Buffer.from(afterSource, "utf8").toString("base64"),
+      sha: baseFile.sha,
+      branch: finalBranch
+    })
+  });
+  if (!/^[a-f0-9]{40}$/.test(commit?.commit?.sha || "")) throw new Error("Final repair commit SHA could not be verified.");
+}
 
 const finalPull = await api("/repos/" + REPO + "/pulls", {
   method: "POST",
