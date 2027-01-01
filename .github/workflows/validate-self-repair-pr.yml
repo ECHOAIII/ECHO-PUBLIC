@@ -80,11 +80,11 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: write
+      actions: read
     steps:
       - name: Recheck exact repair target and merge
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
           HEAD_BRANCH: ${{ github.head_ref }}
@@ -101,22 +101,26 @@ jobs:
           test "$(wc -l < /tmp/repair-files.txt | tr -d ' ')" = "1"
           test "$(cat /tmp/repair-files.txt)" = "src/brain/self-improvement-engine.mjs"
           gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
-          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
-      - name: Trigger gated production build and deployment
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --subject "[deploy-echo-api] ECHO self-repair"
+      - name: Wait for automatic production build and deployment
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          START_EPOCH="$(date -u +%s)"
-          gh workflow run build-dashboard-worker.yml --repo "$GITHUB_REPOSITORY" --ref cloudflare-dashboard-build -f deploy=true
+          MERGE_SHA="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json mergeCommit --jq '.mergeCommit.oid')"
+          if ! [[ "$MERGE_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "Could not verify the repair merge commit."
+            exit 1
+          fi
           RUN_ID=""
           for attempt in $(seq 1 30); do
-            RUN_ID="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-dashboard-worker.yml --branch cloudflare-dashboard-build --event workflow_dispatch --limit 5 --json databaseId,createdAt --jq "[.[] | select((.createdAt | fromdateiso8601) >= ${START_EPOCH})][0].databaseId // empty")"
+            RUN_ID="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-dashboard-worker.yml --branch cloudflare-dashboard-build --event push --limit 10 --json databaseId,headSha --jq "[.[] | select(.headSha == \"$MERGE_SHA\")][0].databaseId // empty")"
             if [ -n "$RUN_ID" ]; then break; fi
             sleep 2
           done
           if [ -z "$RUN_ID" ]; then
-            echo "Build/deployment run was not created."
+            echo "The deployment workflow was not triggered by the verified merge commit."
             exit 1
           fi
           gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status
