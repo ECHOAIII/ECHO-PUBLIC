@@ -82,7 +82,7 @@ export function buildOperationalSelfAssessment(events = []) {
 }
 
 export function appendOperationalSample(window, event, fields = {}) {
-  if (!Array.isArray(window) || typeof event !== "string") return window;
+  if (!Array.isArray(window) || !["stream_completed", "output_quality_repair", "stream_output_quality_repair"].includes(event)) return window;
   const sample = { event };
   for (const key of ["totalMs", "firstTokenMs", "attempted", "succeeded"]) {
     const value = fields[key];
