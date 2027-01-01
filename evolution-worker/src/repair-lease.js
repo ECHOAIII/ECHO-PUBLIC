@@ -158,7 +158,7 @@ export class RepairLeaseCoordinator {
           return { claimed: false, released: true };
         }
         if (await storage.get(key)) return { claimed: false, alreadyClaimed: true };
-        await storage.put(key, { claimedAt: Date.now() }, { expirationTtl: 30 * 24 * 60 * 60 });
+        await storage.put(key, { claimedAt: Date.now() }, { expirationTtl: 2 * 60 * 60 });
         return { claimed: true, alreadyClaimed: false };
       });
       return Response.json(result, { headers: { "cache-control": "no-store" } });
