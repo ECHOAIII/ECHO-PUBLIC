@@ -33,6 +33,9 @@ jobs:
       - name: Test self-improvement diagnostic protocol
         run: node scripts/test-self-improvement-engine.mjs
 
+      - name: Test rolling operational self-assessment
+        run: node scripts/test-operational-self-assessment.mjs
+
       - name: Test expanded self-repair patch allowlist
         run: node scripts/test-self-repair-patch-guard.mjs
 
