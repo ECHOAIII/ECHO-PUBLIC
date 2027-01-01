@@ -1,0 +1,219 @@
+name: Roll back a verified degraded ECHO release
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_active_commit:
+        description: Exact source commit currently reported by ECHO health
+        required: true
+        type: string
+      baseline_commit:
+        description: Previous instrumented deployment used as the baseline
+        required: true
+        type: string
+      regression_reason:
+        description: Evaluated regression category
+        required: true
+        type: string
+      baseline_attempts:
+        required: true
+        type: string
+      candidate_attempts:
+        required: true
+        type: string
+      baseline_failure_rate:
+        required: true
+        type: string
+      candidate_failure_rate:
+        required: true
+        type: string
+      baseline_p95_ms:
+        required: true
+        type: string
+      candidate_p95_ms:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+concurrency:
+  group: build-dashboard-worker-refs/heads/cloudflare-dashboard-build
+  cancel-in-progress: false
+
+jobs:
+  guarded-rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the current production source branch
+        uses: actions/checkout@v4
+        with:
+          ref: cloudflare-dashboard-build
+          fetch-depth: 0
+          token: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+
+      - name: Validate release identity and create an exact revert proposal
+        id: proposal
+        env:
+          GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+          EXPECTED_ACTIVE_COMMIT: ${{ inputs.expected_active_commit }}
+          BASELINE_COMMIT: ${{ inputs.baseline_commit }}
+          REGRESSION_REASON: ${{ inputs.regression_reason }}
+          BASELINE_ATTEMPTS: ${{ inputs.baseline_attempts }}
+          CANDIDATE_ATTEMPTS: ${{ inputs.candidate_attempts }}
+          BASELINE_FAILURE_RATE: ${{ inputs.baseline_failure_rate }}
+          CANDIDATE_FAILURE_RATE: ${{ inputs.candidate_failure_rate }}
+          BASELINE_P95_MS: ${{ inputs.baseline_p95_ms }}
+          CANDIDATE_P95_MS: ${{ inputs.candidate_p95_ms }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_ACTIVE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$BASELINE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$REGRESSION_REASON" =~ ^(generation_failure_rate_regression|response_latency_regression)$ ]]
+          [[ "$BASELINE_ATTEMPTS" =~ ^[0-9]+$ ]]
+          [[ "$CANDIDATE_ATTEMPTS" =~ ^[0-9]+$ ]]
+          [[ "$BASELINE_FAILURE_RATE" =~ ^[0-9]+(\.[0-9]+)?$ ]]
+          [[ "$CANDIDATE_FAILURE_RATE" =~ ^[0-9]+(\.[0-9]+)?$ ]]
+          [[ "$BASELINE_P95_MS" =~ ^[0-9]+$ ]]
+          [[ "$CANDIDATE_P95_MS" =~ ^[0-9]+$ ]]
+
+          HEALTH="$(curl --fail --silent --show-error --max-time 8 "https://echo-api.khaled-alsawey-77.workers.dev/health?rollback_guard=$(date +%s)")"
+          ACTIVE="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(h.buildCommit || "")' "$HEALTH")"
+          STATUS="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(h.status || "")' "$HEALTH")"
+          SERVICE="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(h.service || "")' "$HEALTH")"
+          if [[ "$SERVICE" != "ECHO" || "$STATUS" != "online" || "$ACTIVE" != "$EXPECTED_ACTIVE_COMMIT" ]]; then
+            echo "The release is no longer the exact active production build; refusing rollback."
+            exit 1
+          fi
+
+          git fetch --no-tags origin cloudflare-dashboard-build
+          BASE_SHA="$(git rev-parse origin/cloudflare-dashboard-build)"
+          git cat-file -e "$EXPECTED_ACTIVE_COMMIT^{commit}"
+          git cat-file -e "$BASELINE_COMMIT^{commit}"
+          git merge-base --is-ancestor "$EXPECTED_ACTIVE_COMMIT" "$BASE_SHA"
+          git merge-base --is-ancestor "$BASELINE_COMMIT" "$EXPECTED_ACTIVE_COMMIT"
+
+          TARGET_TITLE="$(git show -s --format=%s "$EXPECTED_ACTIVE_COMMIT")"
+          if [[ "$TARGET_TITLE" != *"[deploy-echo-api]"* ]]; then
+            echo "Target commit is not a marked production deployment commit."
+            exit 1
+          fi
+
+          git show -s --format=%s "$BASELINE_COMMIT" | grep -Fq "[deploy-echo-api]"
+          BRANCH="echo-auto-rollback/${EXPECTED_ACTIVE_COMMIT:0:12}"
+          EXISTING="$(gh pr list --repo "$GITHUB_REPOSITORY" --base cloudflare-dashboard-build --head "$BRANCH" --state open --json url --jq '.[0].url // ""')"
+          if [[ -n "$EXISTING" ]]; then
+            echo "An identical rollback proposal is already open: $EXISTING"
+            echo "url=$EXISTING" >> "$GITHUB_OUTPUT"
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git checkout -b "$BRANCH" "$BASE_SHA"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" revert --no-edit "$EXPECTED_ACTIVE_COMMIT"
+
+          git diff --check "$BASE_SHA"...HEAD
+          mapfile -t ORIGINAL_FILES < <(git diff-tree --no-commit-id --name-only -r "$EXPECTED_ACTIVE_COMMIT" | sort)
+          mapfile -t REVERTED_FILES < <(git diff --name-only "$BASE_SHA"...HEAD | sort)
+          if [[ "${#ORIGINAL_FILES[@]}" -eq 0 || "${#ORIGINAL_FILES[@]}" -ne "${#REVERTED_FILES[@]}" ]]; then
+            echo "The revert does not match the target deployment's changed-file set."
+            exit 1
+          fi
+          for i in "${!ORIGINAL_FILES[@]}"; do
+            [[ "${ORIGINAL_FILES[$i]}" == "${REVERTED_FILES[$i]}" ]]
+            FILE="${ORIGINAL_FILES[$i]}"
+            case "$FILE" in
+              *.sql|*migration*|*schema*|*database*|*d1*|*secret*|*credential*|wrangler.*|*/wrangler.*|.github/workflows/*|package-lock.json)
+                echo "Refusing automatic rollback that touches protected data/configuration path: $FILE"
+                exit 1
+                ;;
+            esac
+          done
+
+          git push origin "$BRANCH"
+          TITLE="[deploy-echo-api] Automatic rollback of degraded release ${EXPECTED_ACTIVE_COMMIT:0:12}"
+          BODY="$(cat <<EOF
+          ECHO's deployment canary observed the same regression in two consecutive checks with sufficient traffic.
+
+          - Target active release: `$EXPECTED_ACTIVE_COMMIT`
+          - Previous instrumented baseline: `$BASELINE_COMMIT`
+          - Regression: `$REGRESSION_REASON`
+          - Baseline attempts: $BASELINE_ATTEMPTS
+          - Candidate attempts: $CANDIDATE_ATTEMPTS
+          - Baseline failure rate: $BASELINE_FAILURE_RATE
+          - Candidate failure rate: $CANDIDATE_FAILURE_RATE
+          - Baseline P95: $BASELINE_P95_MS ms
+          - Candidate P95: $CANDIDATE_P95_MS ms
+
+          This PR is an exact Git revert of the deployed commit, limited to its original changed-file set. Protected database, migration, secret, workflow, and Wrangler configuration paths are rejected.
+
+          The rollback will merge only after PR checks pass, the base branch remains unchanged, and the live ECHO health endpoint still reports the exact target commit as active.
+          EOF
+          )"
+          URL="$(gh pr create --repo "$GITHUB_REPOSITORY" --base cloudflare-dashboard-build --head "$BRANCH" --title "$TITLE" --body "$BODY")"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "created=true" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for isolated rollback validation
+        if: steps.proposal.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+          PR_URL: ${{ steps.proposal.outputs.url }}
+        run: |
+          set -euo pipefail
+          timeout 18m gh pr checks "$PR_URL" --repo "$GITHUB_REPOSITORY" --watch --fail-fast
+
+      - name: Recheck the exact live release and unchanged base before merge
+        if: steps.proposal.outputs.created == 'true'
+        env:
+          EXPECTED_ACTIVE_COMMIT: ${{ inputs.expected_active_commit }}
+          PR_URL: ${{ steps.proposal.outputs.url }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin cloudflare-dashboard-build
+          CURRENT_BASE="$(git rev-parse origin/cloudflare-dashboard-build)"
+          PR_BASE="$(gh pr view "$PR_URL" --repo "$GITHUB_REPOSITORY" --json baseRefOid --jq '.baseRefOid')"
+          if [[ "$CURRENT_BASE" != "$PR_BASE" ]]; then
+            echo "Production source branch changed during validation; refusing stale rollback."
+            exit 1
+          fi
+          HEALTH="$(curl --fail --silent --show-error --max-time 8 "https://echo-api.khaled-alsawey-77.workers.dev/health?rollback_merge_guard=$(date +%s)")"
+          ACTIVE="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(h.buildCommit || "")' "$HEALTH")"
+          STATUS="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(h.status || "")' "$HEALTH")"
+          if [[ "$STATUS" != "online" || "$ACTIVE" != "$EXPECTED_ACTIVE_COMMIT" ]]; then
+            echo "Live deployment changed during validation; refusing merge."
+            exit 1
+          fi
+
+      - name: Merge the validated rollback proposal
+        if: steps.proposal.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+          PR_URL: ${{ steps.proposal.outputs.url }}
+        run: gh pr merge "$PR_URL" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+
+      - name: Verify the rollback deployment by exact source commit
+        if: steps.proposal.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+          PR_URL: ${{ steps.proposal.outputs.url }}
+        run: |
+          set -euo pipefail
+          MERGE_SHA="$(gh pr view "$PR_URL" --repo "$GITHUB_REPOSITORY" --json mergeCommit --jq '.mergeCommit.oid')"
+          [[ "$MERGE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          for attempt in $(seq 1 40); do
+            HEALTH="$(curl --fail --silent --show-error --max-time 8 "https://echo-api.khaled-alsawey-77.workers.dev/health?rollback_verify=$(date +%s)_$attempt")"
+            ACTIVE="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(h.buildCommit || "")' "$HEALTH")"
+            STATUS="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(h.status || "")' "$HEALTH")"
+            EVOLUTION="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(String(h.evolutionHealth?.reachable === true))' "$HEALTH")"
+            if [[ "$STATUS" == "online" && "$ACTIVE" == "$MERGE_SHA" && "$EVOLUTION" == "true" ]]; then
+              echo "Verified rollback deployment $MERGE_SHA is online and Evolution is reachable."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Rollback merge completed, but exact deployed commit could not be verified."
+          exit 1
