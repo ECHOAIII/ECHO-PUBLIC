@@ -77,15 +77,20 @@ export class RepairLeaseCoordinator {
       const allowedStatuses = new Set(["completed", "skipped", "failed"]);
       const allowedStages = new Set(["startup", "primary_health", "github_release_alignment",
         "load_operational_metrics", "record_canary_assessment", "rollback_preflight", "rollback_dispatch"]);
-      const allowedReasons = new Set(["preconditions_not_met", "health_unavailable", "release_not_identified",
-        "branch_not_aligned", "baseline_unavailable", "insufficient_release_window",
-        "insufficient_samples", "healthy", "inconclusive", "regression_suspected", "monitor_error"]);
+      const allowedReasons = new Set(["preconditions_not_met", "github_token_missing",
+        "repair_leases_binding_missing", "health_unavailable", "health_timeout",
+        "health_network_error", "health_invalid_json", "health_identity_mismatch",
+        "health_commit_missing", "release_not_identified", "branch_not_aligned",
+        "baseline_unavailable", "insufficient_release_window", "insufficient_samples",
+        "healthy", "inconclusive", "regression_suspected", "monitor_error"]);
+      const validReason = value => allowedReasons.has(value) ||
+        (typeof value === "string" && /^health_http_[1-5]\\d{2}$/.test(value));
       const validSha = value => value === undefined || (typeof value === "string" && /^[a-f0-9]{40}$/.test(value));
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           Object.keys(body).some(key => !["status", "stage", "reason", "timestamp", "activeCommit",
             "baselineCommit", "baselineAttempts", "candidateAttempts"].includes(key)) ||
           !allowedStatuses.has(body.status) || !allowedStages.has(body.stage) ||
-          !allowedReasons.has(body.reason) || !Number.isSafeInteger(body.timestamp) ||
+          !validReason(body.reason) || !Number.isSafeInteger(body.timestamp) ||
           body.timestamp > Date.now() + 5 * 60 * 1000 || body.timestamp < Date.now() - 10 * 60 * 1000 ||
           !validSha(body.activeCommit) || !validSha(body.baselineCommit) ||
           (body.baselineAttempts !== undefined && (!Number.isSafeInteger(body.baselineAttempts) || body.baselineAttempts < 0)) ||
