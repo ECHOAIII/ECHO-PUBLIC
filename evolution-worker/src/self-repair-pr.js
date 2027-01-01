@@ -125,10 +125,16 @@ async function recoverOrphanedRepair(env, branch) {
   let suffix = 0;
   while (suffix < beforeSource.length - prefix && suffix < afterSource.length - prefix &&
       beforeSource[beforeSource.length - 1 - suffix] === afterSource[afterSource.length - 1 - suffix]) suffix++;
+  const beforeStart = beforeSource.lastIndexOf("\\n", Math.max(0, prefix - 1)) + 1;
+  const afterStart = afterSource.lastIndexOf("\\n", Math.max(0, prefix - 1)) + 1;
+  let beforeEnd = beforeSource.indexOf("\\n", prefix);
+  let afterEnd = afterSource.indexOf("\\n", prefix);
+  beforeEnd = beforeEnd < 0 ? beforeSource.length : beforeEnd + 1;
+  afterEnd = afterEnd < 0 ? afterSource.length : afterEnd + 1;
   const edit = validateSelfRepairEdit({
     path: TARGET_PATH,
-    before: beforeSource.slice(prefix, beforeSource.length - suffix),
-    after: afterSource.slice(prefix, afterSource.length - suffix),
+    before: beforeSource.slice(beforeStart, beforeEnd),
+    after: afterSource.slice(afterStart, afterEnd),
     reason: "Recovered a previously validated repair commit after interrupted PR creation."
   }, beforeSource);
   if (edit.updated !== afterSource) {
