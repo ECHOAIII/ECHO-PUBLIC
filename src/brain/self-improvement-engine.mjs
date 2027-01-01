@@ -98,7 +98,7 @@ export function toEvolutionDiagnostic(plan) {
       delivery:"autonomous_merge_after_checks",
       allowedPaths:["src/brain/**/*.mjs","src/brain/**/*.js"],
       deniedPaths:["worker-cloudflare-editor.js",".github/**","wrangler*","dist/**","**/*database*","**/*migration*","**/*schema*","**/*task-store*","**/*entity-lifecycle*","src/brain/self-improvement-engine.mjs","src/brain/self-repair-patch-guard.mjs","src/brain/task-runtime.js","src/brain/initiative-engine.mjs","src/brain/execution-orchestrator.mjs"],
-      limits:{maxFiles:12,maxDiffBytes:81920,maxChangedLines:1200},
+      limits:{maxFiles:1,maxDiffBytes:81920,maxChangedLines:1200},
       requiredChecks:["test-self-repair-patch-guard","all_project_tests","worker_build"],
       autoMerge:true,
       autoDeploy:true,
