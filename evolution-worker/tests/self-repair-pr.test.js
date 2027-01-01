@@ -69,6 +69,28 @@ function diagnostic(overrides = {}) {
 
 test("routes incidents only to the matching approved brain modules", () => {
   assert.equal(selectRepairTarget(diagnostic()), "src/brain/orchestrator.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/academic" })), "src/brain/academic-hybrid.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/islamic" })), "src/brain/islamic-fifty-hybrids.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/egyptian" })), "src/brain/egyptian-fifty-hybrids.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/correction" })), "src/brain/egyptian-correction-eighty.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/proofread" })), "src/brain/multilingual-proofreading-fifty.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/conversation" })), "src/brain/conversation-context-hybrid.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/dialogue" })), "src/brain/dialogue-flow-hybrid.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/entity" })), "src/brain/hybrid-entity.mjs");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/human" })), "src/brain/human-hybrid.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/personality" })), "src/brain/personality.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/tone" })), "src/brain/tone-pragmatics-hybrid.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/response-quality" })), "src/brain/assistant-output-quality.mjs");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/response-edit" })), "src/brain/response-editing-hybrid.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/response-policy" })), "src/brain/response-policy.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/response-style" })), "src/brain/five-response-hybrids.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/phrasing" })), "src/brain/natural-phrasing-hybrid.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/search" })), "src/brain/evidence-trust.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/image" })), "src/brain/domain-hybrid-system.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/calculator" })), "src/brain/calculator.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/arabic" })), "src/brain/output-language-integrity.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/model" })), "src/brain/capability-router.js");
+  assert.equal(selectRepairTarget(diagnostic({ route: "/api/agent" })), "src/brain/agent-orchestrator.js");
   assert.equal(selectRepairTarget(diagnostic({ route: "/api/files/upload" })), "src/brain/message-understanding.mjs");
   assert.equal(selectRepairTarget(diagnostic({ route: "/api/voice" })), "src/brain/adaptive-hybrid-stack.js");
   assert.equal(selectRepairTarget(diagnostic({ category: "provider_capacity" })), "src/brain/capability-router.js");
