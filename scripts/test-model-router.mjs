@@ -343,9 +343,9 @@ assert.ok(workerSource.includes("rankCapabilityModels(MODEL_REGISTRY, taskTags, 
 assert.ok(workerSource.includes('function emitOperationalMetric(event, fields = {})'), "Structured operational telemetry helper is required.");
 assert.ok(workerSource.includes('"ECHO_METRIC " + JSON.stringify(metric)'), "Telemetry must use a stable searchable log prefix.");
 assert.ok(workerSource.includes('emitOperationalMetric("chat_context_ready"'), "Context-stage metrics are required.");
-assert.ok(workerSource.includes('emitOperationalMetric("generation_completed"'), "Generation success metrics are required.");
-assert.ok(workerSource.includes('emitOperationalMetric("generation_failed"'), "Generation failure metrics are required.");
-assert.ok(workerSource.includes('emitOperationalMetric("stream_completed"'), "Streaming completion metrics are required.");
+assert.ok(workerSource.includes('emitOperationalMetricWithContext("generation_completed"'), "Generation success metrics are required.");
+assert.ok(workerSource.includes('emitOperationalMetricWithContext("generation_failed"'), "Generation failure metrics are required.");
+assert.ok(workerSource.includes('emitOperationalMetricWithContext("stream_completed"'), "Streaming completion metrics are required.");
 assert.ok(workerSource.includes('firstTokenEndToEndMs=Date.now()-requestStartedAt'), "Streaming first-token timing must include provider setup.");
 assert.ok(workerSource.includes('selectedModel'), "Telemetry must identify the model that actually answered.");
 assert.ok(workerSource.includes('fallbackCount: Math.max(0, modelAttempts - 1)'), "Telemetry must expose model fallback count.");

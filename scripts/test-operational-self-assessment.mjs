@@ -91,12 +91,14 @@ const safeMetric = sanitizeOperationalMetricFields({
   prompt: "private prompt",
   errorMessage: "private error text",
   totalMs: 1234,
+  durationMs: 456,
   voiceMode: true,
   model: "@cf/example/model",
   issues: ["joined_arabic_words", "PRIVATE ERROR MESSAGE"]
 });
 assert.deepEqual(safeMetric, {
   totalMs: 1234,
+  durationMs: 456,
   voiceMode: true,
   model: "@cf/example/model",
   issues: ["joined_arabic_words"]

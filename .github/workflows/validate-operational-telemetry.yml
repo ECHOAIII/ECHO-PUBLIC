@@ -1,0 +1,56 @@
+name: Validate ECHO persistent operational telemetry
+
+on:
+  pull_request:
+    branches:
+      - cloudflare-dashboard-build
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: echo-operational-telemetry-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.head_ref, 'echo-operational-metrics')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout proposed telemetry changes without write credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Worker build test dependency without lifecycle scripts
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @aws-sdk/client-s3@3.800.0
+
+      - name: Test privacy-safe operational assessment
+        run: node scripts/test-operational-self-assessment.mjs
+
+      - name: Test persistent telemetry payload privacy and validation
+        run: node scripts/test-operational-telemetry.mjs
+
+      - name: Test model router regression suite
+        run: node scripts/test-model-router.mjs
+
+      - name: Check Worker syntax
+        run: node --check worker-cloudflare-editor.js
+
+      - name: Build Worker bundle without deployment
+        run: node scripts/build-worker.mjs
