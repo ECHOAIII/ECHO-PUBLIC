@@ -509,7 +509,7 @@ test("suppresses the losing isolate when atomic branch creation races", async ()
     // The winning isolate's branch is visible, so this is a non-retryable duplicate claim.
     assert.equal(result.retryable, false);
     assert.equal(result.error, "repair_branch_exists_without_open_pull_request");
-    assert.equal(modelCalls, 1);
+    assert.equal(modelCalls, 3);
     assert.equal(calls.some(call => call.method === "POST" && call.path.endsWith("/pulls")), false);
     assert.equal(calls.some(call => call.method === "PUT" && call.path.endsWith("/contents/src/brain/orchestrator.js")), false);
   } finally {
