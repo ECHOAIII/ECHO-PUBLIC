@@ -45,7 +45,7 @@ export function isProductionBranchAlignedWithActiveRelease(commits, activeIndex)
       activeIndex < 0 || activeIndex >= commits.length) return false;
   return commits.slice(0, activeIndex).every(item =>
     typeof item?.commit?.message === "string" &&
-    item.commit.message.trim().split("\\n")[0] === "Build Cloudflare Dashboard Worker"
+    item.commit.message.trim().split("\n")[0] === "Build Cloudflare Dashboard Worker"
   );
 }
 
