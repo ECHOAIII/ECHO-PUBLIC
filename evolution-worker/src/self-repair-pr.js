@@ -100,19 +100,93 @@ async function deterministicRepairBranch(diagnostic, incidentKey) {
   return BRANCH_PREFIX + "incident-" + suffix;
 }
 
+async function recoverOrphanedRepair(env, branch) {
+  const comparison = await github(env, "/repos/" + REPO + "/compare/" +
+    encodeURIComponent(BASE_BRANCH) + "..." + encodeURIComponent(branch));
+  const files = Array.isArray(comparison.files) ? comparison.files : [];
+  if (comparison.status !== "ahead" || comparison.total_commits !== 1 ||
+      files.length !== 1 || files[0]?.filename !== TARGET_PATH ||
+      files[0]?.status !== "modified") {
+    return { accepted: false, suppressed: true,
+      error: "orphaned_repair_branch_failed_recovery_validation", branch, retryable: false };
+  }
+  const read = async ref => {
+    const file = await github(env, "/repos/" + REPO + "/contents/" + TARGET_PATH +
+      "?ref=" + encodeURIComponent(ref));
+    if (file?.type !== "file" || typeof file.content !== "string") {
+      throw new Error("Recovery source unavailable.");
+    }
+    return decodeBase64Utf8(file.content);
+  };
+  const [beforeSource, afterSource] = await Promise.all([read(BASE_BRANCH), read(branch)]);
+  let prefix = 0;
+  while (prefix < beforeSource.length && prefix < afterSource.length &&
+      beforeSource[prefix] === afterSource[prefix]) prefix++;
+  let suffix = 0;
+  while (suffix < beforeSource.length - prefix && suffix < afterSource.length - prefix &&
+      beforeSource[beforeSource.length - 1 - suffix] === afterSource[afterSource.length - 1 - suffix]) suffix++;
+  const beforeStart = beforeSource.lastIndexOf("\\n", Math.max(0, prefix - 1)) + 1;
+  const afterStart = afterSource.lastIndexOf("\\n", Math.max(0, prefix - 1)) + 1;
+  let beforeEnd = beforeSource.indexOf("\\n", prefix);
+  let afterEnd = afterSource.indexOf("\\n", prefix);
+  beforeEnd = beforeEnd < 0 ? beforeSource.length : beforeEnd + 1;
+  afterEnd = afterEnd < 0 ? afterSource.length : afterEnd + 1;
+  const edit = validateSelfRepairEdit({
+    path: TARGET_PATH,
+    before: beforeSource.slice(beforeStart, beforeEnd),
+    after: afterSource.slice(afterStart, afterEnd),
+    reason: "Recovered a previously validated repair commit after interrupted PR creation."
+  }, beforeSource);
+  if (edit.updated !== afterSource) {
+    return { accepted: false, suppressed: true,
+      error: "orphaned_repair_branch_content_mismatch", branch, retryable: false };
+  }
+  try {
+    const pull = await github(env, "/repos/" + REPO + "/pulls", {
+      method: "POST",
+      body: JSON.stringify({
+        title: "[ECHO Self-Repair] Recovered interrupted proposal",
+        head: branch, base: BASE_BRANCH, draft: true, maintainer_can_modify: false,
+        body: "Recovered interrupted proposal. Exactly one commit and one allowlisted file were revalidated. Draft only; no auto-merge, deployment, database, or secret changes. Symptom resolution remains unverified."
+      })
+    });
+    return {
+      accepted: true, recovered: true, mode: "draft_pull_request",
+      repository: REPO, branch, baseBranch: BASE_BRANCH,
+      pullRequestNumber: pull.number, pullRequestUrl: pull.html_url,
+      commitSha: comparison.head_commit?.sha || null, changedFile: TARGET_PATH,
+      checks: "pending", autoMerge: false, autoDeploy: false,
+      databaseChangesAllowed: false, symptomResolution: "not_measured"
+    };
+  } catch (error) {
+    if (/GitHub API 422:/.test(String(error?.message || error))) {
+      const raced = await findOpenRepairPull(env, branch);
+      if (raced) return existingPullResult(raced, branch);
+      return { accepted: false, suppressed: true,
+        error: "orphan_recovery_pr_creation_raced", branch, retryable: true };
+    }
+    throw error;
+  }
+}
+
 async function inspectExistingRepair(env, branch) {
   const pull = await findOpenRepairPull(env, branch);
   if (pull) return existingPullResult(pull, branch);
-
   try {
-    await github(env, "/repos/" + REPO + "/git/ref/heads/" + encodeURIComponent(branch));
-    return {
-      accepted: false,
-      suppressed: true,
-      error: "repair_branch_exists_without_open_pull_request",
-      branch,
-      retryable: false
-    };
+    const ref = await github(env, "/repos/" + REPO + "/git/ref/heads/" + encodeURIComponent(branch));
+    const branchSha = ref?.object?.sha;
+    if (typeof branchSha !== "string" || !/^[a-f0-9]{40}$/.test(branchSha)) {
+      throw new Error("Existing repair branch SHA could not be verified.");
+    }
+    const baseRef = await github(env, "/repos/" + REPO + "/git/ref/heads/" + BASE_BRANCH);
+    if (branchSha === baseRef?.object?.sha) {
+      return {
+        accepted: false, suppressed: true,
+        error: "repair_branch_exists_without_open_pull_request",
+        branch, retryable: false
+      };
+    }
+    return await recoverOrphanedRepair(env, branch);
   } catch (error) {
     if (/GitHub API 404:/.test(String(error?.message || error))) return null;
     throw error;
@@ -418,3 +492,5 @@ export async function getSelfRepairPullRequestStatus(env, pullRequestNumber) {
     autoDeploy: false
   };
 }
+
+// Orphan recovery is implemented in the following isolated change set.
