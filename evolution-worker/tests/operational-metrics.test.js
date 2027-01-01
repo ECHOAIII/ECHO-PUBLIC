@@ -26,7 +26,7 @@ function metric(overrides = {}) {
     buildCommit: "b".repeat(40),
     version: "12.52",
     event: "stream_completed",
-    timestamp: 1_800_000_000_000,
+    timestamp: Date.now(),
     totalMs: 1400,
     firstTokenEndToEndMs: 350,
     ...overrides
