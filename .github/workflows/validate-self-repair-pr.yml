@@ -66,3 +66,61 @@ jobs:
 
       - name: Build Worker bundle without deployment
         run: node scripts/build-worker.mjs
+
+  merge-and-deploy:
+    name: Merge validated repair and deploy ECHO
+    needs: validate-repair
+    if: >-
+      needs.validate-repair.result == 'success' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'cloudflare-dashboard-build' &&
+      startsWith(github.head_ref, 'echo-self-repair/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    steps:
+      - name: Recheck exact repair target and merge
+        env:
+          GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          test "$BASE_BRANCH" = "cloudflare-dashboard-build"
+          case "$HEAD_BRANCH" in echo-self-repair/*) ;; *) echo "Unexpected repair branch."; exit 1 ;; esac
+          PR_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          test "$(printf '%s' "$PR_JSON" | jq -r '.state')" = "open"
+          test "$(printf '%s' "$PR_JSON" | jq -r '.head.repo.full_name')" = "$GITHUB_REPOSITORY"
+          test "$(printf '%s' "$PR_JSON" | jq -r '.base.ref')" = "$BASE_BRANCH"
+          test "$(printf '%s' "$PR_JSON" | jq -r '.head.ref')" = "$HEAD_BRANCH"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > /tmp/repair-files.txt
+          test "$(wc -l < /tmp/repair-files.txt | tr -d ' ')" = "1"
+          test "$(cat /tmp/repair-files.txt)" = "src/brain/self-improvement-engine.mjs"
+          gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --subject "[deploy-echo-api] ECHO self-repair"
+      - name: Wait for automatic production build and deployment
+        env:
+          GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          MERGE_SHA="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json mergeCommit --jq '.mergeCommit.oid')"
+          if ! [[ "$MERGE_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "Could not verify the repair merge commit."
+            exit 1
+          fi
+          RUN_ID=""
+          for attempt in $(seq 1 30); do
+            RUN_ID="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-dashboard-worker.yml --branch cloudflare-dashboard-build --event push --limit 10 --json databaseId,headSha --jq "[.[] | select(.headSha == \"$MERGE_SHA\")][0].databaseId // empty")"
+            if [ -n "$RUN_ID" ]; then break; fi
+            sleep 2
+          done
+          if [ -z "$RUN_ID" ]; then
+            echo "The deployment workflow was not triggered by the verified merge commit."
+            exit 1
+          fi
+          gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status

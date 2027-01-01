@@ -8,8 +8,8 @@ const good = validateSelfRepairPatch({
 });
 assert.equal(good.ok,true);
 assert.equal(good.databaseChangesAllowed,false);
-assert.equal(good.autoMergeAllowed,false);
-assert.equal(good.productionDeployAllowed,false);
+assert.equal(good.autoMergeAfterRequiredChecksAllowed,true);
+assert.equal(good.productionDeployAfterMergeAllowed,true);
 
 for (const path of [
  "worker-cloudflare-editor.js",

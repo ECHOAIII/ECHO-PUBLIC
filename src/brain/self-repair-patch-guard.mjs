@@ -50,7 +50,7 @@ export function validateSelfRepairPatch({ branch, files = [], diff = "" } = {}) 
     changedLines,
     limits: { maxFiles: MAX_FILES, maxDiffBytes: MAX_DIFF_BYTES, maxChangedLines: MAX_CHANGED_LINES },
     databaseChangesAllowed: false,
-    autoMergeAllowed: false,
-    productionDeployAllowed: false
+    autoMergeAfterRequiredChecksAllowed: true,
+    productionDeployAfterMergeAllowed: true
   };
 }
