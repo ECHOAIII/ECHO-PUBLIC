@@ -273,6 +273,8 @@ async function runOperationalCanary(env) {
     const activeIndex = commits.findIndex(item => item?.sha === activeCommit);
     if (activeIndex < 0) return;
     const active = commits[activeIndex];
+    const expectedBranchHead = commits[0]?.sha;
+    if (!/^[a-f0-9]{40}$/.test(expectedBranchHead || "")) return;
     const previous = commits.slice(activeIndex + 1).find(item =>
       typeof item?.commit?.message === "string" &&
       item.commit.message.includes("[deploy-echo-api]"));
@@ -348,6 +350,7 @@ async function runOperationalCanary(env) {
           ref: "main",
           inputs: {
             expected_active_commit: activeCommit,
+            expected_branch_head: expectedBranchHead,
             baseline_commit: previous.sha,
             regression_reason: assessment.reason,
             baseline_attempts: String(assessment.baselineAttempts),
