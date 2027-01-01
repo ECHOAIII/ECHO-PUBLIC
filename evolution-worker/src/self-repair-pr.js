@@ -50,6 +50,75 @@ async function github(env, path, options = {}) {
   return data;
 }
 
+function existingPullResult(pull, branch) {
+  return {
+    accepted: true,
+    alreadyExists: true,
+    mode: "draft_pull_request",
+    repository: REPO,
+    branch,
+    baseBranch: BASE_BRANCH,
+    pullRequestNumber: pull.number,
+    pullRequestUrl: pull.html_url,
+    commitSha: pull.head?.sha || null,
+    checks: "pending",
+    autoMerge: false,
+    autoDeploy: false,
+    databaseChangesAllowed: false,
+    symptomResolution: "not_measured"
+  };
+}
+
+async function findOpenRepairPull(env, branch) {
+  const query = new URLSearchParams({
+    state: "open",
+    head: REPO.split("/")[0] + ":" + branch,
+    base: BASE_BRANCH,
+    per_page: "10"
+  });
+  const pulls = await github(env, "/repos/" + REPO + "/pulls?" + query.toString());
+  if (!Array.isArray(pulls)) return null;
+  return pulls.find(pull =>
+    pull?.head?.ref === branch &&
+    pull?.head?.repo?.full_name === REPO &&
+    pull?.base?.ref === BASE_BRANCH &&
+    pull?.base?.repo?.full_name === REPO &&
+    Number.isInteger(pull.number) &&
+    typeof pull.html_url === "string"
+  ) || null;
+}
+
+async function deterministicRepairBranch(diagnostic, incidentKey) {
+  const stableInput = typeof incidentKey === "string" && /^inc_[a-f0-9]{20}$/.test(incidentKey)
+    ? incidentKey
+    : JSON.stringify(diagnostic);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(stableInput));
+  const suffix = [...new Uint8Array(digest)]
+    .slice(0, 10)
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return BRANCH_PREFIX + "incident-" + suffix;
+}
+
+async function inspectExistingRepair(env, branch) {
+  const pull = await findOpenRepairPull(env, branch);
+  if (pull) return existingPullResult(pull, branch);
+
+  try {
+    await github(env, "/repos/" + REPO + "/git/ref/heads/" + encodeURIComponent(branch));
+    return {
+      accepted: false,
+      suppressed: true,
+      error: "repair_branch_exists_without_open_pull_request",
+      branch,
+      retryable: false
+    };
+  } catch (error) {
+    if (/GitHub API 404:/.test(String(error?.message || error))) return null;
+    throw error;
+  }
+}
+
 function parseModelObject(raw) {
   const text = String(raw || "").trim()
     .replace(/^\x60{3}(?:json)?\s*/i, "")
@@ -158,6 +227,12 @@ export async function createSelfRepairPullRequest(env, input) {
   if (!checked.ok) return { accepted: false, error: checked.error };
   if (!env.GITHUB_TOKEN) return { accepted: false, error: "github_automation_not_configured" };
 
+  // A deterministic branch is a GitHub-backed cross-isolate claim for this incident.
+  // Git ref creation is atomic: only one isolate can create this incident branch.
+  const branch = await deterministicRepairBranch(checked.diagnostic, input?.incidentKey);
+  const existing = await inspectExistingRepair(env, branch);
+  if (existing) return existing;
+
   const sourceFile = await github(env,
     "/repos/" + REPO + "/contents/" + TARGET_PATH + "?ref=" + BASE_BRANCH);
   if (sourceFile.type !== "file" || !sourceFile.content || !sourceFile.sha) {
@@ -198,15 +273,29 @@ export async function createSelfRepairPullRequest(env, input) {
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
     throw new Error("Base branch SHA could not be verified.");
   }
-  const suffix = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-  const branch = BRANCH_PREFIX + Date.now().toString(36) + "-" + suffix;
   let branchCreated = false;
   try {
-    await github(env, "/repos/" + REPO + "/git/refs", {
-      method: "POST",
-      body: JSON.stringify({ ref: "refs/heads/" + branch, sha: baseSha })
-    });
-    branchCreated = true;
+    try {
+      await github(env, "/repos/" + REPO + "/git/refs", {
+        method: "POST",
+        body: JSON.stringify({ ref: "refs/heads/" + branch, sha: baseSha })
+      });
+      branchCreated = true;
+    } catch (error) {
+      // Another isolate may have won the atomic ref-creation race.
+      if (/GitHub API 422:/.test(String(error?.message || error))) {
+        const raced = await inspectExistingRepair(env, branch);
+        if (raced) return raced;
+        return {
+          accepted: false,
+          suppressed: true,
+          error: "repair_branch_claimed_by_concurrent_attempt",
+          branch,
+          retryable: true
+        };
+      }
+      throw error;
+    }
 
     const commit = await github(env, "/repos/" + REPO + "/contents/" + TARGET_PATH, {
       method: "PUT",
