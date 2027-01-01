@@ -3132,6 +3132,7 @@ function sanitizeOperationalMetricFields(fields = {}) {
   const safe = {};
   for (const key of [
     "totalMs",
+    "durationMs",
     "firstTokenMs",
     "firstTokenEndToEndMs",
     "requestTotalMs",
@@ -3153,6 +3154,39 @@ function sanitizeOperationalMetricFields(fields = {}) {
     safe.issues = fields.issues.filter((value) => typeof value === "string" && /^[a-z0-9_]{1,64}$/i.test(value)).slice(0, 8);
   }
   return safe;
+}
+
+// src/brain/operational-telemetry.mjs
+var ALLOWED_EVENTS = /* @__PURE__ */ new Set([
+  "generation_completed",
+  "generation_failed",
+  "stream_completed",
+  "stream_failed"
+]);
+function boundedLatency(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 3e5 ? value : null;
+}
+function createOperationalMetricPayload(input = {}) {
+  const { buildCommit, version, event, timestamp, eventId } = input;
+  if (typeof buildCommit !== "string" || !/^[a-f0-9]{40}$/.test(buildCommit)) return null;
+  if (typeof version !== "string" || !/^[0-9A-Za-z._-]{1,40}$/.test(version)) return null;
+  if (!ALLOWED_EVENTS.has(event)) return null;
+  if (typeof eventId !== "string" || !/^[a-f0-9]{32}$/.test(eventId)) return null;
+  if (!Number.isSafeInteger(timestamp) || timestamp < 0) return null;
+  const fields = input.fields && typeof input.fields === "object" && !Array.isArray(input.fields) ? input.fields : {};
+  const payload = { eventId, buildCommit, version, event, timestamp };
+  if (event.startsWith("stream_")) {
+    const totalMs = boundedLatency(fields.totalMs);
+    if (totalMs === null) return null;
+    payload.totalMs = totalMs;
+    const firstTokenEndToEndMs = boundedLatency(fields.firstTokenEndToEndMs);
+    if (firstTokenEndToEndMs !== null) payload.firstTokenEndToEndMs = firstTokenEndToEndMs;
+  } else {
+    const durationMs = boundedLatency(fields.durationMs);
+    if (durationMs === null) return null;
+    payload.durationMs = durationMs;
+  }
+  return payload;
 }
 
 // src/brain/agent-orchestrator.js
@@ -6569,6 +6603,7 @@ var GEMINI_MODEL = "gemini-3.8-flash";
 var GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
 var GEMINI_LIVE_MODEL = "gemini-live-1";
 var VERSION = "12.51";
+var BUILD_COMMIT = "f314730becc09b26792c1e2fa40c68e9d79c0377";
 function fetchEvolution(env, targetUrl, init = {}) {
   const target = new URL(targetUrl);
   if (env.EVOLUTION && typeof env.EVOLUTION.fetch === "function") {
@@ -8053,6 +8088,39 @@ function classifyModelGenerationFailure({ candidateCount = 0, quotaExhausted = f
 }
 var operationalAssessmentWindow = [];
 var operationalAttemptCount = 0;
+function queuePersistentOperationalMetric(env, ctx, event, fields = {}) {
+  if (!ctx || typeof ctx.waitUntil !== "function" || typeof env?.EVOLUTION_REPORT_URL !== "string" || typeof env?.EVOLUTION_INGEST_SECRET !== "string" || new TextEncoder().encode(env.EVOLUTION_INGEST_SECRET).length < 32) return;
+  const payload = createOperationalMetricPayload({
+    buildCommit: BUILD_COMMIT,
+    version: VERSION,
+    event,
+    eventId: crypto.randomUUID().replaceAll("-", ""),
+    timestamp: Date.now(),
+    fields
+  });
+  if (!payload) return;
+  const rawBody = JSON.stringify(payload);
+  const timestamp = String(Math.floor(Date.now() / 1e3));
+  const task = (async () => {
+    const signatureBytes = await sessionHmac(timestamp + "." + rawBody, env.EVOLUTION_INGEST_SECRET);
+    const signature = Array.from(signatureBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const endpoint = new URL("/metrics/ingest", env.EVOLUTION_REPORT_URL).toString();
+    const response = await fetchEvolution(env, endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Echo-Timestamp": timestamp,
+        "X-Echo-Signature": signature
+      },
+      body: rawBody,
+      signal: AbortSignal.timeout(1800)
+    });
+    if (!response.ok) console.warn("ECHO operational telemetry delivery failed:", response.status);
+  })().catch((error) => {
+    console.warn("ECHO operational telemetry delivery unavailable:", String(error?.name || "network_error"));
+  });
+  ctx.waitUntil(task);
+}
 function emitOperationalMetric(event, fields = {}) {
   appendOperationalSample(operationalAssessmentWindow, event, fields);
   const safeFields = sanitizeOperationalMetricFields(fields);
@@ -8070,6 +8138,12 @@ function emitOperationalMetric(event, fields = {}) {
       const assessment = buildOperationalSelfAssessment(operationalAssessmentWindow);
       console.info("ECHO_SELF_ASSESSMENT " + JSON.stringify(assessment));
     }
+  }
+}
+function emitOperationalMetricWithContext(event, fields, env, ctx) {
+  emitOperationalMetric(event, fields);
+  if (["generation_completed", "generation_failed", "stream_completed", "stream_failed"].includes(event)) {
+    queuePersistentOperationalMetric(env, ctx, event, sanitizeOperationalMetricFields(fields));
   }
 }
 function extractModelReply(result) {
@@ -8457,7 +8531,7 @@ async function generateReply(env, messages, context, options = {}) {
         console.warn("ECHO model unavailable; manager is switching to the next eligible model.");
         continue;
       }
-      emitOperationalMetric("generation_failed", {
+      emitOperationalMetricWithContext("generation_failed", {
         requestId: options.requestId || null,
         intent: cognitionPlan.intent,
         complexity: cognitionPlan.complexity,
@@ -8468,7 +8542,7 @@ async function generateReply(env, messages, context, options = {}) {
         fallbackCount: Math.max(0, modelAttempts - 1),
         quotaLimited: isGlobalQuotaError(error),
         durationMs: Date.now() - generationStartedAt
-      });
+      }, env, options.ctx);
       console.error("Cloudflare AI request failed for configured model route.");
       throw new EchoError(
         "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u0646\u0645\u0648\u0630\u062C ECHO \u062D\u0627\u0644\u064A\u0627\u064B. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0644\u0627\u062D\u0642\u0627\u064B.",
@@ -8657,7 +8731,7 @@ async function generateReply(env, messages, context, options = {}) {
     const groqDiagnostic = groqFallbackDiagnostic || {};
     const providerReasonMessage = openRouterFallbackDiagnostic?.reason === "http_error" ? openRouterFallbackDiagnostic.status === 429 ? "\u0648\u0635\u0644 OpenRouter \u0625\u0644\u0649 \u062D\u062F \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0627\u0644\u0645\u062C\u0627\u0646\u064A\u0629 \u0627\u0644\u0645\u062A\u0627\u062D (HTTP 429)." : "\u062E\u062F\u0645\u0629 OpenRouter \u0623\u0639\u0627\u062F\u062A \u062E\u0637\u0623 HTTP " + openRouterFallbackDiagnostic.status + "." : groqDiagnostic.reason === "http_error" ? groqDiagnostic.status === 401 || groqDiagnostic.status === 403 ? "Groq \u0631\u0641\u0636 \u0645\u0641\u062A\u0627\u062D API \u0623\u0648 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0627\u0633\u062A\u062E\u062F\u0627\u0645 (HTTP " + groqDiagnostic.status + ")." : groqDiagnostic.status === 429 ? "\u0648\u0635\u0644 Groq \u0625\u0644\u0649 \u062D\u062F \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0623\u0648 \u0627\u0644\u062D\u0635\u0629 \u0627\u0644\u0645\u062A\u0627\u062D\u0629 (HTTP 429)." : "\u062E\u062F\u0645\u0629 Groq \u0623\u0639\u0627\u062F\u062A \u062E\u0637\u0623 HTTP " + groqDiagnostic.status + "." : groqDiagnostic.reason === "network_error" ? "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u062F\u0645\u0629 Groq \u0628\u0633\u0628\u0628 \u0645\u0634\u0643\u0644\u0629 \u0634\u0628\u0643\u0629 \u0623\u0648 \u0645\u0647\u0644\u0629 \u0627\u062A\u0635\u0627\u0644." : geminiDiagnostic.reason === "http_error" ? geminiDiagnostic.status === 401 || geminiDiagnostic.status === 403 ? "\u0631\u0641\u0636\u062A Google \u0645\u0641\u062A\u0627\u062D Gemini \u0623\u0648 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0648\u0627\u062C\u0647\u0629 Gemini (HTTP " + geminiDiagnostic.status + ")." : geminiDiagnostic.status === 429 ? "\u062D\u0635\u0629 Gemini \u0623\u0648 \u0645\u0639\u062F\u0644 \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0648\u0635\u0644 \u0625\u0644\u0649 \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u062A\u0627\u062D (HTTP 429)." : "\u062E\u062F\u0645\u0629 Gemini \u0623\u0639\u0627\u062F\u062A \u062E\u0637\u0623 HTTP " + geminiDiagnostic.status + "." : geminiDiagnostic.reason === "network_error" ? "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u062F\u0645\u0629 Gemini \u0628\u0633\u0628\u0628 \u0645\u0634\u0643\u0644\u0629 \u0634\u0628\u0643\u0629 \u0623\u0648 \u0645\u0647\u0644\u0629 \u0627\u062A\u0635\u0627\u0644." : "\u0644\u0645 \u064A\u062A\u0645\u0643\u0646 \u0623\u064A \u0645\u0632\u0648\u062F \u0627\u062D\u062A\u064A\u0627\u0637\u064A \u0645\u0646 \u0625\u0643\u0645\u0627\u0644 \u0627\u0644\u0637\u0644\u0628.";
     const failure = quotaExhausted && externalFallbackFailureReason === "missing_all_external_api_keys" ? { code: "external_fallbacks_not_configured", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare\u060C \u0648\u0644\u0645 \u064A\u062A\u0645 \u0636\u0628\u0637 \u0623\u064A \u0645\u0641\u062A\u0627\u062D \u0644\u0645\u0632\u0648\u0651\u062F \u0627\u062D\u062A\u064A\u0627\u0637\u064A (Gemini \u0623\u0648 Groq \u0623\u0648 OpenRouter) \u0639\u0644\u0649 \u0627\u0644\u062E\u0627\u062F\u0645." } : quotaExhausted && externalFallbackFailureReason ? { code: "external_fallbacks_unavailable", status: 503, message: "\u0627\u0646\u062A\u0647\u062A \u062D\u0635\u0629 Cloudflare. " + providerReasonMessage } : classifyModelGenerationFailure({ candidateCount: candidates.length, quotaExhausted });
-    emitOperationalMetric("generation_failed", {
+    emitOperationalMetricWithContext("generation_failed", {
       requestId: options.requestId || null,
       intent: cognitionPlan.intent,
       complexity: cognitionPlan.complexity,
@@ -8669,10 +8743,10 @@ async function generateReply(env, messages, context, options = {}) {
       quotaLimited: quotaExhausted,
       fallbackFailureReason: externalFallbackFailureReason,
       durationMs: Date.now() - generationStartedAt
-    });
+    }, env, options.ctx);
     throw new EchoError(failure.message, failure.status);
   }
-  emitOperationalMetric("generation_completed", {
+  emitOperationalMetricWithContext("generation_completed", {
     requestId: options.requestId || null,
     intent: cognitionPlan.intent,
     complexity: cognitionPlan.complexity,
@@ -8684,7 +8758,7 @@ async function generateReply(env, messages, context, options = {}) {
     specialistFanout: specialistTeam.used,
     specialistPolicy: automaticSpecialistReview ? "complex_task" : options.enableSpecialists === true ? "explicit" : "fast_path",
     durationMs: Date.now() - generationStartedAt
-  });
+  }, env, options.ctx);
   return sanitizeUnexpectedOutput(reply.trim(), lastUserMessage?.content || "").text;
 }
 async function recoverAccount(env, body) {
@@ -9079,6 +9153,7 @@ var worker_cloudflare_editor_default = {
         service: "ECHO",
         status: "online",
         version: VERSION,
+        buildCommit: BUILD_COMMIT,
         imageAnalysis: Boolean(env.AI && typeof env.AI.run === "function"),
         imageAnalysisModel: "@cf/google/gemma-4-26b-a4b-it",
         imageAnalysisMode: "deep-multimodal-with-moondream-point-detect-specialist",
@@ -10430,11 +10505,11 @@ var worker_cloudflare_editor_default = {
                     const streamTotalMs = Date.now() - streamStartedAt;
                     const requestTotalMs = Date.now() - requestStartedAt;
                     console.info("ECHO stream latency:", JSON.stringify({ firstTokenMs, totalMs: streamTotalMs, contextMs: streamStartedAt - requestStartedAt }));
-                    emitOperationalMetric("stream_completed", { requestId, intent: cognitionPlan.intent, complexity: cognitionPlan.complexity, voiceMode: streamVoiceMode, model, providerSetupMs, contextMs, firstTokenMs, firstTokenEndToEndMs, totalMs: streamTotalMs, requestTotalMs, outputCharacters: full.length });
+                    emitOperationalMetricWithContext("stream_completed", { requestId, intent: cognitionPlan.intent, complexity: cognitionPlan.complexity, voiceMode: streamVoiceMode, model, providerSetupMs, contextMs, firstTokenMs, firstTokenEndToEndMs, totalMs: streamTotalMs, requestTotalMs, outputCharacters: full.length }, env, ctx);
                     emit("done", { conversationId, memorySaveQueued: Boolean(memoryConsent && userText.trim()) });
                   } catch (e) {
                     console.error("ECHO stream failed:", String(e?.message || e).slice(0, 160));
-                    emitOperationalMetric("stream_failed", { requestId, intent: cognitionPlan.intent, voiceMode: streamVoiceMode, model, providerSetupMs, contextMs, firstTokenEndToEndMs, totalMs: Date.now() - requestStartedAt, errorType: e?.name || "Error" });
+                    emitOperationalMetricWithContext("stream_failed", { requestId, intent: cognitionPlan.intent, voiceMode: streamVoiceMode, model, providerSetupMs, contextMs, firstTokenEndToEndMs, totalMs: Date.now() - requestStartedAt, errorType: e?.name || "Error" }, env, ctx);
                     emit("error", { error: "\u0627\u0646\u0642\u0637\u0639 \u062A\u0648\u0644\u064A\u062F \u0627\u0644\u0631\u062F \u0623\u0648 \u062A\u0639\u0630\u0631 \u0625\u0643\u0645\u0627\u0644\u0647. \u064A\u0645\u0643\u0646\u0643 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629." });
                   } finally {
                     clearInterval(heartbeat);
@@ -10464,7 +10539,7 @@ var worker_cloudflare_editor_default = {
           env,
           trustedMessages,
           context,
-          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId, enableQualityReview: cognitionPlan.qualityReviewRequired === true }
+          { voiceMode: body.voiceMode === true, cognitionPlan, agentPlan, taskInstruction, evidenceLedger, requestId, ctx, enableQualityReview: cognitionPlan.qualityReviewRequired === true }
         );
         console.info("ECHO generation latency:", JSON.stringify({ generationMs: Date.now() - generationStartedAt, totalMs: Date.now() - requestStartedAt, contextMs: generationStartedAt - contextStartedAt }));
         let finalReply = reply.trim();
