@@ -66,3 +66,57 @@ jobs:
 
       - name: Build Worker bundle without deployment
         run: node scripts/build-worker.mjs
+
+  merge-and-deploy:
+    name: Merge validated repair and deploy ECHO
+    needs: validate-repair
+    if: >-
+      needs.validate-repair.result == 'success' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'cloudflare-dashboard-build' &&
+      startsWith(github.head_ref, 'echo-self-repair/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Recheck exact repair target and merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          test "$BASE_BRANCH" = "cloudflare-dashboard-build"
+          case "$HEAD_BRANCH" in echo-self-repair/*) ;; *) echo "Unexpected repair branch."; exit 1 ;; esac
+          PR_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          test "$(printf '%s' "$PR_JSON" | jq -r '.state')" = "open"
+          test "$(printf '%s' "$PR_JSON" | jq -r '.head.repo.full_name')" = "$GITHUB_REPOSITORY"
+          test "$(printf '%s' "$PR_JSON" | jq -r '.base.ref')" = "$BASE_BRANCH"
+          test "$(printf '%s' "$PR_JSON" | jq -r '.head.ref')" = "$HEAD_BRANCH"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > /tmp/repair-files.txt
+          test "$(wc -l < /tmp/repair-files.txt | tr -d ' ')" = "1"
+          test "$(cat /tmp/repair-files.txt)" = "src/brain/self-improvement-engine.mjs"
+          gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+      - name: Trigger gated production build and deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          START_EPOCH="$(date -u +%s)"
+          gh workflow run build-dashboard-worker.yml --repo "$GITHUB_REPOSITORY" --ref cloudflare-dashboard-build -f deploy=true
+          RUN_ID=""
+          for attempt in $(seq 1 30); do
+            RUN_ID="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-dashboard-worker.yml --branch cloudflare-dashboard-build --event workflow_dispatch --limit 5 --json databaseId,createdAt --jq "[.[] | select((.createdAt | fromdateiso8601) >= ${START_EPOCH})][0].databaseId // empty")"
+            if [ -n "$RUN_ID" ]; then break; fi
+            sleep 2
+          done
+          if [ -z "$RUN_ID" ]; then
+            echo "Build/deployment run was not created."
+            exit 1
+          fi
+          gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status
