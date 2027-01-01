@@ -298,7 +298,9 @@ test("suppresses the losing isolate when atomic branch creation races", async ()
     });
     assert.equal(result.accepted, false);
     assert.equal(result.suppressed, true);
-    assert.equal(result.retryable, true);
+    // The winning isolate's branch is visible, so this is a non-retryable duplicate claim.
+    assert.equal(result.retryable, false);
+    assert.equal(result.error, "repair_branch_exists_without_open_pull_request");
     assert.equal(modelCalls, 1);
     assert.equal(calls.some(call => call.method === "POST" && call.path.endsWith("/pulls")), false);
     assert.equal(calls.some(call => call.method === "PUT" && call.path.endsWith("/contents/src/brain/self-improvement-engine.mjs")), false);
@@ -364,7 +366,7 @@ test("removes a claimed repair branch when draft PR creation fails", async () =>
       }),
       /GitHub API 500/
     );
-    assert.equal(calls.some(call => call.method === "DELETE" && call.path.includes("/git/refs/heads/echo-self-repair%2F")), true);
+    assert.equal(calls.some(call => call.method === "DELETE" && call.path.includes("/git/refs/heads/echo-self-repair/")), true);
   } finally {
     globalThis.fetch = originalFetch;
   }
