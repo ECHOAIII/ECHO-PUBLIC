@@ -512,7 +512,7 @@ test("rejects a pre-existing candidate branch claim without writing a patch", as
   }
 });
 
-test("removes a claimed repair branch when draft PR creation fails", async () => {
+test("removes a candidate branch when candidate PR creation fails", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
@@ -570,7 +570,7 @@ test("removes a claimed repair branch when draft PR creation fails", async () =>
       }),
       /GitHub API 500/
     );
-    assert.equal(calls.some(call => call.method === "DELETE" && call.path.includes("/git/refs/heads/echo-self-repair/")), true);
+    assert.equal(calls.some(call => call.method === "DELETE" && call.path.includes("/git/refs/heads/echo-repair-candidate/")), true);
   } finally {
     globalThis.fetch = originalFetch;
   }
