@@ -43,13 +43,30 @@ export function selectRepairTarget(diagnostic) {
   const category = String(diagnostic?.category || "");
   let path = "";
   if (category === "application_defect") {
-    if (/file|upload|document/.test(route)) path = "src/brain/message-understanding.mjs";
+    if (/academic|study|education|university/.test(route)) path = "src/brain/academic-hybrid.js";
+    else if (/islamic|quran|hadith|religion/.test(route)) path = "src/brain/islamic-fifty-hybrids.js";
+    else if (/egyptian|dialect|colloquial/.test(route)) path = "src/brain/egyptian-fifty-hybrids.js";
+    else if (/correction|spelling|orthography/.test(route)) path = "src/brain/egyptian-correction-eighty.js";
+    else if (/proofread|grammar|multilingual|spell/.test(route)) path = "src/brain/multilingual-proofreading-fifty.js";
+    else if (/conversation|context/.test(route)) path = "src/brain/conversation-context-hybrid.js";
+    else if (/dialogue|turn-taking/.test(route)) path = "src/brain/dialogue-flow-hybrid.js";
+    else if (/entity|profile/.test(route)) path = "src/brain/hybrid-entity.mjs";
+    else if (/human|empathy/.test(route)) path = "src/brain/human-hybrid.js";
+    else if (/personality|identity/.test(route)) path = "src/brain/personality.js";
+    else if (/tone|pragmatic/.test(route)) path = "src/brain/tone-pragmatics-hybrid.js";
+    else if (/response-quality|output-quality/.test(route)) path = "src/brain/assistant-output-quality.mjs";
+    else if (/response-edit|rewrite|editing/.test(route)) path = "src/brain/response-editing-hybrid.js";
+    else if (/response-policy|policy/.test(route)) path = "src/brain/response-policy.js";
+    else if (/response-style|format|alternatives/.test(route)) path = "src/brain/five-response-hybrids.js";
+    else if (/phrasing|natural-language/.test(route)) path = "src/brain/natural-phrasing-hybrid.js";
+    else if (/file|upload|document/.test(route)) path = "src/brain/message-understanding.mjs";
     else if (/voice|audio|speech/.test(route)) path = "src/brain/adaptive-hybrid-stack.js";
-    else if (/search|research/.test(route)) path = "src/brain/evidence-trust.js";
-    else if (/image|vision/.test(route)) path = "src/brain/domain-hybrid-system.js";
+    else if (/search|research|evidence|trust/.test(route)) path = "src/brain/evidence-trust.js";
+    else if (/image|vision|domain/.test(route)) path = "src/brain/domain-hybrid-system.js";
     else if (/calculat|math/.test(route)) path = "src/brain/calculator.js";
     else if (/arabic|language|translat/.test(route)) path = "src/brain/output-language-integrity.js";
-    else if (/model|provider/.test(route)) path = "src/brain/capability-router.js";
+    else if (/model|provider|capability/.test(route)) path = "src/brain/capability-router.js";
+    else if (/agent|orchestrat/.test(route)) path = "src/brain/agent-orchestrator.js";
     else path = "src/brain/orchestrator.js";
   } else if (category === "dependency_timeout") {
     path = /model|provider/.test(route) ? "src/brain/universal-model-protocol.mjs" : "src/brain/adaptive-hybrid-stack.js";
