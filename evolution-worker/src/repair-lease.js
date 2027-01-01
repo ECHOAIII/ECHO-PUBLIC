@@ -79,7 +79,7 @@ export class RepairLeaseCoordinator {
         "load_operational_metrics", "record_canary_assessment", "rollback_preflight", "rollback_dispatch"]);
       const allowedReasons = new Set(["preconditions_not_met", "health_unavailable", "release_not_identified",
         "branch_not_aligned", "baseline_unavailable", "insufficient_release_window",
-        "insufficient_samples", "healthy", "regression_suspected", "monitor_error"]);
+        "insufficient_samples", "healthy", "inconclusive", "regression_suspected", "monitor_error"]);
       const validSha = value => value === undefined || (typeof value === "string" && /^[a-f0-9]{40}$/.test(value));
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           Object.keys(body).some(key => !["status", "stage", "reason", "timestamp", "activeCommit",
