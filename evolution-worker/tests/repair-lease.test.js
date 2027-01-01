@@ -9,6 +9,9 @@ function createStorage() {
     async get(key) { return values.get(key); },
     async put(key, value) { values.set(key, value); },
     async delete(key) { return values.delete(key); },
+    async list({ prefix = "" } = {}) {
+      return new Map([...values.entries()].filter(([key]) => key.startsWith(prefix)));
+    },
     transaction(callback) {
       const result = transactionTail.then(() => callback(this));
       transactionTail = result.catch(() => {});
