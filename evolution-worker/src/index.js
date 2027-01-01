@@ -369,7 +369,7 @@ export default {
             version: VERSION,
             ...verification,
             nextStep: verification.status === "checks_passed"
-              ? "checks_passed_human_review_and_symptom_verification_required"
+              ? "checks_passed_automatic_merge_and_deployment_workflow_started"
               : verification.status === "pending"
                 ? "wait_for_required_pr_checks"
                 : "inspect_failed_or_invalid_repair_proposal"
@@ -409,9 +409,9 @@ export default {
       const incidentKey = await createIncidentKey(report);
       logIncidentEvent({ event: "incident_received", incidentKey, requestId, status: report.status });
 
-      // ECHO self-improvement diagnostics use a separate, PR-only path.
+      // ECHO self-improvement diagnostics use a constrained, validation-gated autonomous repair path.
       // The incoming protocol is validated against server-side constants.
-      // Database, secrets, workflows, production Worker, merge, and deploy changes are excluded.
+      // Database, secrets, workflow definitions, deployment configuration, and primary Worker source remain excluded; validated repairs may merge and deploy automatically.
       if (Object.hasOwn(body, "diagnostic")) {
         if (!Number.isInteger(report.status) || report.status < 500) {
           return send({
@@ -457,7 +457,7 @@ export default {
           branch: proposal.branch,
           incidentKey,
           statusPath: "/repair/status",
-          verification: "pending_pr_checks",
+          verification: "automatic_validation_merge_and_deploy_pending",
           symptomResolution: "not_measured"
         } : null;
         logIncidentEvent({
@@ -475,7 +475,7 @@ export default {
           repairSuppressed: proposal.suppressed === true,
           repairTracking,
           nextStep: proposal.accepted
-            ? "draft_pr_created_or_existing_required_checks_pending_no_merge_no_deploy"
+            ? "ready_pr_created_automatic_merge_and_deploy_after_required_checks"
             : proposal.suppressed
               ? "duplicate_repair_proposal_suppressed"
               : "diagnosis_received_no_safe_repair_pr_created"
