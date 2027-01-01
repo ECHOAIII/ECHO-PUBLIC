@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: echo-repair-candidate-finalizer-${{ github.event.workflow_run.head_branch }}
+  group: echo-repair-candidate-finalizer
   cancel-in-progress: false
 
 jobs:
