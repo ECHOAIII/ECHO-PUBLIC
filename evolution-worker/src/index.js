@@ -256,7 +256,7 @@ export default {
         extensionModules: ["diagnostics", "prompt-library", "tool-registry"],
         extensionTools: EXTENSION_TOOLS.map(tool => tool.name),
         repair: { enabled: true, trigger: "high_or_critical_server_error", scope: "allowlisted_extension_modules_only", commit: "direct_to_echo-evolution", deployment: "automatic_after_ci_success" },
-        selfRepairPR: { enabled: true, configured: Boolean(env.AI && env.GITHUB_TOKEN && repairLeaseConfigured), target: "ECHOAIII/ECHO-PUBLIC:cloudflare-dashboard-build", delivery: "draft_pull_request_only", autoMerge: false, autoDeploy: false, databaseChangesAllowed: false },
+        selfRepairPR: { enabled: true, configured: Boolean(env.AI && env.GITHUB_TOKEN && repairLeaseConfigured), target: "ECHOAIII/ECHO-PUBLIC:cloudflare-dashboard-build", delivery: "autonomous_merge_after_checks", autoMerge: true, autoDeploy: true, databaseChangesAllowed: false },
         dependencies: { proposals: true, automaticInstallation: false, pullRequests: true, automaticMerge: false },
         databaseAccess: databaseTargets.length === 10,
         databaseMutation: databaseAdminConfigured && databaseTargets.length === 10,
