@@ -56,7 +56,7 @@ function diagnostic(overrides = {}) {
       baseBranch: "cloudflare-dashboard-build",
       proposalBranchPrefix: "echo-self-repair/",
       delivery: "autonomous_merge_after_checks",
-      allowedPaths: ["src/brain/**/*.mjs"],
+      allowedPaths: ["src/brain/**/*.mjs", "src/brain/**/*.js"],
       autoMerge: true,
       autoDeploy: true,
       databaseChangesAllowed: false,
@@ -89,13 +89,34 @@ test("accepts a unique minimal edit to the single allowlisted source file", () =
   const before = "const MAX_ROUTE = 96;";
   const source = "const MAX_ROUTE = 96;\nconst MAX_ERROR = 500;\n";
   const result = validateSelfRepairEdit({
-    path: "src/brain/self-improvement-engine.mjs",
+    path: "src/brain/orchestrator.js",
     before,
     after: "const MAX_ROUTE = 100;",
     reason: "Raise the bounded route limit to match the accepted route format."
   }, source);
   assert.match(result.updated, /MAX_ROUTE = 100/);
   assert.equal(result.changedLines, 2);
+});
+
+test("rejects paths outside the approved brain-module set", () => {
+  for (const path of ["worker-cloudflare-editor.js", "src/brain/self-improvement-engine.mjs", "src/brain/self-repair-patch-guard.mjs", "src/brain/task-store.js", "src/brain/entity-lifecycle.mjs"]) {
+    assert.throws(() => validateSelfRepairEdit({
+      path,
+      before: "const MAX_ROUTE = 96;",
+      after: "const MAX_ROUTE = 100;",
+      reason: "A reason."
+    }, "const MAX_ROUTE = 96;"));
+  }
+});
+ 
+test("accepts an approved JavaScript module beyond the original repair target", () => {
+  const result = validateSelfRepairEdit({
+    path: "src/brain/response-policy.js",
+    before: "const MAX_ROUTE = 96;",
+    after: "const MAX_ROUTE = 100;",
+    reason: "A reason."
+  }, "const MAX_ROUTE = 96;");
+  assert.match(result.updated, /MAX_ROUTE = 100/);
 });
 
 test("rejects paths outside the self-improvement engine", () => {
@@ -116,7 +137,7 @@ test("rejects external runtime capabilities and dynamic imports", () => {
     "const rows = await db.prepare('SELECT 1').all();"
   ]) {
     assert.throws(() => validateSelfRepairEdit({
-      path: "src/brain/self-improvement-engine.mjs",
+      path: "src/brain/orchestrator.js",
       before,
       after,
       reason: "A reason."
@@ -127,13 +148,13 @@ test("rejects external runtime capabilities and dynamic imports", () => {
 test("rejects ambiguous source matches and database mutations", () => {
   const before = "const MAX_ROUTE = 96;";
   assert.throws(() => validateSelfRepairEdit({
-    path: "src/brain/self-improvement-engine.mjs",
+    path: "src/brain/orchestrator.js",
     before,
     after: "const MAX_ROUTE = 100;",
     reason: "A reason."
   }, before + "\n" + before));
   assert.throws(() => validateSelfRepairEdit({
-    path: "src/brain/self-improvement-engine.mjs",
+    path: "src/brain/orchestrator.js",
     before,
     after: "await db.prepare('DELETE FROM users').run();",
     reason: "A reason."
@@ -159,7 +180,7 @@ test("creates a draft repair PR without merging or deploying", async () => {
     if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
       return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
     }
-    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/orchestrator.js")) {
       return new Response(JSON.stringify({
         type: "file",
         content: Buffer.from(source, "utf8").toString("base64"),
@@ -172,7 +193,7 @@ test("creates a draft repair PR without merging or deploying", async () => {
     if (method === "POST" && parsed.pathname.endsWith("/git/refs")) {
       return new Response(JSON.stringify({ ref: "refs/heads/echo-self-repair/test" }), { status: 201 });
     }
-    if (method === "PUT" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+    if (method === "PUT" && parsed.pathname.endsWith("/contents/src/brain/orchestrator.js")) {
       return new Response(JSON.stringify({ commit: { sha: commitSha } }), { status: 200 });
     }
     if (method === "POST" && parsed.pathname.endsWith("/pulls")) {
@@ -190,7 +211,7 @@ test("creates a draft repair PR without merging or deploying", async () => {
       AI: {
         async run() {
           return { response: JSON.stringify({
-            path: "src/brain/self-improvement-engine.mjs",
+            path: "src/brain/orchestrator.js",
             before: "const MAX_ROUTE = 96;",
             after: "const MAX_ROUTE = 100;",
             reason: "Align the route bound with the documented maximum."
@@ -313,10 +334,10 @@ test("recovers a validated orphaned repair commit into a draft PR", async () => 
     if (method === "GET" && parsed.pathname.includes("/compare/")) {
       return new Response(JSON.stringify({
         status: "ahead", total_commits: 1, head_commit: { sha: "d".repeat(40) },
-        files: [{ filename: "src/brain/self-improvement-engine.mjs", status: "modified" }]
+        files: [{ filename: "src/brain/orchestrator.js", status: "modified" }]
       }), { status: 200 });
     }
-    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/orchestrator.js")) {
       const source = parsed.searchParams.get("ref") === "cloudflare-dashboard-build" ? baseSource : repairedSource;
       return new Response(JSON.stringify({
         type: "file", content: Buffer.from(source, "utf8").toString("base64")
@@ -368,7 +389,7 @@ test("suppresses the losing isolate when atomic branch creation races", async ()
         ? new Response(JSON.stringify({ object: { sha: "c".repeat(40) } }), { status: 200 })
         : new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
     }
-    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/orchestrator.js")) {
       return new Response(JSON.stringify({
         type: "file",
         content: Buffer.from("const MAX_ROUTE = 96;\n", "utf8").toString("base64"),
@@ -392,7 +413,7 @@ test("suppresses the losing isolate when atomic branch creation races", async ()
         async run() {
           modelCalls++;
           return { response: JSON.stringify({
-            path: "src/brain/self-improvement-engine.mjs",
+            path: "src/brain/orchestrator.js",
             before: "const MAX_ROUTE = 96;",
             after: "const MAX_ROUTE = 100;",
             reason: "Align the route bound with the accepted format."
@@ -410,7 +431,7 @@ test("suppresses the losing isolate when atomic branch creation races", async ()
     assert.equal(result.error, "repair_branch_exists_without_open_pull_request");
     assert.equal(modelCalls, 1);
     assert.equal(calls.some(call => call.method === "POST" && call.path.endsWith("/pulls")), false);
-    assert.equal(calls.some(call => call.method === "PUT" && call.path.endsWith("/contents/src/brain/self-improvement-engine.mjs")), false);
+    assert.equal(calls.some(call => call.method === "PUT" && call.path.endsWith("/contents/src/brain/orchestrator.js")), false);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -429,7 +450,7 @@ test("removes a claimed repair branch when draft PR creation fails", async () =>
     if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
       return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
     }
-    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/orchestrator.js")) {
       return new Response(JSON.stringify({
         type: "file",
         content: Buffer.from("const MAX_ROUTE = 96;\n", "utf8").toString("base64"),
@@ -442,7 +463,7 @@ test("removes a claimed repair branch when draft PR creation fails", async () =>
     if (method === "POST" && parsed.pathname.endsWith("/git/refs")) {
       return new Response(JSON.stringify({ ref: "refs/heads/echo-self-repair/test" }), { status: 201 });
     }
-    if (method === "PUT" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+    if (method === "PUT" && parsed.pathname.endsWith("/contents/src/brain/orchestrator.js")) {
       return new Response(JSON.stringify({ commit: { sha: "d".repeat(40) } }), { status: 200 });
     }
     if (method === "POST" && parsed.pathname.endsWith("/pulls")) {
@@ -461,7 +482,7 @@ test("removes a claimed repair branch when draft PR creation fails", async () =>
         AI: {
           async run() {
             return { response: JSON.stringify({
-              path: "src/brain/self-improvement-engine.mjs",
+              path: "src/brain/orchestrator.js",
               before: "const MAX_ROUTE = 96;",
               after: "const MAX_ROUTE = 100;",
               reason: "Align the route bound with the accepted format."
@@ -539,7 +560,7 @@ test("serializes concurrent repair requests before the AI model call", async () 
     if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
       return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
     }
-    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/orchestrator.js")) {
       return new Response(JSON.stringify({
         type: "file",
         content: Buffer.from(source, "utf8").toString("base64"),
@@ -552,7 +573,7 @@ test("serializes concurrent repair requests before the AI model call", async () 
     if (method === "POST" && parsed.pathname.endsWith("/git/refs")) {
       return new Response(JSON.stringify({ ref: "refs/heads/echo-self-repair/test" }), { status: 201 });
     }
-    if (method === "PUT" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+    if (method === "PUT" && parsed.pathname.endsWith("/contents/src/brain/orchestrator.js")) {
       return new Response(JSON.stringify({ commit: { sha: "c".repeat(40) } }), { status: 200 });
     }
     if (method === "POST" && parsed.pathname.endsWith("/pulls")) {
@@ -572,7 +593,7 @@ test("serializes concurrent repair requests before the AI model call", async () 
       async run() {
         modelCalls++;
         return { response: JSON.stringify({
-          path: "src/brain/self-improvement-engine.mjs",
+          path: "src/brain/orchestrator.js",
           before: "const MAX_ROUTE = 96;",
           after: "const MAX_ROUTE = 100;",
           reason: "Align the route bound with the documented maximum."
