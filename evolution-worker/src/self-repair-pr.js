@@ -38,7 +38,7 @@ function isAllowedRepairPath(path) {
   return typeof path === "string" && SAFE_REPAIR_PATHS.has(path);
 }
 
-function selectRepairTarget(diagnostic) {
+export function selectRepairTarget(diagnostic) {
   const route = String(diagnostic?.route || "").toLowerCase();
   const category = String(diagnostic?.category || "");
   let path = "";
