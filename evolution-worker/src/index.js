@@ -260,8 +260,8 @@ async function runOperationalCanary(env) {
     console.info("ECHO_CANARY_HEARTBEAT " + JSON.stringify({ ...heartbeat, timestamp: Date.now() }));
     return;
   }
+  let stage = "primary_health";
   try {
-    let stage = "primary_health";
     const healthResponse = await fetch(PRIMARY_ECHO_HEALTH_URL + "?canary=" + Date.now(), {
       headers: { accept: "application/json", "cache-control": "no-cache" },
       signal: AbortSignal.timeout(5000)
@@ -399,6 +399,15 @@ async function runOperationalCanary(env) {
       reason: "monitor_error" };
     console.warn("ECHO_CANARY_MONITOR_UNAVAILABLE " + String(error?.name || "monitor_error"));
   } finally {
+    if (heartbeat.status === "skipped") {
+      const reasonByStage = {
+        primary_health: "health_unavailable",
+        github_release_alignment: "release_not_identified",
+        load_operational_metrics: "baseline_unavailable",
+        record_canary_assessment: "insufficient_samples"
+      };
+      heartbeat = { ...heartbeat, stage, reason: reasonByStage[stage] || "release_not_identified" };
+    }
     const record = { ...heartbeat, timestamp: Date.now() };
     console.info("ECHO_CANARY_HEARTBEAT " + JSON.stringify(record));
     try {
