@@ -439,7 +439,7 @@ export default {
 
         let proposal;
         try {
-          proposal = await createSelfRepairPullRequest(env, { diagnostic: body.diagnostic });
+          proposal = await createSelfRepairPullRequest(env, { diagnostic: body.diagnostic, incidentKey });
           finishRepairAttempt(incidentKey, proposal.accepted ? "accepted" : "rejected");
         } catch (error) {
           finishRepairAttempt(incidentKey, "failed");
