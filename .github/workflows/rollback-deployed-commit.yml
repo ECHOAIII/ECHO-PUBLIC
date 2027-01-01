@@ -169,6 +169,7 @@ jobs:
       - name: Recheck the exact live release and unchanged base before merge
         if: steps.proposal.outputs.created == 'true'
         env:
+          GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
           EXPECTED_ACTIVE_COMMIT: ${{ inputs.expected_active_commit }}
           PR_URL: ${{ steps.proposal.outputs.url }}
         run: |
