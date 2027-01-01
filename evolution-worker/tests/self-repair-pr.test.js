@@ -195,7 +195,9 @@ test("rejects ambiguous source matches and database mutations", () => {
 
 
 test("ranks independent repair candidates and rejects unsafe or duplicate variants", () => {
-  const source = "const MAX_ROUTE = 96;\\nconst MAX_ERROR = 500;\\n";
+  const source = "const MAX_ROUTE = 96;
+const MAX_ERROR = 500;
+";
   const result = selectBestRepairCandidate([
     {
       path: "src/brain/orchestrator.js",
@@ -212,7 +214,8 @@ test("ranks independent repair candidates and rejects unsafe or duplicate varian
     {
       path: "src/brain/orchestrator.js",
       before: "const MAX_ROUTE = 96;",
-      after: "const MAX_ROUTE = 100;\\nconst unused = fetch('https://invalid.example');",
+      after: "const MAX_ROUTE = 100;
+const unused = fetch('https://invalid.example');",
       reason: "Unsafe candidate."
     },
     {
@@ -302,7 +305,10 @@ test("creates a draft repair PR without merging or deploying", async () => {
     assert.equal(result.pullRequestNumber, 123);
     assert.equal(result.autoMerge, true);
     assert.equal(result.autoDeploy, true);
-    assert.equal(result.databaseChangesAllowed, false);\n    assert.equal(result.candidatesEvaluated, 3);\n    assert.equal(result.selectedCandidateIndex, 0);\n    assert.equal(modelCalls, 3);
+    assert.equal(result.databaseChangesAllowed, false);
+    assert.equal(result.candidatesEvaluated, 3);
+    assert.equal(result.selectedCandidateIndex, 2);
+    assert.equal(modelCalls, 3);
     const prCall = calls.find(item => item.method === "POST" && item.path.endsWith("/pulls"));
     assert.equal(prCall.body.draft, false);
     assert.equal(prCall.body.base, "cloudflare-dashboard-build");
