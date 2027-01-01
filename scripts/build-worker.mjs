@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,8 +30,19 @@ execSync(command, {
   shell: true
 });
 
-const bytes = readFileSync(output);
-const source = bytes.toString("utf8");
+let bytes = readFileSync(output);
+let source = bytes.toString("utf8");
+const buildCommit = process.env.GITHUB_SHA || process.env.ECHO_BUILD_COMMIT || "local";
+if (buildCommit !== "local" && !/^[a-f0-9]{40}$/.test(buildCommit)) {
+  throw new Error("Build commit must be a full 40-character Git SHA.");
+}
+const marker = "__ECHO_BUILD_COMMIT__";
+if (source.split(marker).length !== 2) {
+  throw new Error("Expected exactly one ECHO build-commit marker in the bundle.");
+}
+source = source.replace(marker, buildCommit);
+writeFileSync(output, source);
+bytes = readFileSync(output);
 if (!source.includes("fetch(request") && !source.includes("fetch:")) {
   throw new Error("Bundled Worker is missing its fetch handler.");
 }
