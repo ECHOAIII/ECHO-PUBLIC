@@ -537,6 +537,15 @@ async function createSelfRepairPullRequestWithLease(env, input) {
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
     throw new Error("Base branch SHA could not be verified.");
   }
+  const stableSourceFile = await github(env,
+    "/repos/" + REPO + "/contents/" + targetPath + "?ref=" + encodeURIComponent(baseSha));
+  if (stableSourceFile?.type !== "file" || stableSourceFile.sha !== sourceFile.sha) {
+    return {
+      accepted: false,
+      retryable: true,
+      error: "repair_base_changed_during_candidate_generation"
+    };
+  }
   const incidentSuffix = branch.slice(BRANCH_PREFIX.length);
   const expectedCandidates = comparison.candidates.length;
   const createdBranches = [];
@@ -558,7 +567,7 @@ async function createSelfRepairPullRequestWithLease(env, input) {
         body: JSON.stringify({
           message: "ECHO repair candidate (" + strategy + "): " + checked.diagnostic.incidentCode,
           content: encodeBase64Utf8(edit.updated),
-          sha: sourceFile.sha,
+          sha: stableSourceFile.sha,
           branch: candidateBranch
         })
       });
