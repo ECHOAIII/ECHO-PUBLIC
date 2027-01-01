@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import {
   validateSelfRepairDiagnostic,
-  validateSelfRepairEdit,\n  selectBestRepairCandidate,
+  validateSelfRepairEdit,
+  selectBestRepairCandidate,
   selectRepairTarget,
   createSelfRepairPullRequest,
   getSelfRepairPullRequestStatus
