@@ -230,7 +230,7 @@ test("ranks independent repair candidates and rejects unsafe or duplicate varian
   assert.equal(result.selected.candidateIndex, 3);
 });
 
-test("creates a draft repair PR without merging or deploying", async () => {
+test("submits three isolated repair candidates without merging or deploying", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   let modelCalls = 0;
@@ -299,18 +299,23 @@ test("creates a draft repair PR without merging or deploying", async () => {
       diagnostic: diagnostic()
     });
     assert.equal(result.accepted, true);
-    assert.equal(result.mode, "autonomous_pull_request");
-    assert.equal(result.pullRequestNumber, 123);
-    assert.equal(result.autoMerge, true);
-    assert.equal(result.autoDeploy, true);
+    assert.equal(result.mode, "autonomous_candidate_evaluation");
+    assert.equal(result.pendingCandidateEvaluation, true);
+    assert.equal(result.candidatesSubmitted, 3);
+    assert.equal(result.candidatePullRequests.length, 3);
+    assert.equal(result.autoMerge, false);
+    assert.equal(result.autoDeploy, false);
     assert.equal(result.databaseChangesAllowed, false);
     assert.equal(result.candidatesEvaluated, 3);
-    assert.equal(result.selectedCandidateIndex, 0);
     assert.equal(modelCalls, 3);
-    const prCall = calls.find(item => item.method === "POST" && item.path.endsWith("/pulls"));
-    assert.equal(prCall.body.draft, false);
-    assert.equal(prCall.body.base, "cloudflare-dashboard-build");
-    assert.match(prCall.body.head, /^echo-self-repair\//);
+    const prCalls = calls.filter(item => item.method === "POST" && item.path.endsWith("/pulls"));
+    assert.equal(prCalls.length, 3);
+    assert.ok(prCalls.every(item => item.body.draft === false));
+    assert.ok(prCalls.every(item => item.body.base === "cloudflare-dashboard-build"));
+    assert.ok(prCalls.every(item => item.body.head.startsWith("echo-repair-candidate/")));
+    assert.ok(prCalls.every(item => item.body.body.includes("ECHO_REPAIR_CANDIDATE")));
+    assert.equal(calls.filter(item => item.method === "POST" && item.path.endsWith("/git/refs")).length, 3);
+    assert.equal(calls.filter(item => item.method === "PUT" && item.path.endsWith("/contents/src/brain/orchestrator.js")).length, 3);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -452,27 +457,22 @@ test("recovers a validated orphaned repair commit into a draft PR", async () => 
   }
 });
 
-test("suppresses the losing isolate when atomic branch creation races", async () => {
+test("rejects a pre-existing candidate branch claim without writing a patch", async () => {
   const originalFetch = globalThis.fetch;
-  const calls = [];
   let modelCalls = 0;
-  let branchClaimed = false;
   globalThis.fetch = async (url, init = {}) => {
     const method = init.method || "GET";
     const parsed = new URL(url);
-    calls.push({ method, path: parsed.pathname });
     if (method === "GET" && parsed.pathname.endsWith("/pulls")) {
       return new Response(JSON.stringify([]), { status: 200 });
     }
     if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
-      return branchClaimed
-        ? new Response(JSON.stringify({ object: { sha: "c".repeat(40) } }), { status: 200 })
-        : new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
     }
     if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/orchestrator.js")) {
       return new Response(JSON.stringify({
         type: "file",
-        content: Buffer.from("const MAX_ROUTE = 96;\n", "utf8").toString("base64"),
+        content: Buffer.from("const MAX_ROUTE = 96;\\n", "utf8").toString("base64"),
         sha: "b".repeat(40)
       }), { status: 200 });
     }
@@ -480,44 +480,39 @@ test("suppresses the losing isolate when atomic branch creation races", async ()
       return new Response(JSON.stringify({ object: { sha: "c".repeat(40) } }), { status: 200 });
     }
     if (method === "POST" && parsed.pathname.endsWith("/git/refs")) {
-      branchClaimed = true;
       return new Response(JSON.stringify({ message: "Reference already exists" }), { status: 422 });
     }
-    throw new Error("Unexpected mocked race request: " + method + " " + parsed.pathname);
+    throw new Error("Unexpected mocked candidate claim request: " + method + " " + parsed.pathname);
   };
   try {
-    const result = await createSelfRepairPullRequest({
-      GITHUB_TOKEN: "test-token",
-      REPAIR_LEASES: createRepairLeaseBinding(),
-      AI: {
-        async run() {
-          modelCalls++;
-          return { response: JSON.stringify({
-            path: "src/brain/orchestrator.js",
-            before: "const MAX_ROUTE = 96;",
-            after: "const MAX_ROUTE = 100;",
-            reason: "Align the route bound with the accepted format."
-          }) };
+    await assert.rejects(
+      createSelfRepairPullRequest({
+        GITHUB_TOKEN: "test-token",
+        REPAIR_LEASES: createRepairLeaseBinding(),
+        AI: {
+          async run() {
+            modelCalls++;
+            return { response: JSON.stringify({
+              path: "src/brain/orchestrator.js",
+              before: "const MAX_ROUTE = 96;",
+              after: "const MAX_ROUTE = 100;",
+              reason: "Align the route bound with the accepted format."
+            }) };
+          }
         }
-      }
-    }, {
-      diagnostic: diagnostic(),
-      incidentKey: "inc_0123456789abcdefabcd"
-    });
-    assert.equal(result.accepted, false);
-    assert.equal(result.suppressed, true);
-    // The winning isolate's branch is visible, so this is a non-retryable duplicate claim.
-    assert.equal(result.retryable, false);
-    assert.equal(result.error, "repair_branch_exists_without_open_pull_request");
+      }, {
+        diagnostic: diagnostic(),
+        incidentKey: "inc_0123456789abcdefabcd"
+      }),
+      /GitHub API 422/
+    );
     assert.equal(modelCalls, 3);
-    assert.equal(calls.some(call => call.method === "POST" && call.path.endsWith("/pulls")), false);
-    assert.equal(calls.some(call => call.method === "PUT" && call.path.endsWith("/contents/src/brain/orchestrator.js")), false);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("removes a claimed repair branch when draft PR creation fails", async () => {
+test("removes a candidate branch when candidate PR creation fails", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
@@ -549,7 +544,7 @@ test("removes a claimed repair branch when draft PR creation fails", async () =>
     if (method === "POST" && parsed.pathname.endsWith("/pulls")) {
       return new Response(JSON.stringify({ message: "Temporary GitHub failure" }), { status: 500 });
     }
-    if (method === "DELETE" && parsed.pathname.includes("/git/refs/heads/echo-self-repair%2F")) {
+    if (method === "DELETE" && parsed.pathname.includes("/git/refs/heads/echo-repair-candidate/")) {
       return new Response(null, { status: 204 });
     }
     throw new Error("Unexpected mocked cleanup request: " + method + " " + parsed.pathname);
@@ -575,7 +570,7 @@ test("removes a claimed repair branch when draft PR creation fails", async () =>
       }),
       /GitHub API 500/
     );
-    assert.equal(calls.some(call => call.method === "DELETE" && call.path.includes("/git/refs/heads/echo-self-repair/")), true);
+    assert.equal(calls.some(call => call.method === "DELETE" && call.path.includes("/git/refs/heads/echo-repair-candidate/")), true);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -700,7 +695,9 @@ test("serializes concurrent repair requests before the AI model call", async () 
     releaseLookup();
     const firstResult = await firstAttempt;
     assert.equal(firstResult.accepted, true);
-    assert.equal(firstResult.pullRequestNumber, 987);
+    assert.equal(firstResult.pendingCandidateEvaluation, true);
+    assert.equal(firstResult.candidatesSubmitted, 1);
+    assert.equal(firstResult.candidatePullRequests.length, 1);
     assert.equal(modelCalls, 3);
     assert.equal(calls.filter(call => call.method === "POST" && call.path.endsWith("/git/refs")).length, 1);
     assert.equal(calls.filter(call => call.method === "POST" && call.path.endsWith("/pulls")).length, 1);
