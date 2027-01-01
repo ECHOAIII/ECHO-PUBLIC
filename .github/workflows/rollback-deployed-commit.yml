@@ -7,6 +7,10 @@ on:
         description: Exact source commit currently reported by ECHO health
         required: true
         type: string
+      expected_branch_head:
+        description: Exact source branch head observed with the active release
+        required: true
+        type: string
       baseline_commit:
         description: Previous instrumented deployment used as the baseline
         required: true
@@ -61,6 +65,7 @@ jobs:
           GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
           EXPECTED_ACTIVE_COMMIT: ${{ inputs.expected_active_commit }}
           BASELINE_COMMIT: ${{ inputs.baseline_commit }}
+          EXPECTED_BRANCH_HEAD: ${{ inputs.expected_branch_head }}
           REGRESSION_REASON: ${{ inputs.regression_reason }}
           BASELINE_ATTEMPTS: ${{ inputs.baseline_attempts }}
           CANDIDATE_ATTEMPTS: ${{ inputs.candidate_attempts }}
@@ -72,6 +77,7 @@ jobs:
           set -euo pipefail
           [[ "$EXPECTED_ACTIVE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
           [[ "$BASELINE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$EXPECTED_BRANCH_HEAD" =~ ^[a-f0-9]{40}$ ]]
           [[ "$REGRESSION_REASON" =~ ^(generation_failure_rate_regression|response_latency_regression)$ ]]
           [[ "$BASELINE_ATTEMPTS" =~ ^[0-9]+$ ]]
           [[ "$CANDIDATE_ATTEMPTS" =~ ^[0-9]+$ ]]
@@ -91,6 +97,10 @@ jobs:
 
           git fetch --no-tags origin cloudflare-dashboard-build
           BASE_SHA="$(git rev-parse origin/cloudflare-dashboard-build)"
+          if [[ "$BASE_SHA" != "$EXPECTED_BRANCH_HEAD" ]]; then
+            echo "Production source branch advanced after canary assessment; refusing stale rollback."
+            exit 1
+          fi
           git cat-file -e "$EXPECTED_ACTIVE_COMMIT^{commit}"
           git cat-file -e "$BASELINE_COMMIT^{commit}"
           git merge-base --is-ancestor "$EXPECTED_ACTIVE_COMMIT" "$BASE_SHA"
@@ -107,7 +117,14 @@ jobs:
           EXISTING="$(gh pr list --repo "$GITHUB_REPOSITORY" --base cloudflare-dashboard-build --head "$BRANCH" --state open --json url --jq '.[0].url // ""')"
           if [[ -n "$EXISTING" ]]; then
             echo "An identical rollback proposal is already open: $EXISTING"
+            git fetch --no-tags origin "$BRANCH"
+            BRANCH_BASE="$(git rev-parse FETCH_HEAD^)"
+            if [[ "$BRANCH_BASE" != "$EXPECTED_BRANCH_HEAD" ]]; then
+              echo "Existing rollback PR is based on a stale source revision; refusing to resume it."
+              exit 1
+            fi
             echo "url=$EXISTING" >> "$GITHUB_OUTPUT"
+            echo "base_sha=$BRANCH_BASE" >> "$GITHUB_OUTPUT"
             echo "created=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -155,6 +172,7 @@ jobs:
           )"
           URL="$(gh pr create --repo "$GITHUB_REPOSITORY" --base cloudflare-dashboard-build --head "$BRANCH" --title "$TITLE" --body "$BODY")"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
           echo "created=true" >> "$GITHUB_OUTPUT"
 
       - name: Wait for isolated rollback validation
@@ -172,12 +190,12 @@ jobs:
           GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN }}
           EXPECTED_ACTIVE_COMMIT: ${{ inputs.expected_active_commit }}
           PR_URL: ${{ steps.proposal.outputs.url }}
+          EXPECTED_BASE_SHA: ${{ steps.proposal.outputs.base_sha }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin cloudflare-dashboard-build
           CURRENT_BASE="$(git rev-parse origin/cloudflare-dashboard-build)"
-          PR_BASE="$(gh pr view "$PR_URL" --repo "$GITHUB_REPOSITORY" --json baseRefOid --jq '.baseRefOid')"
-          if [[ "$CURRENT_BASE" != "$PR_BASE" ]]; then
+          if [[ "$CURRENT_BASE" != "$EXPECTED_BASE_SHA" ]]; then
             echo "Production source branch changed during validation; refusing stale rollback."
             exit 1
           fi
