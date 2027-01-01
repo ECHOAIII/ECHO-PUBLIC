@@ -84,7 +84,7 @@ export class RepairLeaseCoordinator {
         "baseline_unavailable", "insufficient_release_window", "insufficient_samples",
         "healthy", "inconclusive", "regression_suspected", "monitor_error"]);
       const validReason = value => allowedReasons.has(value) ||
-        (typeof value === "string" && /^health_http_[1-5]\\d{2}$/.test(value));
+        (typeof value === "string" && /^health_http_[1-5]\d{2}$/.test(value));
       const validSha = value => value === undefined || (typeof value === "string" && /^[a-f0-9]{40}$/.test(value));
       if (!body || typeof body !== "object" || Array.isArray(body) ||
           Object.keys(body).some(key => !["status", "stage", "reason", "timestamp", "activeCommit",
