@@ -50,6 +50,7 @@ function classify(status, name, message) {
 /**
  * Produces a bounded repair proposal, never executes code or database actions.
  * Raw exception messages are inspected transiently and are never returned.
+ * Eligible proposals are delivered only after the dedicated validation and production build gates pass.
  */
 export function buildSelfImprovementPlan({status,route,errorName="",errorMessage=""}={}) {
   const code=Number(status);
