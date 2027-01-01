@@ -1,4 +1,5 @@
 import { RepairLeaseCoordinator } from "./repair-lease.js";
+import { evaluateOperationalCanary } from "./operational-canary.js";
 import { runDependencyProposal } from "./dependency-manager.js";
 import { readBoundedJsonBody } from "./request-guard.js";
 import { inspectDatabase, queryDatabase, executeDatabase, applyDatabaseMigration, runDatabaseAgent, configuredDatabaseTargets } from "./database-admin.js";
@@ -201,7 +202,184 @@ async function diagnose(env, report) {
   }
 }
 
+const PRIMARY_ECHO_HEALTH_URL = "https://echo-api.khaled-alsawey-77.workers.dev/health";
+const REPOSITORY = "ECHOAIII/ECHO-PUBLIC";
+const DEPLOY_BRANCH = "cloudflare-dashboard-build";
+
+async function githubRequest(env, path, options = {}) {
+  if (typeof env.GITHUB_TOKEN !== "string" || !env.GITHUB_TOKEN) {
+    throw new Error("GitHub automation is not configured.");
+  }
+  const response = await fetch("https://api.github.com" + path, {
+    ...options,
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: "Bearer " + env.GITHUB_TOKEN,
+      "x-github-api-version": "2022-11-28",
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...(options.headers || {})
+    },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (response.status === 204) return null;
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("GitHub API " + response.status + ": " + safeString(data.message, 120));
+  return data;
+}
+
+async function canaryCoordinatorRequest(env, path, body) {
+  const id = env.REPAIR_LEASES.idFromName("echo-operational-metrics-v1-0");
+  const stub = env.REPAIR_LEASES.get(id);
+  return stub.fetch("https://metrics.internal" + path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+}
+
+async function loadOperationalMetricBuckets(env) {
+  if (!env.REPAIR_LEASES || typeof env.REPAIR_LEASES.idFromName !== "function" ||
+      typeof env.REPAIR_LEASES.get !== "function") throw new Error("Operational metrics storage is unavailable.");
+  const shards = await Promise.all(Array.from({ length: 8 }, async (_, index) => {
+    const id = env.REPAIR_LEASES.idFromName("echo-operational-metrics-v1-" + index);
+    const stub = env.REPAIR_LEASES.get(id);
+    const response = await stub.fetch("https://metrics.internal/metrics/snapshot", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}"
+    });
+    if (!response.ok) throw new Error("Operational metrics shard unavailable.");
+    return response.json();
+  }));
+  return shards.flatMap(item => Array.isArray(item.buckets) ? item.buckets : []);
+}
+
+async function runOperationalCanary(env) {
+  if (!env.GITHUB_TOKEN || !env.REPAIR_LEASES) return;
+  try {
+    const healthResponse = await fetch(PRIMARY_ECHO_HEALTH_URL + "?canary=" + Date.now(), {
+      headers: { accept: "application/json", "cache-control": "no-cache" },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!healthResponse.ok) throw new Error("Primary ECHO health unavailable.");
+    const health = await healthResponse.json();
+    const activeCommit = health?.buildCommit;
+    if (health?.service !== "ECHO" || health?.status !== "online" ||
+        !/^[a-f0-9]{40}$/.test(activeCommit || "")) return;
+
+    const commits = await githubRequest(env,
+      "/repos/" + REPOSITORY + "/commits?sha=" + DEPLOY_BRANCH + "&per_page=100");
+    if (!Array.isArray(commits)) return;
+    const activeIndex = commits.findIndex(item => item?.sha === activeCommit);
+    if (activeIndex < 0) return;
+    const active = commits[activeIndex];
+    const previous = commits.slice(activeIndex + 1).find(item =>
+      typeof item?.commit?.message === "string" &&
+      item.commit.message.includes("[deploy-echo-api]"));
+    if (!previous || !/^[a-f0-9]{40}$/.test(previous.sha || "")) {
+      const reset = await canaryCoordinatorRequest(env, "/canary/observe", {
+        commitSha: activeCommit, regression: false, observedAt: Date.now()
+      });
+      if (!reset.ok) throw new Error("Could not reset first-release canary state.");
+      return;
+    }
+
+    const activeDeployedAt = Date.parse(active.commit?.committer?.date || active.commit?.author?.date || "");
+    const baselineDeployedAt = Date.parse(previous.commit?.committer?.date || previous.commit?.author?.date || "");
+    if (!Number.isFinite(activeDeployedAt) || !Number.isFinite(baselineDeployedAt)) return;
+
+    const buckets = await loadOperationalMetricBuckets(env);
+    const assessment = evaluateOperationalCanary({
+      buckets,
+      activeCommit,
+      baselineCommit: previous.sha,
+      activeDeployedAt,
+      baselineDeployedAt,
+      now: Date.now()
+    });
+
+    const regression = assessment.status === "regression_suspected";
+    const observedAt = Date.now();
+    const fingerprint = regression ? assessment.reason + ":" + activeCommit : undefined;
+    const observationResponse = await canaryCoordinatorRequest(env, "/canary/observe", {
+      commitSha: activeCommit,
+      regression,
+      ...(fingerprint ? { fingerprint } : {}),
+      observedAt
+    });
+    if (!observationResponse.ok) throw new Error("Canary observation state unavailable.");
+    const observation = await observationResponse.json();
+    if (!regression || observation.confirmed !== true) {
+      console.info("ECHO_CANARY " + JSON.stringify({
+        status: assessment.status,
+        reason: assessment.reason,
+        activeCommit,
+        baselineCommit: previous.sha,
+        baselineAttempts: assessment.baselineAttempts || 0,
+        candidateAttempts: assessment.candidateAttempts || 0,
+        consecutiveRegressionChecks: observation.count || 0
+      }));
+      return;
+    }
+
+    const recheck = await fetch(PRIMARY_ECHO_HEALTH_URL + "?rollback_guard=" + Date.now(), {
+      headers: { accept: "application/json", "cache-control": "no-cache" },
+      signal: AbortSignal.timeout(5000)
+    });
+    const latestHealth = recheck.ok ? await recheck.json().catch(() => ({})) : {};
+    if (latestHealth?.service !== "ECHO" || latestHealth?.status !== "online" ||
+        latestHealth?.buildCommit !== activeCommit) {
+      await canaryCoordinatorRequest(env, "/canary/observe", {
+        commitSha: activeCommit, regression: false, observedAt: Date.now()
+      });
+      return;
+    }
+
+    const claimResponse = await canaryCoordinatorRequest(env, "/canary/claim", { commitSha: activeCommit });
+    if (!claimResponse.ok) throw new Error("Canary rollback claim unavailable.");
+    const claim = await claimResponse.json();
+    if (claim.claimed !== true) return;
+
+    try {
+      await githubRequest(env, "/repos/" + REPOSITORY +
+        "/actions/workflows/rollback-deployed-commit.yml/dispatches", {
+        method: "POST",
+        body: JSON.stringify({
+          ref: "main",
+          inputs: {
+            expected_active_commit: activeCommit,
+            baseline_commit: previous.sha,
+            regression_reason: assessment.reason,
+            baseline_attempts: String(assessment.baselineAttempts),
+            candidate_attempts: String(assessment.candidateAttempts),
+            baseline_failure_rate: String(assessment.baselineFailureRate),
+            candidate_failure_rate: String(assessment.candidateFailureRate),
+            baseline_p95_ms: String(assessment.baselineP95Ms),
+            candidate_p95_ms: String(assessment.candidateP95Ms)
+          }
+        })
+      });
+      console.warn("ECHO_CANARY_ROLLBACK_DISPATCHED " + JSON.stringify({
+        activeCommit,
+        baselineCommit: previous.sha,
+        reason: assessment.reason,
+        baselineAttempts: assessment.baselineAttempts,
+        candidateAttempts: assessment.candidateAttempts
+      }));
+    } catch (error) {
+      await canaryCoordinatorRequest(env, "/canary/claim", { commitSha: activeCommit, release: true });
+      throw error;
+    }
+  } catch (error) {
+    console.warn("ECHO_CANARY_MONITOR_UNAVAILABLE " + String(error?.name || "monitor_error"));
+  }
+}
+
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runOperationalCanary(env));
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");

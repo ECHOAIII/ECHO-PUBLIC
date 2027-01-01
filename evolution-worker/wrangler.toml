@@ -3,6 +3,9 @@ main = "src/index.js"
 compatibility_date = "2026-12-25"
 account_id = "cbcc9afc324daa662dff58e766937cbe"
 
+[triggers]
+crons = ["*/15 * * * *"]
+
 [ai]
 binding = "AI"
 

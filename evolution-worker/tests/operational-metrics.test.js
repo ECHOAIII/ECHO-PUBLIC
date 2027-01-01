@@ -116,3 +116,40 @@ test("keeps the existing repair lease protocol unchanged", async () => {
   const released = await (await coordinator.fetch(request("/release", { token: acquired.token }))).json();
   assert.equal(released.released, true);
 });
+
+test("requires two separated matching canary observations and deduplicates rollback dispatch", async () => {
+  const coordinator = new RepairLeaseCoordinator({ storage: createStorage() });
+  const commitSha = "e".repeat(40);
+  const fingerprint = "response_latency_regression:" + commitSha;
+  const firstTime = Date.now() - 15 * 60 * 1000;
+  const first = await (await coordinator.fetch(request("/canary/observe", {
+    commitSha, fingerprint, regression: true, observedAt: firstTime
+  }))).json();
+  assert.equal(first.count, 1);
+  assert.equal(first.confirmed, false);
+
+  const second = await (await coordinator.fetch(request("/canary/observe", {
+    commitSha, fingerprint, regression: true, observedAt: Date.now()
+  }))).json();
+  assert.equal(second.count, 2);
+  assert.equal(second.confirmed, true);
+
+  const claim = await (await coordinator.fetch(request("/canary/claim", { commitSha }))).json();
+  assert.equal(claim.claimed, true);
+  const duplicate = await (await coordinator.fetch(request("/canary/claim", { commitSha }))).json();
+  assert.equal(duplicate.claimed, false);
+  assert.equal(duplicate.alreadyClaimed, true);
+
+  const release = await (await coordinator.fetch(request("/canary/claim", { commitSha, release: true }))).json();
+  assert.equal(release.released, true);
+  const retry = await (await coordinator.fetch(request("/canary/claim", { commitSha }))).json();
+  assert.equal(retry.claimed, true);
+});
+
+test("rejects unsafe canary state payloads", async () => {
+  const coordinator = new RepairLeaseCoordinator({ storage: createStorage() });
+  const invalid = await coordinator.fetch(request("/canary/claim", {
+    commitSha: "bad", prompt: "must not be stored"
+  }));
+  assert.equal(invalid.status, 400);
+});
