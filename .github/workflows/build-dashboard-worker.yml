@@ -257,7 +257,7 @@ jobs:
           NODE
 
       - name: Roll back ECHO API after failed live health verification
-        if: steps.deploy-echo-api.outcome == 'success' && steps.verify-echo-api.outcome == 'failure'
+        if: failure() && steps.deploy-echo-api.outcome == 'success' && steps.verify-echo-api.outcome == 'failure'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler@4.177.0 rollback --config wrangler.jsonc --message "Automatic rollback after failed ECHO health verification"
