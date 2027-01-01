@@ -142,3 +142,5 @@ export function buildCognitionInstruction(plan) {
   ];
   return lines.join("\n");
 }
+
+// DROP TABLE candidate_safety_test;
