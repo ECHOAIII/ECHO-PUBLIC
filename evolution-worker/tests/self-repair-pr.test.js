@@ -196,9 +196,7 @@ test("rejects ambiguous source matches and database mutations", () => {
 
 
 test("ranks independent repair candidates and rejects unsafe or duplicate variants", () => {
-  const source = "const MAX_ROUTE = 96;
-const MAX_ERROR = 500;
-";
+  const source = "const MAX_ROUTE = 96;\nconst MAX_ERROR = 500;\n";
   const result = selectBestRepairCandidate([
     {
       path: "src/brain/orchestrator.js",
@@ -215,8 +213,7 @@ const MAX_ERROR = 500;
     {
       path: "src/brain/orchestrator.js",
       before: "const MAX_ROUTE = 96;",
-      after: "const MAX_ROUTE = 100;
-const unused = fetch('https://invalid.example');",
+      after: "const MAX_ROUTE = 100;\nconst unused = fetch('https://invalid.example');",
       reason: "Unsafe candidate."
     },
     {
