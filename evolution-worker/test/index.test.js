@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
+import { RepairLeaseCoordinator } from "../src/repair-lease.js";
 
 const SECRET = "test-only-secret-for-evolution-route";
 const encoder = new TextEncoder();
@@ -76,6 +77,55 @@ test("ping is read-only and does not require secrets", async () => {
   assert.equal(response.status, 200);
   assert.equal(body.status, "online");
   assert.equal(body.changesPerformed, false);
+});
+
+test("heartbeat storage accepts every current canary diagnostic reason", async () => {
+  const values = new Map();
+  const storage = {
+    put: async (key, value) => values.set(key, value),
+    list: async ({ prefix }) => new Map([...values].filter(([key]) => key.startsWith(prefix))),
+    delete: async key => values.delete(key)
+  };
+  const coordinator = new RepairLeaseCoordinator({ storage });
+  const reasons = [
+    "github_token_missing", "repair_leases_binding_missing",
+    "health_timeout", "health_network_error", "health_http_503",
+    "health_invalid_json", "health_identity_mismatch", "health_commit_missing",
+    "monitor_error", "healthy"
+  ];
+  for (let index = 0; index < reasons.length; index++) {
+    const response = await coordinator.fetch(new Request("https://metrics.internal/canary/heartbeat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        status: "failed",
+        stage: reasons[index].startsWith("health_") ? "primary_health" : "startup",
+        reason: reasons[index],
+        timestamp: Date.now() + index
+      })
+    }));
+    assert.equal(response.status, 200, reasons[index]);
+    assert.equal((await response.json()).accepted, true);
+  }
+  assert.equal(values.size, reasons.length);
+});
+
+test("heartbeat storage rejects malformed HTTP diagnostic reason codes", async () => {
+  const coordinator = new RepairLeaseCoordinator({ storage: {
+    put: async () => assert.fail("invalid heartbeat must not be stored"),
+    list: async () => new Map(),
+    delete: async () => {}
+  }});
+  const response = await coordinator.fetch(new Request("https://metrics.internal/canary/heartbeat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      status: "failed", stage: "primary_health",
+      reason: "health_http_999", timestamp: Date.now()
+    })
+  }));
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "invalid_canary_heartbeat");
 });
 
 test("heartbeat status exposes only a sanitized read-only summary", async () => {
