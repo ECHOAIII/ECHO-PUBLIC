@@ -695,7 +695,9 @@ test("serializes concurrent repair requests before the AI model call", async () 
     releaseLookup();
     const firstResult = await firstAttempt;
     assert.equal(firstResult.accepted, true);
-    assert.equal(firstResult.pullRequestNumber, 987);
+    assert.equal(firstResult.pendingCandidateEvaluation, true);
+    assert.equal(firstResult.candidatesSubmitted, 1);
+    assert.equal(firstResult.candidatePullRequests.length, 1);
     assert.equal(modelCalls, 3);
     assert.equal(calls.filter(call => call.method === "POST" && call.path.endsWith("/git/refs")).length, 1);
     assert.equal(calls.filter(call => call.method === "POST" && call.path.endsWith("/pulls")).length, 1);
