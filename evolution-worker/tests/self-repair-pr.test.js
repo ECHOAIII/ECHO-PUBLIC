@@ -307,12 +307,15 @@ test("submits three isolated repair candidates without merging or deploying", as
     assert.equal(result.autoDeploy, false);
     assert.equal(result.databaseChangesAllowed, false);
     assert.equal(result.candidatesEvaluated, 3);
-    assert.equal(result.selectedCandidateIndex, 0);
     assert.equal(modelCalls, 3);
-    const prCall = calls.find(item => item.method === "POST" && item.path.endsWith("/pulls"));
-    assert.equal(prCall.body.draft, false);
-    assert.equal(prCall.body.base, "cloudflare-dashboard-build");
-    assert.match(prCall.body.head, /^echo-self-repair\//);
+    const prCalls = calls.filter(item => item.method === "POST" && item.path.endsWith("/pulls"));
+    assert.equal(prCalls.length, 3);
+    assert.ok(prCalls.every(item => item.body.draft === false));
+    assert.ok(prCalls.every(item => item.body.base === "cloudflare-dashboard-build"));
+    assert.ok(prCalls.every(item => item.body.head.startsWith("echo-repair-candidate/")));
+    assert.ok(prCalls.every(item => item.body.body.includes("ECHO_REPAIR_CANDIDATE")));
+    assert.equal(calls.filter(item => item.method === "POST" && item.path.endsWith("/git/refs")).length, 3);
+    assert.equal(calls.filter(item => item.method === "PUT" && item.path.endsWith("/contents/src/brain/orchestrator.js")).length, 3);
   } finally {
     globalThis.fetch = originalFetch;
   }
