@@ -402,9 +402,33 @@ export function selectBestRepairCandidate(candidates, source) {
   valid.sort((a, b) => a.score - b.score || a.candidateIndex - b.candidateIndex);
   return {
     selected: valid[0] || null,
+    candidates: valid,
     evaluated: candidates.length,
     rejected
   };
+}
+
+async function findOpenCandidatePullRequests(env, finalBranch) {
+  const suffix = finalBranch.startsWith(BRANCH_PREFIX)
+    ? finalBranch.slice(BRANCH_PREFIX.length)
+    : "";
+  if (!suffix) return [];
+  const query = new URLSearchParams({
+    state: "open",
+    base: BASE_BRANCH,
+    per_page: "100"
+  });
+  const pulls = await github(env, "/repos/" + REPO + "/pulls?" + query.toString());
+  if (!Array.isArray(pulls)) return [];
+  const prefix = "echo-repair-candidate/" + suffix + "-";
+  return pulls.filter(pull =>
+    typeof pull?.head?.ref === "string" &&
+    pull.head.ref.startsWith(prefix) &&
+    pull.head.repo?.full_name === REPO &&
+    pull.base?.ref === BASE_BRANCH &&
+    pull.base.repo?.full_name === REPO &&
+    Number.isInteger(pull.number)
+  );
 }
 
 async function createSelfRepairPullRequestWithLease(env, input) {
@@ -420,6 +444,28 @@ async function createSelfRepairPullRequestWithLease(env, input) {
   const branch = await deterministicRepairBranch(checked.diagnostic, input?.incidentKey);
   const existing = await inspectExistingRepair(env, branch);
   if (existing) return existing;
+  const existingCandidates = await findOpenCandidatePullRequests(env, branch);
+  if (existingCandidates.length) {
+    return {
+      accepted: true,
+      pendingCandidateEvaluation: true,
+      mode: "autonomous_candidate_evaluation",
+      repository: REPO,
+      candidatePullRequests: existingCandidates.map(pull => ({
+        number: pull.number,
+        url: pull.html_url,
+        branch: pull.head.ref,
+        commitSha: pull.head.sha
+      })),
+      candidatesSubmitted: existingCandidates.length,
+      finalBranch: branch,
+      checks: "running",
+      autoMerge: false,
+      autoDeploy: false,
+      databaseChangesAllowed: false,
+      symptomResolution: "not_measured"
+    };
+  }
 
   const targetPath = selectRepairTarget(checked.diagnostic);
   if (!targetPath) return { accepted: false, error: "no_safe_repair_target" };
@@ -477,116 +523,130 @@ async function createSelfRepairPullRequestWithLease(env, input) {
       candidatesRejected: comparison.rejected
     };
   }
-  const candidate = comparison.selected.candidate;
-  const edit = comparison.selected.edit;
+  if (!comparison.candidates.length) {
+    return {
+      accepted: false,
+      error: "no_safe_candidate",
+      candidatesEvaluated: comparison.evaluated,
+      candidatesRejected: comparison.rejected
+    };
+  }
 
   const baseRef = await github(env, "/repos/" + REPO + "/git/ref/heads/" + BASE_BRANCH);
   const baseSha = baseRef?.object?.sha;
   if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha)) {
     throw new Error("Base branch SHA could not be verified.");
   }
-  let branchCreated = false;
+  const incidentSuffix = branch.slice(BRANCH_PREFIX.length);
+  const expectedCandidates = comparison.candidates.length;
+  const createdBranches = [];
+  const createdPulls = [];
   try {
-    try {
+    for (const item of comparison.candidates) {
+      const candidate = item.candidate;
+      const edit = item.edit;
+      const strategy = proposedStrategies[item.candidateIndex] || "candidate-" + item.candidateIndex;
+      const candidateBranch = "echo-repair-candidate/" + incidentSuffix + "-" + strategy;
       await github(env, "/repos/" + REPO + "/git/refs", {
         method: "POST",
-        body: JSON.stringify({ ref: "refs/heads/" + branch, sha: baseSha })
+        body: JSON.stringify({ ref: "refs/heads/" + candidateBranch, sha: baseSha })
       });
-      branchCreated = true;
-    } catch (error) {
-      // Another isolate may have won the atomic ref-creation race.
-      if (/GitHub API 422:/.test(String(error?.message || error))) {
-        const raced = await inspectExistingRepair(env, branch);
-        if (raced) return raced;
-        return {
-          accepted: false,
-          suppressed: true,
-          error: "repair_branch_claimed_by_concurrent_attempt",
-          branch,
-          retryable: true
-        };
+      createdBranches.push(candidateBranch);
+
+      const commit = await github(env, "/repos/" + REPO + "/contents/" + targetPath, {
+        method: "PUT",
+        body: JSON.stringify({
+          message: "ECHO repair candidate (" + strategy + "): " + checked.diagnostic.incidentCode,
+          content: encodeBase64Utf8(edit.updated),
+          sha: sourceFile.sha,
+          branch: candidateBranch
+        })
+      });
+      const commitSha = commit?.commit?.sha;
+      if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha)) {
+        throw new Error("GitHub did not return a verifiable candidate commit.");
       }
-      throw error;
-    }
 
-    const commit = await github(env, "/repos/" + REPO + "/contents/" + targetPath, {
-      method: "PUT",
-      body: JSON.stringify({
-        message: "ECHO self-repair proposal: " + checked.diagnostic.incidentCode,
-        content: encodeBase64Utf8(edit.updated),
-        sha: sourceFile.sha,
-        branch
-      })
-    });
-    const commitSha = commit?.commit?.sha;
-    if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha)) {
-      throw new Error("GitHub did not return a verifiable proposal commit.");
-    }
-
-    const pull = await github(env, "/repos/" + REPO + "/pulls", {
-      method: "POST",
-      body: JSON.stringify({
-        title: "[ECHO Self-Repair] " + checked.diagnostic.incidentCode,
-        head: branch,
-        base: BASE_BRANCH,
-        draft: false,
-        maintainer_can_modify: false,
-        body: [
-          "## Automated repair proposal",
-          "",
-          "- Incident: " + checked.diagnostic.incidentCode,
-          "- Category: " + checked.diagnostic.category,
-          "- Severity: " + checked.diagnostic.severity,
-          "- Route: " + checked.diagnostic.route,
-          "- Changed file: " + targetPath,
-          "- Reason: " + edit.reason,
-          "- Candidate strategy: " + proposedStrategies[comparison.selected.candidateIndex],
-          "- Distinct candidates evaluated: " + comparison.evaluated,
-          "- Candidates rejected or duplicated: " + comparison.rejected,
-          "- Static change score (lower is smaller): " + comparison.selected.score,
-          "",
-          "## Safety",
-          "- Ready PR; the dedicated workflow merges only after all required checks pass.",
-          "- Database schema and records are outside the repair allowlist.",
-          "- Secrets, workflow definitions, deployment configuration, and the primary Worker entrypoint are not editable.",
-          "- Production deployment runs only after merge and full build/test validation.",
-          "",
-          "The original symptom remains unverified until independently reproduced and checked."
-        ].join("\n")
-      })
-    });
-    if (!Number.isInteger(pull.number) || typeof pull.html_url !== "string") {
-      throw new Error("GitHub did not return a verifiable draft pull request.");
+      const metadata = [
+        "ECHO_REPAIR_CANDIDATE",
+        "group=" + incidentSuffix,
+        "final=" + branch,
+        "strategy=" + strategy,
+        "index=" + item.candidateIndex,
+        "score=" + item.score,
+        "expected=" + expectedCandidates,
+        "path=" + targetPath
+      ].join(" ");
+      const pull = await github(env, "/repos/" + REPO + "/pulls", {
+        method: "POST",
+        body: JSON.stringify({
+          title: "[ECHO Repair Candidate] " + checked.diagnostic.incidentCode + " (" + strategy + ")",
+          head: candidateBranch,
+          base: BASE_BRANCH,
+          draft: false,
+          maintainer_can_modify: false,
+          body: [
+            "## Isolated ECHO repair candidate",
+            "",
+            "- Incident: " + checked.diagnostic.incidentCode,
+            "- Category: " + checked.diagnostic.category,
+            "- Severity: " + checked.diagnostic.severity,
+            "- Route: " + checked.diagnostic.route,
+            "- Strategy: " + strategy,
+            "- Changed file: " + targetPath,
+            "- Static change score (lower is smaller): " + item.score,
+            "- Candidate set size: " + expectedCandidates,
+            "",
+            "This proposal is an isolated test candidate only. It is not eligible for automatic merge or production deployment.",
+            "A separate candidate CI workflow runs the regression suite against this exact commit. A final repair PR is created only after every candidate in this incident set has completed CI, and only a passing candidate can be promoted.",
+            "Database schema and records, secrets, workflows, deployment configuration, and runtime control-plane files remain excluded.",
+            "",
+            "<!-- " + metadata + " -->"
+          ].join("\n")
+        })
+      });
+      if (!Number.isInteger(pull.number) || typeof pull.html_url !== "string") {
+        throw new Error("GitHub did not return a verifiable candidate pull request.");
+      }
+      createdPulls.push({
+        number: pull.number,
+        url: pull.html_url,
+        branch: candidateBranch,
+        commitSha
+      });
     }
     return {
       accepted: true,
-      mode: "autonomous_pull_request",
+      pendingCandidateEvaluation: true,
+      mode: "autonomous_candidate_evaluation",
       repository: REPO,
-      branch,
-      baseBranch: BASE_BRANCH,
-      pullRequestNumber: pull.number,
-      pullRequestUrl: pull.html_url,
-      commitSha,
+      finalBranch: branch,
       changedFile: targetPath,
-      reason: edit.reason,
       candidatesEvaluated: comparison.evaluated,
       candidatesRejected: comparison.rejected,
-      selectedCandidateIndex: comparison.selected.candidateIndex,
-      candidateStrategy: proposedStrategies[comparison.selected.candidateIndex],
-      candidateScore: comparison.selected.score,
-      checks: "pending",
-      autoMerge: true,
-      autoDeploy: true,
+      candidatesSubmitted: createdPulls.length,
+      candidatePullRequests: createdPulls,
+      checks: "running",
+      autoMerge: false,
+      autoDeploy: false,
       databaseChangesAllowed: false,
       symptomResolution: "not_measured"
     };
   } catch (error) {
-    if (branchCreated) {
+    for (const pull of createdPulls) {
       try {
-        await github(env, "/repos/" + REPO + "/git/refs/heads/" + branch, { method: "DELETE" });
-      } catch {
-        // A failed cleanup is reported through the original error only.
-      }
+        await github(env, "/repos/" + REPO + "/pulls/" + pull.number, {
+          method: "PATCH",
+          body: JSON.stringify({ state: "closed" })
+        });
+      } catch {}
+    }
+    for (const candidateBranch of createdBranches) {
+      try {
+        await github(env, "/repos/" + REPO + "/git/refs/heads/" + candidateBranch, {
+          method: "DELETE"
+        });
+      } catch {}
     }
     throw error;
   }
