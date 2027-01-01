@@ -270,18 +270,31 @@ async function runOperationalCanary(env) {
     const health = await healthResponse.json();
     const activeCommit = health?.buildCommit;
     if (health?.service !== "ECHO" || health?.status !== "online" ||
-        !/^[a-f0-9]{40}$/.test(activeCommit || "")) return;
+        !/^[a-f0-9]{40}$/.test(activeCommit || "")) {
+      heartbeat = { status: "skipped", stage, reason: "health_unavailable" };
+      return;
+    }
 
     stage = "github_release_alignment";
     const commits = await githubRequest(env,
       "/repos/" + REPOSITORY + "/commits?sha=" + DEPLOY_BRANCH + "&per_page=100");
-    if (!Array.isArray(commits)) return;
+    if (!Array.isArray(commits)) {
+      heartbeat = { status: "skipped", stage, reason: "release_not_identified" };
+      return;
+    }
     const activeIndex = commits.findIndex(item => item?.sha === activeCommit);
-    if (activeIndex < 0) return;
+    if (activeIndex < 0) {
+      heartbeat = { status: "skipped", stage, reason: "release_not_identified" };
+      return;
+    }
     const active = commits[activeIndex];
     const expectedBranchHead = commits[0]?.sha;
-    if (!/^[a-f0-9]{40}$/.test(expectedBranchHead || "")) return;
+    if (!/^[a-f0-9]{40}$/.test(expectedBranchHead || "")) {
+      heartbeat = { status: "skipped", stage, reason: "release_not_identified" };
+      return;
+    }
     if (!isProductionBranchAlignedWithActiveRelease(commits, activeIndex)) {
+      heartbeat = { status: "skipped", stage, reason: "branch_not_aligned" };
       const reset = await canaryCoordinatorRequest(env, "/canary/observe", {
         commitSha: activeCommit, regression: false, observedAt: Date.now()
       });
@@ -292,6 +305,7 @@ async function runOperationalCanary(env) {
       typeof item?.commit?.message === "string" &&
       item.commit.message.includes("[deploy-echo-api]"));
     if (!previous || !/^[a-f0-9]{40}$/.test(previous.sha || "")) {
+      heartbeat = { status: "skipped", stage, reason: "baseline_unavailable" };
       const reset = await canaryCoordinatorRequest(env, "/canary/observe", {
         commitSha: activeCommit, regression: false, observedAt: Date.now()
       });
@@ -301,7 +315,10 @@ async function runOperationalCanary(env) {
 
     const activeDeployedAt = Date.parse(active.commit?.committer?.date || active.commit?.author?.date || "");
     const baselineDeployedAt = Date.parse(previous.commit?.committer?.date || previous.commit?.author?.date || "");
-    if (!Number.isFinite(activeDeployedAt) || !Number.isFinite(baselineDeployedAt)) return;
+    if (!Number.isFinite(activeDeployedAt) || !Number.isFinite(baselineDeployedAt)) {
+      heartbeat = { status: "skipped", stage, reason: "insufficient_release_window" };
+      return;
+    }
 
     stage = "load_operational_metrics";
     const buckets = await loadOperationalMetricBuckets(env);
@@ -492,7 +509,7 @@ export default {
         databaseOperations: ["inspect", "select", "parameterized_crud", "additive_schema_migrations", "ai_agent"],
         databaseDestructivePolicy: "DELETE and DROP INDEX require explicit confirmation; DROP TABLE and destructive ALTER are blocked",
         productionAppDeployment: false,
-        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/repair/status", "/dependencies", "/metrics/ingest", "/metrics/snapshot", "/database/inspect", "/database/query", "/database/execute", "/database/migrate", "/database/agent"] }
+        security: { signature: "HMAC-SHA256", timestampWindowSeconds: MAX_CLOCK_SKEW_SECONDS, maximumReportBodyBytes: MAX_BODY_BYTES, maximumDatabaseAdminBodyBytes: 64 * 1024, signedRoutes: ["/report", "/repair", "/extend", "/repair/status", "/dependencies", "/metrics/ingest", "/metrics/snapshot", "/canary/heartbeat/snapshot", "/database/inspect", "/database/query", "/database/execute", "/database/migrate", "/database/agent"] }
       });
     }
 
@@ -544,7 +561,7 @@ export default {
       }
     }
 
-    if (!["/report", "/repair", "/extend", "/repair/status", "/dependencies", "/metrics/ingest", "/metrics/snapshot"].includes(url.pathname) || request.method !== "POST") {
+    if (!["/report", "/repair", "/extend", "/repair/status", "/dependencies", "/metrics/ingest", "/metrics/snapshot", "/canary/heartbeat/snapshot"].includes(url.pathname) || request.method !== "POST") {
       return send({ error: "Not found" }, 404, origin);
     }
 
@@ -629,6 +646,28 @@ export default {
           .slice(-3000);
         return send({ service: "ECHO Evolution", version: VERSION, buckets,
           retentionDays: 30, databaseChangesAllowed: false }, 200);
+      }
+
+      if (url.pathname === "/canary/heartbeat/snapshot") {
+        if (Object.keys(body || {}).length !== 0) {
+          return send({ error: "Heartbeat snapshot accepts an empty object only." }, 400);
+        }
+        const id = env.REPAIR_LEASES.idFromName("echo-operational-metrics-v1-0");
+        const stub = env.REPAIR_LEASES.get(id);
+        const snapshot = await stub.fetch("https://metrics.internal/canary/heartbeat/snapshot", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{}"
+        });
+        if (!snapshot.ok) return send({ error: "Canary heartbeat snapshot unavailable." }, 503);
+        const data = await snapshot.json();
+        return send({
+          service: "ECHO Evolution",
+          version: VERSION,
+          ...data,
+          storage: "durable_object",
+          databaseChangesAllowed: false
+        }, 200);
       }
 
       if (url.pathname === "/repair/status") {
