@@ -213,6 +213,7 @@ jobs:
       # Production deployment is deliberately opt-in: only a push whose commit
       # message includes [deploy-echo-api] can publish the primary ECHO API Worker.
       - name: Deploy primary ECHO API Worker
+        id: deploy-echo-api
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-echo-api]')
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
         with:
@@ -222,6 +223,7 @@ jobs:
           workingDirectory: .
 
       - name: Verify deployed ECHO API version and Evolution connectivity
+        id: verify-echo-api
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-echo-api]')
         run: |
           node --input-type=module <<'NODE'
@@ -253,3 +255,9 @@ jobs:
           console.log("Verified ECHO " + health.version + " online; Evolution reachable=" +
             health.evolutionHealth.reachable + ", ready=" + health.evolutionHealth.ready);
           NODE
+
+      - name: Roll back ECHO API after failed live health verification
+        if: steps.deploy-echo-api.outcome == 'success' && steps.verify-echo-api.outcome == 'failure'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler@4.177.0 rollback --config wrangler.jsonc --message "Automatic rollback after failed ECHO health verification"
