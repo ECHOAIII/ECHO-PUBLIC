@@ -120,7 +120,8 @@ export class RepairLeaseCoordinator {
       const observedAt = body?.observedAt;
       if (Object.keys(body || {}).some(key => !["commitSha", "fingerprint", "observedAt", "regression"].includes(key)) ||
           typeof commitSha !== "string" || !/^[a-f0-9]{40}$/.test(commitSha) ||
-          !Number.isSafeInteger(observedAt) || Math.abs(Date.now() - observedAt) > 5 * 60 * 1000 ||
+          !Number.isSafeInteger(observedAt) || observedAt > Date.now() + 5 * 60 * 1000 ||
+          observedAt < Date.now() - 45 * 60 * 1000 ||
           typeof body.regression !== "boolean" ||
           (body.regression && (typeof fingerprint !== "string" || !/^[a-z0-9_:-]{1,100}$/.test(fingerprint)))) {
         return Response.json({ error: "invalid_canary_observation" }, { status: 400 });
