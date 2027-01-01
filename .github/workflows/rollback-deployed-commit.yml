@@ -86,6 +86,30 @@ jobs:
           [[ "$BASELINE_P95_MS" =~ ^[0-9]+$ ]]
           [[ "$CANDIDATE_P95_MS" =~ ^[0-9]+$ ]]
 
+          node --input-type=module <<'NODE'
+          const attempts = [process.env.BASELINE_ATTEMPTS, process.env.CANDIDATE_ATTEMPTS].map(Number);
+          const failureRates = [process.env.BASELINE_FAILURE_RATE, process.env.CANDIDATE_FAILURE_RATE].map(Number);
+          const p95 = [process.env.BASELINE_P95_MS, process.env.CANDIDATE_P95_MS].map(Number);
+          if (attempts.some(value => !Number.isSafeInteger(value) || value < 30)) {
+            throw new Error("Automatic rollback requires at least 30 attempts in each release window.");
+          }
+          if (failureRates.some(value => !Number.isFinite(value) || value < 0 || value > 1)) {
+            throw new Error("Failure rates must be between zero and one.");
+          }
+          if (p95.some(value => !Number.isSafeInteger(value) || value < 0 || value > 120001)) {
+            throw new Error("P95 values are outside the supported histogram range.");
+          }
+          const failureRegression = failureRates[1] >= Math.max(0.15, failureRates[0] * 2) &&
+            failureRates[1] - failureRates[0] >= 0.10;
+          const latencyRegression = p95[1] >= Math.max(3000, p95[0] * 1.75) &&
+            p95[1] - p95[0] >= 1500;
+          const reason = process.env.REGRESSION_REASON;
+          if ((reason === "generation_failure_rate_regression" && !failureRegression) ||
+              (reason === "response_latency_regression" && !latencyRegression)) {
+            throw new Error("Reported regression does not satisfy the independent rollback thresholds.");
+          }
+          NODE
+
           HEALTH="$(curl --fail --silent --show-error --max-time 8 "https://echo-api.khaled-alsawey-77.workers.dev/health?rollback_guard=$(date +%s)")"
           ACTIVE="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(h.buildCommit || "")' "$HEALTH")"
           STATUS="$(node -e 'const h=JSON.parse(process.argv[1]); process.stdout.write(h.status || "")' "$HEALTH")"
