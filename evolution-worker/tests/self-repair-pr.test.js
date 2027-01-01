@@ -230,7 +230,7 @@ test("ranks independent repair candidates and rejects unsafe or duplicate varian
   assert.equal(result.selected.candidateIndex, 3);
 });
 
-test("creates a draft repair PR without merging or deploying", async () => {
+test("submits three isolated repair candidates without merging or deploying", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   let modelCalls = 0;
@@ -299,10 +299,12 @@ test("creates a draft repair PR without merging or deploying", async () => {
       diagnostic: diagnostic()
     });
     assert.equal(result.accepted, true);
-    assert.equal(result.mode, "autonomous_pull_request");
-    assert.equal(result.pullRequestNumber, 123);
-    assert.equal(result.autoMerge, true);
-    assert.equal(result.autoDeploy, true);
+    assert.equal(result.mode, "autonomous_candidate_evaluation");
+    assert.equal(result.pendingCandidateEvaluation, true);
+    assert.equal(result.candidatesSubmitted, 3);
+    assert.equal(result.candidatePullRequests.length, 3);
+    assert.equal(result.autoMerge, false);
+    assert.equal(result.autoDeploy, false);
     assert.equal(result.databaseChangesAllowed, false);
     assert.equal(result.candidatesEvaluated, 3);
     assert.equal(result.selectedCandidateIndex, 0);
