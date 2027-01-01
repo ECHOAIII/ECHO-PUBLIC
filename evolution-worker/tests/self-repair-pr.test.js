@@ -200,13 +200,13 @@ test("ranks independent repair candidates and rejects unsafe or duplicate varian
     {
       path: "src/brain/orchestrator.js",
       before: "const MAX_ROUTE = 96;",
-      after: "const MAX_ROUTE = 100;",
+      after: "const MAX_ROUTE = 100000;",
       reason: "A measured route bound correction."
     },
     {
       path: "src/brain/orchestrator.js",
       before: "const MAX_ROUTE = 96;",
-      after: "const MAX_ROUTE = 100;\\n// duplicate",
+      after: "const MAX_ROUTE = 100000;",
       reason: "Duplicate candidate."
     },
     {
@@ -232,6 +232,7 @@ test("ranks independent repair candidates and rejects unsafe or duplicate varian
 test("creates a draft repair PR without merging or deploying", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
+  let modelCalls = 0;
   const source = "const MAX_ROUTE = 96;\nconst MAX_ERROR = 500;\n";
   const baseSha = "a".repeat(40);
   const fileSha = "b".repeat(40);
