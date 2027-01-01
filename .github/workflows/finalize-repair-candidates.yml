@@ -6,6 +6,12 @@ on:
       - Validate isolated ECHO repair candidates
     types:
       - completed
+  workflow_dispatch:
+    inputs:
+      candidate_branch:
+        description: Candidate branch to finalize after its CI is complete
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -17,8 +23,15 @@ concurrency:
 jobs:
   finalize:
     if: >-
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      startsWith(github.event.workflow_run.head_branch, 'echo-repair-candidate/')
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        startsWith(github.event.workflow_run.head_branch, 'echo-repair-candidate/')
+      ) ||
+      (
+        github.event_name == 'workflow_dispatch' &&
+        startsWith(inputs.candidate_branch, 'echo-repair-candidate/')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -44,5 +57,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.ECHO_AUTOMATION_TOKEN || github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          CANDIDATE_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CANDIDATE_BRANCH: ${{ github.event.workflow_run.head_branch || inputs.candidate_branch }}
         run: node scripts/finalize-repair-candidates.mjs
