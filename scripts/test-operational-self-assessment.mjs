@@ -12,6 +12,7 @@ for (let index = 0; index < 10; index++) {
 const healthyAssessment = buildOperationalSelfAssessment(healthy);
 assert.equal(healthyAssessment.status, "healthy");
 assert.equal(healthyAssessment.sampleCount, 10);
+assert.equal(healthyAssessment.metrics.generationFailureRate, 0);
 assert.equal(healthyAssessment.score, 100);
 assert.equal(healthyAssessment.databaseChangesAllowed, false);
 assert.equal(healthyAssessment.automaticCodeChangesAllowed, false);
@@ -40,6 +41,29 @@ assert.ok(degradedAssessment.findings.includes("frequent_output_quality_repairs"
 assert.ok(degradedAssessment.findings.includes("low_output_repair_success_rate"));
 assert.equal(degradedAssessment.metrics.outputQualityRepairRate, 0.3);
 assert.equal(degradedAssessment.metrics.outputRepairSuccessRate, 0.333);
+
+
+const failures = [];
+for (let index = 0; index < 7; index++) {
+  appendOperationalSample(failures, "stream_completed", { totalMs: 1400, firstTokenMs: 250 });
+}
+for (let index = 0; index < 3; index++) {
+  appendOperationalSample(failures, index === 0 ? "stream_failed" : "generation_failed", {
+    totalMs: 12000,
+    durationMs: 12000,
+    errorType: "PRIVATE_ERROR_DETAILS",
+    requestId: "private-request-id"
+  });
+}
+const failureAssessment = buildOperationalSelfAssessment(failures);
+assert.equal(failureAssessment.status, "needs_attention");
+assert.equal(failureAssessment.sampleCount, 10);
+assert.equal(failureAssessment.metrics.completedGenerations, 7);
+assert.equal(failureAssessment.metrics.failedGenerations, 3);
+assert.equal(failureAssessment.metrics.generationFailureRate, 0.3);
+assert.ok(failureAssessment.findings.includes("high_generation_failure_rate"));
+assert.equal(JSON.stringify(failures).includes("PRIVATE_ERROR_DETAILS"), false);
+assert.equal(JSON.stringify(failures).includes("private-request-id"), false);
 
 const bounded = [];
 appendOperationalSample(bounded, "stream_completed", {
