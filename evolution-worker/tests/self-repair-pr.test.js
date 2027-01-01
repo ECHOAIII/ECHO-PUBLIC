@@ -110,6 +110,12 @@ test("creates a draft repair PR without merging or deploying", async () => {
     const method = init.method || "GET";
     const parsed = new URL(url);
     calls.push({ method, path: parsed.pathname, body: init.body ? JSON.parse(init.body) : null });
+    if (method === "GET" && parsed.pathname.endsWith("/pulls")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
+      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    }
     if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
       return new Response(JSON.stringify({
         type: "file",
@@ -160,6 +166,79 @@ test("creates a draft repair PR without merging or deploying", async () => {
     assert.equal(prCall.body.draft, true);
     assert.equal(prCall.body.base, "cloudflare-dashboard-build");
     assert.match(prCall.body.head, /^echo-self-repair\//);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("reuses an existing incident PR across isolates without invoking the model", async () => {
+  const originalFetch = globalThis.fetch;
+  let modelCalls = 0;
+  let requestedBranch = "";
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/pulls")) {
+      requestedBranch = parsed.searchParams.get("head").split(":")[1];
+      return new Response(JSON.stringify([{
+        number: 456,
+        html_url: "https://github.com/ECHOAIII/ECHO-PUBLIC/pull/456",
+        head: {
+          ref: requestedBranch,
+          sha: "f".repeat(40),
+          repo: { full_name: "ECHOAIII/ECHO-PUBLIC" }
+        },
+        base: {
+          ref: "cloudflare-dashboard-build",
+          repo: { full_name: "ECHOAIII/ECHO-PUBLIC" }
+        }
+      }]), { status: 200 });
+    }
+    throw new Error("Unexpected request during existing PR lookup: " + parsed.pathname);
+  };
+  try {
+    const result = await createSelfRepairPullRequest({
+      GITHUB_TOKEN: "test-token",
+      AI: { async run() { modelCalls++; throw new Error("Model must not run for a duplicate."); } }
+    }, {
+      diagnostic: diagnostic(),
+      incidentKey: "inc_0123456789abcdefabcd"
+    });
+    assert.equal(result.accepted, true);
+    assert.equal(result.alreadyExists, true);
+    assert.equal(result.pullRequestNumber, 456);
+    assert.equal(result.branch, requestedBranch);
+    assert.equal(modelCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("suppresses an existing incident branch whose PR is still being created", async () => {
+  const originalFetch = globalThis.fetch;
+  let modelCalls = 0;
+  globalThis.fetch = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith("/pulls")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
+      return new Response(JSON.stringify({ object: { sha: "a".repeat(40) } }), { status: 200 });
+    }
+    throw new Error("Unexpected request during branch claim lookup: " + parsed.pathname);
+  };
+  try {
+    const result = await createSelfRepairPullRequest({
+      GITHUB_TOKEN: "test-token",
+      AI: { async run() { modelCalls++; throw new Error("Model must not run for a claimed branch."); } }
+    }, {
+      diagnostic: diagnostic(),
+      incidentKey: "inc_0123456789abcdefabcd"
+    });
+    assert.equal(result.accepted, false);
+    assert.equal(result.suppressed, true);
+    assert.equal(result.error, "repair_branch_exists_without_open_pull_request");
+    assert.equal(modelCalls, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }
