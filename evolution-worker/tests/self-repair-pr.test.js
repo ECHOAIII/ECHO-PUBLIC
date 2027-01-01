@@ -55,10 +55,10 @@ function diagnostic(overrides = {}) {
       repository: "ECHOAIII/ECHO-PUBLIC",
       baseBranch: "cloudflare-dashboard-build",
       proposalBranchPrefix: "echo-self-repair/",
-      delivery: "draft_pull_request_only",
+      delivery: "autonomous_merge_after_checks",
       allowedPaths: ["src/brain/**/*.mjs"],
-      autoMerge: false,
-      autoDeploy: false,
+      autoMerge: true,
+      autoDeploy: true,
       databaseChangesAllowed: false,
       secretChangesAllowed: false
     },
@@ -68,9 +68,19 @@ function diagnostic(overrides = {}) {
 
 test("accepts only the expected constrained repair protocol", () => {
   assert.equal(validateSelfRepairDiagnostic(diagnostic()).ok, true);
+  const legacyProtocol = {
+    ...diagnostic(),
+    repairProtocol: {
+      ...diagnostic().repairProtocol,
+      delivery: "draft_pull_request_only",
+      autoMerge: false,
+      autoDeploy: false
+    }
+  };
+  assert.equal(validateSelfRepairDiagnostic(legacyProtocol).ok, true);
   assert.equal(validateSelfRepairDiagnostic(diagnostic({ databaseChangesAllowed: true })).ok, false);
   assert.equal(validateSelfRepairDiagnostic(diagnostic({
-    repairProtocol: { ...diagnostic().repairProtocol, autoMerge: true }
+    repairProtocol: { ...diagnostic().repairProtocol, autoMerge: false }
   })).ok, false);
   assert.equal(validateSelfRepairDiagnostic(diagnostic({ severity: "low" })).ok, false);
 });
@@ -191,13 +201,13 @@ test("creates a draft repair PR without merging or deploying", async () => {
       diagnostic: diagnostic()
     });
     assert.equal(result.accepted, true);
-    assert.equal(result.mode, "draft_pull_request");
+    assert.equal(result.mode, "autonomous_pull_request");
     assert.equal(result.pullRequestNumber, 123);
-    assert.equal(result.autoMerge, false);
-    assert.equal(result.autoDeploy, false);
+    assert.equal(result.autoMerge, true);
+    assert.equal(result.autoDeploy, true);
     assert.equal(result.databaseChangesAllowed, false);
     const prCall = calls.find(item => item.method === "POST" && item.path.endsWith("/pulls"));
-    assert.equal(prCall.body.draft, true);
+    assert.equal(prCall.body.draft, false);
     assert.equal(prCall.body.base, "cloudflare-dashboard-build");
     assert.match(prCall.body.head, /^echo-self-repair\//);
   } finally {
@@ -314,7 +324,7 @@ test("recovers a validated orphaned repair commit into a draft PR", async () => 
     }
     if (method === "POST" && parsed.pathname.endsWith("/pulls")) {
       const body = JSON.parse(init.body);
-      assert.equal(body.draft, true);
+      assert.equal(body.draft, false);
       assert.equal(body.base, "cloudflare-dashboard-build");
       return new Response(JSON.stringify({
         number: 789, html_url: "https://github.com/ECHOAIII/ECHO-PUBLIC/pull/789"
@@ -334,8 +344,8 @@ test("recovers a validated orphaned repair commit into a draft PR", async () => 
     assert.equal(result.accepted, true);
     assert.equal(result.recovered, true);
     assert.equal(result.pullRequestNumber, 789);
-    assert.equal(result.autoMerge, false);
-    assert.equal(result.autoDeploy, false);
+    assert.equal(result.autoMerge, true);
+    assert.equal(result.autoDeploy, true);
   } finally {
     globalThis.fetch = originalFetch;
   }

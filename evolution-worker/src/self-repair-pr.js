@@ -54,7 +54,7 @@ function existingPullResult(pull, branch) {
   return {
     accepted: true,
     alreadyExists: true,
-    mode: "draft_pull_request",
+    mode: "autonomous_pull_request",
     repository: REPO,
     branch,
     baseBranch: BASE_BRANCH,
@@ -62,8 +62,8 @@ function existingPullResult(pull, branch) {
     pullRequestUrl: pull.html_url,
     commitSha: pull.head?.sha || null,
     checks: "pending",
-    autoMerge: false,
-    autoDeploy: false,
+    autoMerge: true,
+    autoDeploy: true,
     databaseChangesAllowed: false,
     symptomResolution: "not_measured"
   };
@@ -146,16 +146,16 @@ async function recoverOrphanedRepair(env, branch) {
       method: "POST",
       body: JSON.stringify({
         title: "[ECHO Self-Repair] Recovered interrupted proposal",
-        head: branch, base: BASE_BRANCH, draft: true, maintainer_can_modify: false,
-        body: "Recovered interrupted proposal. Exactly one commit and one allowlisted file were revalidated. Draft only; no auto-merge, deployment, database, or secret changes. Symptom resolution remains unverified."
+        head: branch, base: BASE_BRANCH, draft: false, maintainer_can_modify: false,
+        body: "Recovered interrupted proposal. Exactly one commit and one allowlisted file were revalidated. The ready PR is merged and deployed only after the dedicated validation and build workflows pass. Database, secret, and deployment-configuration changes remain excluded. Symptom resolution remains unverified."
       })
     });
     return {
-      accepted: true, recovered: true, mode: "draft_pull_request",
+      accepted: true, recovered: true, mode: "autonomous_pull_request",
       repository: REPO, branch, baseBranch: BASE_BRANCH,
       pullRequestNumber: pull.number, pullRequestUrl: pull.html_url,
       commitSha: comparison.head_commit?.sha || null, changedFile: TARGET_PATH,
-      checks: "pending", autoMerge: false, autoDeploy: false,
+      checks: "pending", autoMerge: true, autoDeploy: true,
       databaseChangesAllowed: false, symptomResolution: "not_measured"
     };
   } catch (error) {
@@ -212,14 +212,16 @@ export function validateSelfRepairDiagnostic(input) {
     return { ok: false, error: "invalid_diagnostic" };
   }
   const protocol = input.repairProtocol;
+  const autonomousDelivery = protocol?.delivery === "autonomous_merge_after_checks" &&
+    protocol.autoMerge === true && protocol.autoDeploy === true;
+  const legacyDelivery = protocol?.delivery === "draft_pull_request_only" &&
+    protocol.autoMerge === false && protocol.autoDeploy === false;
   const valid = input.databaseChangesAllowed === false &&
     input.codeChangeRequiresTests === true &&
     protocol && protocol.repository === REPO &&
     protocol.baseBranch === BASE_BRANCH &&
     protocol.proposalBranchPrefix === BRANCH_PREFIX &&
-    protocol.delivery === "draft_pull_request_only" &&
-    protocol.autoMerge === false &&
-    protocol.autoDeploy === false &&
+    (autonomousDelivery || legacyDelivery) &&
     protocol.databaseChangesAllowed === false &&
     protocol.secretChangesAllowed === false &&
     Array.isArray(protocol.allowedPaths) &&
@@ -391,7 +393,7 @@ async function createSelfRepairPullRequestWithLease(env, input) {
         title: "[ECHO Self-Repair] " + checked.diagnostic.incidentCode,
         head: branch,
         base: BASE_BRANCH,
-        draft: true,
+        draft: false,
         maintainer_can_modify: false,
         body: [
           "## Automated repair proposal",
@@ -404,10 +406,10 @@ async function createSelfRepairPullRequestWithLease(env, input) {
           "- Reason: " + edit.reason,
           "",
           "## Safety",
-          "- Draft PR only; no auto-merge and no production deployment.",
+          "- Ready PR; the dedicated workflow merges only after all required checks pass.",
           "- Database schema and records are outside the repair allowlist.",
-          "- Secrets, workflows, deployment configuration, and Worker production code are not editable.",
-          "- Required PR validation must pass before human review.",
+          "- Secrets, workflow definitions, deployment configuration, and the primary Worker entrypoint are not editable.",
+          "- Production deployment runs only after merge and full build/test validation.",
           "",
           "The original symptom remains unverified until independently reproduced and checked."
         ].join("\n")
@@ -418,7 +420,7 @@ async function createSelfRepairPullRequestWithLease(env, input) {
     }
     return {
       accepted: true,
-      mode: "draft_pull_request",
+      mode: "autonomous_pull_request",
       repository: REPO,
       branch,
       baseBranch: BASE_BRANCH,
@@ -428,8 +430,8 @@ async function createSelfRepairPullRequestWithLease(env, input) {
       changedFile: TARGET_PATH,
       reason: edit.reason,
       checks: "pending",
-      autoMerge: false,
-      autoDeploy: false,
+      autoMerge: true,
+      autoDeploy: true,
       databaseChangesAllowed: false,
       symptomResolution: "not_measured"
     };
@@ -518,8 +520,8 @@ export async function getSelfRepairPullRequestStatus(env, pullRequestNumber) {
       headSha,
       checks: required.map(item => ({ name: item.name, status: item.status, conclusion: item.conclusion })),
       symptomResolution: "not_measured",
-      autoMerge: false,
-      autoDeploy: false
+      autoMerge: true,
+      autoDeploy: true
     };
   }
   const passed = required.every(item => item.conclusion === "success");
@@ -532,8 +534,8 @@ export async function getSelfRepairPullRequestStatus(env, pullRequestNumber) {
     headSha,
     checks: required.map(item => ({ name: item.name, status: item.status, conclusion: item.conclusion })),
     symptomResolution: "not_measured",
-    autoMerge: false,
-    autoDeploy: false
+    autoMerge: true,
+    autoDeploy: true
   };
 }
 
