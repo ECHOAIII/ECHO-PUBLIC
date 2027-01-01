@@ -1,5 +1,6 @@
 const MAX_WINDOW = 200;
 const MIN_ATTEMPTS = 10;
+const MIN_TREND_ATTEMPTS_PER_PERIOD = 5;
 
 function finiteNonNegative(value) {
   const number = Number(value);
@@ -55,6 +56,50 @@ export function buildOperationalSelfAssessment(events = []) {
     ? successfulRepairs.length / attemptedRepairs.length
     : null;
 
+  const attemptEvents = safeEvents.filter(event =>
+    event?.event === "stream_completed" ||
+    event?.event === "stream_failed" ||
+    event?.event === "generation_failed"
+  );
+  let trend = null;
+  if (attemptEvents.length >= MIN_TREND_ATTEMPTS_PER_PERIOD * 2) {
+    const midpoint = Math.floor(attemptEvents.length / 2);
+    const earlier = attemptEvents.slice(0, midpoint);
+    const recent = attemptEvents.slice(midpoint);
+    const failureRateFor = period =>
+      period.filter(event => event.event !== "stream_completed").length / period.length;
+    const latencyFor = period => percentile(
+      period.filter(event => event.event === "stream_completed")
+        .map(event => finiteNonNegative(event.totalMs))
+        .filter(value => value !== null),
+      0.95
+    );
+    const earlierFailureRate = failureRateFor(earlier);
+    const recentFailureRate = failureRateFor(recent);
+    const earlierLatencyP95Ms = latencyFor(earlier);
+    const recentLatencyP95Ms = latencyFor(recent);
+    trend = {
+      earlierAttempts: earlier.length,
+      recentAttempts: recent.length,
+      earlierFailureRate: Number(earlierFailureRate.toFixed(3)),
+      recentFailureRate: Number(recentFailureRate.toFixed(3)),
+      failureRateChange: Number((recentFailureRate - earlierFailureRate).toFixed(3)),
+      earlierLatencyP95Ms,
+      recentLatencyP95Ms,
+      latencyP95ChangeRatio: earlierLatencyP95Ms > 0 && recentLatencyP95Ms !== null
+        ? Number((recentLatencyP95Ms / earlierLatencyP95Ms).toFixed(3))
+        : null
+    };
+    if (recentFailureRate > 0.15 && recentFailureRate - earlierFailureRate >= 0.1) {
+      findings.push("generation_failure_rate_trending_up");
+    }
+    if (earlierLatencyP95Ms !== null && recentLatencyP95Ms !== null &&
+        recentLatencyP95Ms >= earlierLatencyP95Ms * 1.5 &&
+        recentLatencyP95Ms - earlierLatencyP95Ms >= 2000) {
+      findings.push("generation_latency_trending_up");
+    }
+  }
+
   if (totalP95Ms !== null && totalP95Ms > 30000) findings.push("high_total_latency_p95");
   if (firstTokenP95Ms !== null && firstTokenP95Ms > 8000) findings.push("high_first_token_latency_p95");
   if (repairRate >= 0.25) findings.push("frequent_output_quality_repairs");
@@ -66,7 +111,9 @@ export function buildOperationalSelfAssessment(events = []) {
     (findings.includes("high_first_token_latency_p95") ? 20 : 0) +
     (findings.includes("frequent_output_quality_repairs") ? 30 : 0) +
     (findings.includes("low_output_repair_success_rate") ? 25 : 0) +
-    (findings.includes("high_generation_failure_rate") ? 35 : 0);
+    (findings.includes("high_generation_failure_rate") ? 35 : 0) +
+    (findings.includes("generation_failure_rate_trending_up") ? 20 : 0) +
+    (findings.includes("generation_latency_trending_up") ? 15 : 0);
 
   return {
     status: findings.length ? "needs_attention" : "healthy",
@@ -75,6 +122,7 @@ export function buildOperationalSelfAssessment(events = []) {
       completedGenerations: completions.length,
       failedGenerations: failures.length,
       generationFailureRate: Number(failureRate.toFixed(3)),
+      trend,
       totalLatencyP95Ms: totalP95Ms,
       firstTokenLatencyP95Ms: firstTokenP95Ms,
       outputQualityRepairRate: Number(repairRate.toFixed(3)),
@@ -111,3 +159,32 @@ export function appendOperationalSample(window, event, fields = {}) {
 }
 
 export const OPERATIONAL_ASSESSMENT_INTERVAL = 10;
+
+/**
+ * Whitelists content-free operational fields before writing structured logs.
+ * Request IDs, intents, prompts, replies, exception messages and arbitrary
+ * caller-provided properties are deliberately excluded.
+ */
+export function sanitizeOperationalMetricFields(fields = {}) {
+  const safe = {};
+  for (const key of [
+    "totalMs", "firstTokenMs", "firstTokenEndToEndMs", "requestTotalMs",
+    "providerSetupMs", "contextMs", "outputCharacters"
+  ]) {
+    const value = finiteNonNegative(fields?.[key]);
+    if (value !== null) safe[key] = value;
+  }
+  for (const key of ["attempted", "succeeded", "voiceMode", "configured"]) {
+    if (typeof fields?.[key] === "boolean") safe[key] = fields[key];
+  }
+  for (const key of ["model", "fromProvider", "toProvider", "errorType"]) {
+    const value = fields?.[key];
+    if (typeof value === "string" && /^[a-z0-9_.@/-]{1,100}$/i.test(value)) safe[key] = value;
+  }
+  if (Array.isArray(fields?.issues)) {
+    safe.issues = fields.issues
+      .filter(value => typeof value === "string" && /^[a-z0-9_]{1,64}$/i.test(value))
+      .slice(0, 8);
+  }
+  return safe;
+}
