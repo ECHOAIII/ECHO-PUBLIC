@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import {
   validateSelfRepairDiagnostic,
   validateSelfRepairEdit,
+  selectBestRepairCandidate,
   selectRepairTarget,
   createSelfRepairPullRequest,
   getSelfRepairPullRequestStatus
@@ -194,9 +195,45 @@ test("rejects ambiguous source matches and database mutations", () => {
 });
 
 
+test("ranks independent repair candidates and rejects unsafe or duplicate variants", () => {
+  const source = "const MAX_ROUTE = 96;\nconst MAX_ERROR = 500;\n";
+  const result = selectBestRepairCandidate([
+    {
+      path: "src/brain/orchestrator.js",
+      before: "const MAX_ROUTE = 96;",
+      after: "const MAX_ROUTE = 100000;",
+      reason: "A measured route bound correction."
+    },
+    {
+      path: "src/brain/orchestrator.js",
+      before: "const MAX_ROUTE = 96;",
+      after: "const MAX_ROUTE = 100000;",
+      reason: "Duplicate candidate."
+    },
+    {
+      path: "src/brain/orchestrator.js",
+      before: "const MAX_ROUTE = 96;",
+      after: "const MAX_ROUTE = 100;\nconst unused = fetch('https://invalid.example');",
+      reason: "Unsafe candidate."
+    },
+    {
+      path: "src/brain/orchestrator.js",
+      before: "const MAX_ERROR = 500;",
+      after: "const MAX_ERROR = 501;",
+      reason: "A smaller independent correction."
+    }
+  ], source);
+  assert.equal(result.evaluated, 4);
+  assert.equal(result.rejected, 2);
+  assert.ok(result.selected);
+  assert.match(result.selected.edit.updated, /MAX_ERROR = 501/);
+  assert.equal(result.selected.candidateIndex, 3);
+});
+
 test("creates a draft repair PR without merging or deploying", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
+  let modelCalls = 0;
   const source = "const MAX_ROUTE = 96;\nconst MAX_ERROR = 500;\n";
   const baseSha = "a".repeat(40);
   const fileSha = "b".repeat(40);
@@ -241,12 +278,20 @@ test("creates a draft repair PR without merging or deploying", async () => {
       GITHUB_TOKEN: "test-token",
       REPAIR_LEASES: createRepairLeaseBinding(),
       AI: {
-        async run() {
+        async run(model, options) {
+          modelCalls++;
+          const prompt = options.messages[1].content;
+          const after = prompt.includes("strategy: defensive")
+            ? "const MAX_ROUTE = 104;"
+            : prompt.includes("strategy: compatibility")
+              ? "const MAX_ERROR = 501;"
+              : "const MAX_ROUTE = 100;";
+          const before = after.includes("MAX_ERROR") ? "const MAX_ERROR = 500;" : "const MAX_ROUTE = 96;";
           return { response: JSON.stringify({
             path: "src/brain/orchestrator.js",
-            before: "const MAX_ROUTE = 96;",
-            after: "const MAX_ROUTE = 100;",
-            reason: "Align the route bound with the documented maximum."
+            before,
+            after,
+            reason: "Align the bounded source value with the verified contract."
           }) };
         }
       }
@@ -259,6 +304,9 @@ test("creates a draft repair PR without merging or deploying", async () => {
     assert.equal(result.autoMerge, true);
     assert.equal(result.autoDeploy, true);
     assert.equal(result.databaseChangesAllowed, false);
+    assert.equal(result.candidatesEvaluated, 3);
+    assert.equal(result.selectedCandidateIndex, 0);
+    assert.equal(modelCalls, 3);
     const prCall = calls.find(item => item.method === "POST" && item.path.endsWith("/pulls"));
     assert.equal(prCall.body.draft, false);
     assert.equal(prCall.body.base, "cloudflare-dashboard-build");
@@ -461,7 +509,7 @@ test("suppresses the losing isolate when atomic branch creation races", async ()
     // The winning isolate's branch is visible, so this is a non-retryable duplicate claim.
     assert.equal(result.retryable, false);
     assert.equal(result.error, "repair_branch_exists_without_open_pull_request");
-    assert.equal(modelCalls, 1);
+    assert.equal(modelCalls, 3);
     assert.equal(calls.some(call => call.method === "POST" && call.path.endsWith("/pulls")), false);
     assert.equal(calls.some(call => call.method === "PUT" && call.path.endsWith("/contents/src/brain/orchestrator.js")), false);
   } finally {
@@ -653,7 +701,7 @@ test("serializes concurrent repair requests before the AI model call", async () 
     const firstResult = await firstAttempt;
     assert.equal(firstResult.accepted, true);
     assert.equal(firstResult.pullRequestNumber, 987);
-    assert.equal(modelCalls, 1);
+    assert.equal(modelCalls, 3);
     assert.equal(calls.filter(call => call.method === "POST" && call.path.endsWith("/git/refs")).length, 1);
     assert.equal(calls.filter(call => call.method === "POST" && call.path.endsWith("/pulls")).length, 1);
   } finally {
