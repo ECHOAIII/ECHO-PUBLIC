@@ -1,0 +1,105 @@
+const MAX_WINDOW = 200;
+const MIN_COMPLETIONS = 10;
+
+function finiteNonNegative(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+function percentile(values, fraction) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)];
+}
+
+function countQualityRepairs(events) {
+  return events.filter(event =>
+    event?.event === "output_quality_repair" ||
+    event?.event === "stream_output_quality_repair"
+  );
+}
+
+/**
+ * Evaluates only content-free operational measurements from the current isolate.
+ * It never reads prompts, replies, user IDs, conversation IDs, files, or databases.
+ * The caller owns the rolling window; this function has no persistence or side effects.
+ */
+export function buildOperationalSelfAssessment(events = []) {
+  const safeEvents = Array.isArray(events) ? events.slice(-MAX_WINDOW) : [];
+  const completions = safeEvents.filter(event => event?.event === "stream_completed");
+  const totalLatencies = completions.map(event => finiteNonNegative(event.totalMs)).filter(value => value !== null);
+  const firstTokenLatencies = completions.map(event => finiteNonNegative(event.firstTokenMs)).filter(value => value !== null);
+  const repairs = countQualityRepairs(safeEvents);
+  const attemptedRepairs = repairs.filter(event => event.attempted === true);
+  const successfulRepairs = repairs.filter(event => event.succeeded === true);
+  const findings = [];
+
+  if (completions.length < MIN_COMPLETIONS) {
+    return {
+      status: "insufficient_samples",
+      sampleCount: completions.length,
+      requiredSamples: MIN_COMPLETIONS,
+      findings: [],
+      databaseChangesAllowed: false,
+      automaticCodeChangesAllowed: false
+    };
+  }
+
+  const totalP95Ms = percentile(totalLatencies, 0.95);
+  const firstTokenP95Ms = percentile(firstTokenLatencies, 0.95);
+  const repairRate = repairs.length / completions.length;
+  const repairSuccessRate = attemptedRepairs.length
+    ? successfulRepairs.length / attemptedRepairs.length
+    : null;
+
+  if (totalP95Ms !== null && totalP95Ms > 30000) findings.push("high_total_latency_p95");
+  if (firstTokenP95Ms !== null && firstTokenP95Ms > 8000) findings.push("high_first_token_latency_p95");
+  if (repairRate >= 0.25) findings.push("frequent_output_quality_repairs");
+  if (attemptedRepairs.length >= 3 && repairSuccessRate < 0.7) findings.push("low_output_repair_success_rate");
+
+  const penalty =
+    (findings.includes("high_total_latency_p95") ? 25 : 0) +
+    (findings.includes("high_first_token_latency_p95") ? 20 : 0) +
+    (findings.includes("frequent_output_quality_repairs") ? 30 : 0) +
+    (findings.includes("low_output_repair_success_rate") ? 25 : 0);
+
+  return {
+    status: findings.length ? "needs_attention" : "healthy",
+    sampleCount: completions.length,
+    metrics: {
+      totalLatencyP95Ms: totalP95Ms,
+      firstTokenLatencyP95Ms: firstTokenP95Ms,
+      outputQualityRepairRate: Number(repairRate.toFixed(3)),
+      outputRepairAttempts: attemptedRepairs.length,
+      outputRepairSuccessRate: repairSuccessRate === null ? null : Number(repairSuccessRate.toFixed(3))
+    },
+    score: Math.max(0, 100 - penalty),
+    findings,
+    observationScope: "current_worker_isolate_window",
+    databaseChangesAllowed: false,
+    automaticCodeChangesAllowed: false
+  };
+}
+
+export function appendOperationalSample(window, event, fields = {}) {
+  if (!Array.isArray(window) || !["stream_completed", "output_quality_repair", "stream_output_quality_repair"].includes(event)) return window;
+  const sample = { event };
+  for (const key of ["totalMs", "firstTokenMs", "attempted", "succeeded"]) {
+    const value = fields[key];
+    if (typeof value === "boolean") sample[key] = value;
+    else {
+      const number = finiteNonNegative(value);
+      if (number !== null) sample[key] = number;
+    }
+  }
+  if (Array.isArray(fields.issues)) {
+    sample.issues = fields.issues
+      .filter(value => typeof value === "string" && /^[a-z0-9_]{1,64}$/i.test(value))
+      .slice(0, 8);
+  }
+  window.push(sample);
+  if (window.length > MAX_WINDOW) window.splice(0, window.length - MAX_WINDOW);
+  return window;
+}
+
+export const OPERATIONAL_ASSESSMENT_INTERVAL = 10;

@@ -23,6 +23,7 @@ import { saveTaskCheckpoint, getOwnedTaskCheckpoint, listOwnedTaskCheckpoints, s
 import { advanceEntityLifecycle } from "./src/brain/entity-lifecycle.mjs";
 import { evaluateInitiative, shouldInspectTaskCheckpoint, buildInitiativeInstruction } from "./src/brain/initiative-engine.mjs";
 import { buildSelfImprovementPlan, toEvolutionDiagnostic } from "./src/brain/self-improvement-engine.mjs";
+import { appendOperationalSample, buildOperationalSelfAssessment, OPERATIONAL_ASSESSMENT_INTERVAL } from "./src/brain/operational-self-assessment.mjs";
 import { planAgentTeam, buildAgentInstruction, shouldRunAgentReview, runBoundedAgentReview, selectIndependentSpecialists, runBoundedSpecialistAgents, buildSharedAgentContext } from "./src/brain/agent-orchestrator.js";
 import { buildResponseInstruction } from "./src/brain/response-policy.js";
 import { buildMultilingualProofreadingFiftyInstruction } from "./src/brain/multilingual-proofreading-fifty.js";
@@ -2034,7 +2035,10 @@ export function classifyModelGenerationFailure({ candidateCount = 0, quotaExhaus
 
 // Operational telemetry is deliberately content-free: never pass prompts,
 // replies, visitor identifiers, conversation IDs, or file names to this logger.
+const operationalAssessmentWindow = [];
+
 function emitOperationalMetric(event, fields = {}) {
+  appendOperationalSample(operationalAssessmentWindow, event, fields);
   const metric = {
     service: "ECHO",
     version: VERSION,
@@ -2043,6 +2047,15 @@ function emitOperationalMetric(event, fields = {}) {
     ...fields
   };
   console.info("ECHO_METRIC " + JSON.stringify(metric));
+
+  if (event === "stream_completed") {
+    const completedSamples = operationalAssessmentWindow.filter(sample => sample.event === "stream_completed").length;
+    if (completedSamples >= OPERATIONAL_ASSESSMENT_INTERVAL &&
+        completedSamples % OPERATIONAL_ASSESSMENT_INTERVAL === 0) {
+      const assessment = buildOperationalSelfAssessment(operationalAssessmentWindow);
+      console.info("ECHO_SELF_ASSESSMENT " + JSON.stringify(assessment));
+    }
+  }
 }
 
 function extractModelReply(result) {

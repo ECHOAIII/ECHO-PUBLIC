@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import {
+  appendOperationalSample,
+  buildOperationalSelfAssessment,
+  OPERATIONAL_ASSESSMENT_INTERVAL
+} from "../src/brain/operational-self-assessment.mjs";
+
+const healthy = [];
+for (let index = 0; index < 10; index++) {
+  appendOperationalSample(healthy, "stream_completed", { totalMs: 1200 + index * 50, firstTokenMs: 300 + index * 10 });
+}
+const healthyAssessment = buildOperationalSelfAssessment(healthy);
+assert.equal(healthyAssessment.status, "healthy");
+assert.equal(healthyAssessment.sampleCount, 10);
+assert.equal(healthyAssessment.score, 100);
+assert.equal(healthyAssessment.databaseChangesAllowed, false);
+assert.equal(healthyAssessment.automaticCodeChangesAllowed, false);
+assert.equal(healthyAssessment.observationScope, "current_worker_isolate_window");
+
+const insufficient = buildOperationalSelfAssessment(healthy.slice(0, 9));
+assert.equal(insufficient.status, "insufficient_samples");
+assert.equal(insufficient.requiredSamples, OPERATIONAL_ASSESSMENT_INTERVAL);
+
+const degraded = [];
+for (let index = 0; index < 10; index++) {
+  appendOperationalSample(degraded, "stream_completed", { totalMs: 40000, firstTokenMs: 9000 });
+}
+for (let index = 0; index < 3; index++) {
+  appendOperationalSample(degraded, "output_quality_repair", {
+    attempted: true,
+    succeeded: index === 0,
+    issues: ["joined_arabic_words"]
+  });
+}
+const degradedAssessment = buildOperationalSelfAssessment(degraded);
+assert.equal(degradedAssessment.status, "needs_attention");
+assert.ok(degradedAssessment.findings.includes("high_total_latency_p95"));
+assert.ok(degradedAssessment.findings.includes("high_first_token_latency_p95"));
+assert.ok(degradedAssessment.findings.includes("frequent_output_quality_repairs"));
+assert.ok(degradedAssessment.findings.includes("low_output_repair_success_rate"));
+assert.equal(degradedAssessment.metrics.outputQualityRepairRate, 0.3);
+assert.equal(degradedAssessment.metrics.outputRepairSuccessRate, 0.333);
+
+const bounded = [];
+appendOperationalSample(bounded, "stream_completed", {
+  totalMs: 123,
+  firstTokenMs: 45,
+  prompt: "PRIVATE USER PROMPT",
+  requestId: "private-request-id",
+  output: "PRIVATE ASSISTANT REPLY"
+});
+appendOperationalSample(bounded, "unapproved_event", { totalMs: 999 });
+assert.deepEqual(bounded, [{ event: "stream_completed", totalMs: 123, firstTokenMs: 45 }]);
+assert.equal(JSON.stringify(bounded).includes("PRIVATE"), false);
+assert.equal(JSON.stringify(bounded).includes("private-request-id"), false);
+
+const boundedWindow = [];
+for (let index = 0; index < 250; index++) {
+  appendOperationalSample(boundedWindow, "stream_completed", { totalMs: index, firstTokenMs: index / 2 });
+}
+assert.equal(boundedWindow.length, 200);
+assert.equal(buildOperationalSelfAssessment(boundedWindow).sampleCount, 200);
+
+console.log("ECHO operational self-assessment tests passed.");
