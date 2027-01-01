@@ -39,3 +39,68 @@ test("serializes concurrent repair lease acquisition and permits release", async
   const afterRelease = await (await acquire()).json();
   assert.equal(afterRelease.acquired, true);
 });
+
+
+test("expires a lease and allows a new owner to acquire it", async () => {
+  const storage = createStorage();
+  const coordinator = new RepairLeaseCoordinator({ storage });
+  const originalNow = Date.now;
+  let now = 1_000_000;
+  Date.now = () => now;
+  try {
+    const acquire = () => coordinator.fetch(new Request("https://lease/acquire", {
+      method: "POST", body: JSON.stringify({ leaseMs: 2_000 })
+    }));
+    const first = await (await acquire()).json();
+    assert.equal(first.acquired, true);
+    now += 2_001;
+    const second = await (await acquire()).json();
+    assert.equal(second.acquired, true);
+    assert.notEqual(second.token, first.token);
+    const staleRelease = await coordinator.fetch(new Request("https://lease/release", {
+      method: "POST", body: JSON.stringify({ token: first.token })
+    }));
+    assert.equal((await staleRelease.json()).released, false);
+    const blocked = await (await acquire()).json();
+    assert.equal(blocked.acquired, false);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("clamps lease duration to the supported minimum and maximum", async () => {
+  const storage = createStorage();
+  const coordinator = new RepairLeaseCoordinator({ storage });
+  const originalNow = Date.now;
+  let now = 2_000_000;
+  Date.now = () => now;
+  try {
+    const acquire = leaseMs => coordinator.fetch(new Request("https://lease/acquire", {
+      method: "POST", body: JSON.stringify({ leaseMs })
+    }));
+    const minimum = await (await acquire(1)).json();
+    assert.equal(minimum.expiresAt - now, 1_000);
+    now += 1_001;
+    const maximum = await (await acquire(99_999_999)).json();
+    assert.equal(maximum.expiresAt - now, 600_000);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("rejects malformed lease requests without changing ownership", async () => {
+  const storage = createStorage();
+  const coordinator = new RepairLeaseCoordinator({ storage });
+  const invalidJson = await coordinator.fetch(new Request("https://lease/acquire", {
+    method: "POST", body: "{"
+  }));
+  assert.equal(invalidJson.status, 400);
+  const invalidToken = await coordinator.fetch(new Request("https://lease/release", {
+    method: "POST", body: JSON.stringify({ token: "short" })
+  }));
+  assert.equal(invalidToken.status, 400);
+  const unsupportedMethod = await coordinator.fetch(new Request("https://lease/acquire", {
+    method: "GET"
+  }));
+  assert.equal(unsupportedMethod.status, 404);
+});

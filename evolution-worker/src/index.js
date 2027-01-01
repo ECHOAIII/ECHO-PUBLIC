@@ -234,8 +234,11 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       const databaseTargets = configuredDatabaseTargets(env);
       const databaseAdminConfigured = Boolean(env.EVOLUTION_DB_ADMIN_SECRET);
+      const repairLeaseConfigured = Boolean(env.REPAIR_LEASES &&
+        typeof env.REPAIR_LEASES.idFromName === "function" &&
+        typeof env.REPAIR_LEASES.get === "function");
       const configured = Boolean(env.AI && env.GITHUB_TOKEN && env.EVOLUTION_INGEST_SECRET &&
-        databaseAdminConfigured && databaseTargets.length === 10);
+        databaseAdminConfigured && databaseTargets.length === 10 && repairLeaseConfigured);
       return send({
         service: "ECHO Evolution",
         status: configured ? "ready" : "configuration_required",
@@ -245,6 +248,7 @@ export default {
           workersAI: Boolean(env.AI),
           githubWriteToken: Boolean(env.GITHUB_TOKEN),
           ingestionSecret: Boolean(env.EVOLUTION_INGEST_SECRET),
+          repairLeaseCoordinator: repairLeaseConfigured,
           databaseAdminSecret: databaseAdminConfigured,
           databaseBindings: databaseTargets.length,
           databaseTargets: databaseTargets.map(item => item.target)
@@ -252,7 +256,7 @@ export default {
         extensionModules: ["diagnostics", "prompt-library", "tool-registry"],
         extensionTools: EXTENSION_TOOLS.map(tool => tool.name),
         repair: { enabled: true, trigger: "high_or_critical_server_error", scope: "allowlisted_extension_modules_only", commit: "direct_to_echo-evolution", deployment: "automatic_after_ci_success" },
-        selfRepairPR: { enabled: true, configured: Boolean(env.AI && env.GITHUB_TOKEN), target: "ECHOAIII/ECHO-PUBLIC:cloudflare-dashboard-build", delivery: "draft_pull_request_only", autoMerge: false, autoDeploy: false, databaseChangesAllowed: false },
+        selfRepairPR: { enabled: true, configured: Boolean(env.AI && env.GITHUB_TOKEN && repairLeaseConfigured), target: "ECHOAIII/ECHO-PUBLIC:cloudflare-dashboard-build", delivery: "draft_pull_request_only", autoMerge: false, autoDeploy: false, databaseChangesAllowed: false },
         dependencies: { proposals: true, automaticInstallation: false, pullRequests: true, automaticMerge: false },
         databaseAccess: databaseTargets.length === 10,
         databaseMutation: databaseAdminConfigured && databaseTargets.length === 10,
