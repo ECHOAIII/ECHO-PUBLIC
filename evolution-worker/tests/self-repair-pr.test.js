@@ -223,7 +223,10 @@ test("suppresses an existing incident branch whose PR is still being created", a
       return new Response(JSON.stringify([]), { status: 200 });
     }
     if (parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
-      return new Response(JSON.stringify({ object: { sha: "a".repeat(40) } }), { status: 200 });
+      return new Response(JSON.stringify({ object: { sha: "c".repeat(40) } }), { status: 200 });
+    }
+    if (parsed.pathname.endsWith("/git/ref/heads/cloudflare-dashboard-build")) {
+      return new Response(JSON.stringify({ object: { sha: "c".repeat(40) } }), { status: 200 });
     }
     throw new Error("Unexpected request during branch claim lookup: " + parsed.pathname);
   };
