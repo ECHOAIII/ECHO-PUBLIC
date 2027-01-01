@@ -33,6 +33,9 @@ jobs:
       - name: Test self-improvement diagnostic protocol
         run: node scripts/test-self-improvement-engine.mjs
 
+      - name: Test expanded self-repair patch allowlist
+        run: node scripts/test-self-repair-patch-guard.mjs
+
       - name: Test model routing regression suite
         run: node scripts/test-model-router.mjs
 

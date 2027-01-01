@@ -99,7 +99,17 @@ jobs:
           test "$(printf '%s' "$PR_JSON" | jq -r '.head.ref')" = "$HEAD_BRANCH"
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename' > /tmp/repair-files.txt
           test "$(wc -l < /tmp/repair-files.txt | tr -d ' ')" = "1"
-          test "$(cat /tmp/repair-files.txt)" = "src/brain/self-improvement-engine.mjs"
+          REPAIR_FILE="$(cat /tmp/repair-files.txt)"
+          case "$REPAIR_FILE" in
+            src/brain/*.mjs|src/brain/*.js) ;;
+            *) echo "Repair file is outside the safe brain-module scope."; exit 1 ;;
+          esac
+          case "$REPAIR_FILE" in
+            src/brain/self-improvement-engine.mjs|src/brain/self-repair-patch-guard.mjs|src/brain/entity-lifecycle.mjs|src/brain/task-store.js|src/brain/task-runtime.js|src/brain/initiative-engine.mjs|src/brain/execution-orchestrator.mjs)
+              echo "Repair file is protected control-plane or state-management code."
+              exit 1
+              ;;
+          esac
           gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --subject "[deploy-echo-api] ECHO self-repair"
       - name: Wait for automatic production build and deployment

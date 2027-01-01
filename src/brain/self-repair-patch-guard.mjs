@@ -1,4 +1,4 @@
-const MAX_FILES = 12;
+const MAX_FILES = 1;
 const MAX_DIFF_BYTES = 80 * 1024;
 const MAX_CHANGED_LINES = 1200;
 
@@ -6,15 +6,39 @@ function normalizePath(value) {
   return String(value || "").replaceAll("\\", "/").replace(/^\.\//, "");
 }
 
+const SAFE_BRAIN_REPAIR_PATHS = new Set([
+  "src/brain/academic-hybrid.js",
+  "src/brain/adaptive-hybrid-stack.js",
+  "src/brain/agent-orchestrator.js",
+  "src/brain/assistant-output-quality.mjs",
+  "src/brain/calculator.js",
+  "src/brain/capability-router.js",
+  "src/brain/conversation-context-hybrid.js",
+  "src/brain/dialogue-flow-hybrid.js",
+  "src/brain/domain-hybrid-system.js",
+  "src/brain/egyptian-correction-eighty.js",
+  "src/brain/egyptian-fifty-hybrids.js",
+  "src/brain/evidence-trust.js",
+  "src/brain/five-response-hybrids.js",
+  "src/brain/human-hybrid.js",
+  "src/brain/hybrid-entity.mjs",
+  "src/brain/islamic-fifty-hybrids.js",
+  "src/brain/message-understanding.mjs",
+  "src/brain/multilingual-proofreading-fifty.js",
+  "src/brain/natural-phrasing-hybrid.js",
+  "src/brain/orchestrator.js",
+  "src/brain/output-language-integrity.js",
+  "src/brain/personality.js",
+  "src/brain/response-editing-hybrid.js",
+  "src/brain/response-policy.js",
+  "src/brain/tone-pragmatics-hybrid.js",
+  "src/brain/universal-model-protocol.mjs"
+]);
+
 function allowedRepairPath(path) {
   const value = normalizePath(path);
   if (!value || value.startsWith("/") || value.split("/").includes("..")) return false;
-  if (/^(?:wrangler|package(?:-lock)?|pnpm-lock|yarn\.lock|\.github\/|dist\/|public\/|index\.html)/i.test(value)) return false;
-  if (/(?:^|\/)(?:db|database|migrations?|schema|storage|task-store|entity-lifecycle)(?:\/|\.|$)/i.test(value)) return false;
-  if (/\.(?:sql|sqlite|db)$/i.test(value)) return false;
-  return /^src\/brain\/[a-z0-9._/-]+\.(?:mjs|js)$/i.test(value) ||
-    /^scripts\/test-[a-z0-9._/-]+\.mjs$/i.test(value) ||
-    /^tests\/[a-z0-9._/-]+\.mjs$/i.test(value);
+  return SAFE_BRAIN_REPAIR_PATHS.has(value);
 }
 
 export function validateSelfRepairPatch({ branch, files = [], diff = "" } = {}) {
