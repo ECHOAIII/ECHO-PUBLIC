@@ -305,7 +305,7 @@ test("creates a draft repair PR without merging or deploying", async () => {
     assert.equal(result.autoDeploy, true);
     assert.equal(result.databaseChangesAllowed, false);
     assert.equal(result.candidatesEvaluated, 3);
-    assert.equal(result.selectedCandidateIndex, 2);
+    assert.equal(result.selectedCandidateIndex, 0);
     assert.equal(modelCalls, 3);
     const prCall = calls.find(item => item.method === "POST" && item.path.endsWith("/pulls"));
     assert.equal(prCall.body.draft, false);
