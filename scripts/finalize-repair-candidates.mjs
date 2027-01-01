@@ -1,4 +1,42 @@
-import { validateSelfRepairPatch } from "../src/brain/self-repair-patch-guard.mjs";
+const SAFE_REPAIR_PATHS = new Set([
+  "src/brain/academic-hybrid.js", "src/brain/adaptive-hybrid-stack.js",
+  "src/brain/agent-orchestrator.js", "src/brain/assistant-output-quality.mjs",
+  "src/brain/calculator.js", "src/brain/capability-router.js",
+  "src/brain/conversation-context-hybrid.js", "src/brain/dialogue-flow-hybrid.js",
+  "src/brain/domain-hybrid-system.js", "src/brain/egyptian-correction-eighty.js",
+  "src/brain/egyptian-fifty-hybrids.js", "src/brain/evidence-trust.js",
+  "src/brain/five-response-hybrids.js", "src/brain/human-hybrid.js",
+  "src/brain/hybrid-entity.mjs", "src/brain/islamic-fifty-hybrids.js",
+  "src/brain/message-understanding.mjs", "src/brain/multilingual-proofreading-fifty.js",
+  "src/brain/natural-phrasing-hybrid.js", "src/brain/orchestrator.js",
+  "src/brain/output-language-integrity.js", "src/brain/personality.js",
+  "src/brain/response-editing-hybrid.js", "src/brain/response-policy.js",
+  "src/brain/tone-pragmatics-hybrid.js", "src/brain/universal-model-protocol.mjs"
+]);
+function validateFinalRepairPatch({ branch, files, diff }) {
+  const errors = [];
+  if (typeof branch !== "string" || !branch.startsWith("echo-self-repair/")) errors.push("repair_branch_prefix_required");
+  const paths = [...new Set((files || []).map(value => String(value || "").replaceAll("\\", "/")))];
+  if (paths.length !== 1) errors.push("exactly_one_file_required");
+  for (const path of paths) if (!SAFE_REPAIR_PATHS.has(path)) errors.push("forbidden_path:" + path);
+  const patch = String(diff || "");
+  if (new TextEncoder().encode(patch).length > 80 * 1024) errors.push("patch_too_large");
+  const changedLines = patch.split("\n").filter(line =>
+    (line.startsWith("+") && !line.startsWith("+++")) ||
+    (line.startsWith("-") && !line.startsWith("---"))
+  ).length;
+  if (changedLines > 1200) errors.push("too_many_changed_lines");
+  const dangerous = [
+    /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
+    /(?:api[_-]?key|access[_-]?token|client[_-]?secret)\s*[:=]\s*["'][^"']{12,}/i,
+    /\b(?:DROP|TRUNCATE)\s+(?:TABLE|DATABASE)\b/i,
+    /\bALTER\s+TABLE\b/i, /\bCREATE\s+TABLE\b/i,
+    /\b(?:INSERT\s+INTO|DELETE\s+FROM)\b/i,
+    /\.\s*(?:prepare|run|exec|batch)\s*\(/i
+  ];
+  if (dangerous.some(pattern => pattern.test(patch))) errors.push("database_or_secret_mutation_detected");
+  return { ok: errors.length === 0, errors };
+}
 
 const REPO = process.env.GITHUB_REPOSITORY || "ECHOAIII/ECHO-PUBLIC";
 const BASE = "cloudflare-dashboard-build";
@@ -183,7 +221,7 @@ const forbidden = [
 ];
 if (forbidden.some(pattern => pattern.test(after))) throw new Error("Winning candidate contains a forbidden capability.");
 const diff = "@@\n-" + before + "\n+" + after;
-const safe = validateSelfRepairPatch({ branch: finalBranch, files: [path], diff });
+const safe = validateFinalRepairPatch({ branch: finalBranch, files: [path], diff });
 if (!safe.ok) throw new Error("Winning candidate failed final patch validation: " + safe.errors.join(", "));
 
 let finalBranchExists = false;
