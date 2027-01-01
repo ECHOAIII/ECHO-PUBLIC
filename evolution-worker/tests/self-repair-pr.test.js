@@ -233,6 +233,7 @@ test("reuses an existing incident PR across isolates without invoking the model"
   try {
     const result = await createSelfRepairPullRequest({
       GITHUB_TOKEN: "test-token",
+      REPAIR_LEASES: createRepairLeaseBinding(),
       AI: { async run() { modelCalls++; throw new Error("Model must not run for a duplicate."); } }
     }, {
       diagnostic: diagnostic(),
@@ -267,6 +268,7 @@ test("suppresses an existing incident branch whose PR is still being created", a
   try {
     const result = await createSelfRepairPullRequest({
       GITHUB_TOKEN: "test-token",
+      REPAIR_LEASES: createRepairLeaseBinding(),
       AI: { async run() { modelCalls++; throw new Error("Model must not run for a claimed branch."); } }
     }, {
       diagnostic: diagnostic(),
@@ -323,6 +325,7 @@ test("recovers a validated orphaned repair commit into a draft PR", async () => 
   try {
     const result = await createSelfRepairPullRequest({
       GITHUB_TOKEN: "test-token",
+      REPAIR_LEASES: createRepairLeaseBinding(),
       AI: { async run() { throw new Error("Model must not rerun during orphan recovery."); } }
     }, {
       diagnostic: diagnostic(),
@@ -374,6 +377,7 @@ test("suppresses the losing isolate when atomic branch creation races", async ()
   try {
     const result = await createSelfRepairPullRequest({
       GITHUB_TOKEN: "test-token",
+      REPAIR_LEASES: createRepairLeaseBinding(),
       AI: {
         async run() {
           modelCalls++;
@@ -443,6 +447,7 @@ test("removes a claimed repair branch when draft PR creation fails", async () =>
     await assert.rejects(
       createSelfRepairPullRequest({
         GITHUB_TOKEN: "test-token",
+        REPAIR_LEASES: createRepairLeaseBinding(),
         AI: {
           async run() {
             return { response: JSON.stringify({
