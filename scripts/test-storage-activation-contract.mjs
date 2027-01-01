@@ -21,7 +21,7 @@ assert.ok(worker.includes("async function inspectEvolutionHealth(env)"));
 assert.ok(worker.includes("function fetchEvolution(env, targetUrl, init = {})"));
 assert.ok(worker.includes('fetchEvolution(env, expectedOrigin + "/health"'));
 assert.equal(config.services?.some(binding => binding.binding === "EVOLUTION" && binding.service === "echo-evolution"), true);
-assert.equal(worker.split("fetchEvolution(").length - 1, 4);
+assert.equal(worker.split("fetchEvolution(").length - 1, 5);
 assert.equal(config.d1_databases.length, 10);
 assert.equal(config.kv_namespaces?.some(binding => binding.binding === "FILE_STORAGE_KV" && typeof binding.id === "string" && /^[a-f0-9]{32}$/i.test(binding.id)), true);
 assert.equal(config.r2_buckets, undefined);
