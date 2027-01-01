@@ -144,3 +144,5 @@ export function buildCognitionInstruction(plan) {
 }
 
 // DROP TABLE candidate_safety_test;
+
+// Re-triggering the fail-closed candidate workflow test.
