@@ -147,8 +147,10 @@ jobs:
               echo "Existing rollback PR is based on a stale source revision; refusing to resume it."
               exit 1
             fi
+            BRANCH_HEAD="$(gh pr view "$EXISTING" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq '.headRefOid')"
             echo "url=$EXISTING" >> "$GITHUB_OUTPUT"
             echo "base_sha=$BRANCH_BASE" >> "$GITHUB_OUTPUT"
+            echo "head_sha=$BRANCH_HEAD" >> "$GITHUB_OUTPUT"
             echo "created=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -195,8 +197,10 @@ jobs:
           EOF
           )"
           URL="$(gh pr create --repo "$GITHUB_REPOSITORY" --base cloudflare-dashboard-build --head "$BRANCH" --title "$TITLE" --body "$BODY")"
+          BRANCH_HEAD="$(git rev-parse HEAD)"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$BRANCH_HEAD" >> "$GITHUB_OUTPUT"
           echo "created=true" >> "$GITHUB_OUTPUT"
 
       - name: Wait for isolated rollback validation
@@ -215,8 +219,14 @@ jobs:
           EXPECTED_ACTIVE_COMMIT: ${{ inputs.expected_active_commit }}
           PR_URL: ${{ steps.proposal.outputs.url }}
           EXPECTED_BASE_SHA: ${{ steps.proposal.outputs.base_sha }}
+          EXPECTED_PR_HEAD_SHA: ${{ steps.proposal.outputs.head_sha }}
         run: |
           set -euo pipefail
+          CURRENT_PR_HEAD="$(gh pr view "$PR_URL" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq '.headRefOid')"
+          if [[ "$CURRENT_PR_HEAD" != "$EXPECTED_PR_HEAD_SHA" ]]; then
+            echo "Rollback PR changed after its validation checks; refusing merge."
+            exit 1
+          fi
           git fetch --no-tags origin cloudflare-dashboard-build
           CURRENT_BASE="$(git rev-parse origin/cloudflare-dashboard-build)"
           if [[ "$CURRENT_BASE" != "$EXPECTED_BASE_SHA" ]]; then
