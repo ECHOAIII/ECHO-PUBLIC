@@ -4,11 +4,16 @@ import { RepairLeaseCoordinator } from "../src/repair-lease.js";
 
 function createStorage() {
   const values = new Map();
+  let transactionTail = Promise.resolve();
   return {
     async get(key) { return values.get(key); },
     async put(key, value) { values.set(key, value); },
     async delete(key) { return values.delete(key); },
-    async transaction(callback) { return callback(this); }
+    transaction(callback) {
+      const result = transactionTail.then(() => callback(this));
+      transactionTail = result.catch(() => {});
+      return result;
+    }
   };
 }
 
