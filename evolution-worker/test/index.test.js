@@ -192,13 +192,13 @@ test("unsigned /repair requests are rejected before repair execution", async () 
   assert.equal(response.status, 401);
 });
 
-async function runPrimaryHealthCanary(fetchImpl) {
+async function runPrimaryHealthCanary(fetchImpl, overrides = {}) {
   const originalFetch = globalThis.fetch;
   let savedHeartbeat = null;
   globalThis.fetch = fetchImpl;
   try {
     let scheduled;
-    await worker.scheduled({}, {
+    const env = {
       GITHUB_TOKEN: "test-token",
       REPAIR_LEASES: {
         idFromName: () => "test",
@@ -208,8 +208,10 @@ async function runPrimaryHealthCanary(fetchImpl) {
             return new Response("{}", { status: 200 });
           }
         })
-      }
-    }, {
+      },
+      ...overrides
+    };
+    await worker.scheduled({}, env, {
       waitUntil: promise => { scheduled = promise; }
     });
     await scheduled;
@@ -218,6 +220,25 @@ async function runPrimaryHealthCanary(fetchImpl) {
     globalThis.fetch = originalFetch;
   }
 }
+
+test("canary persists a safe heartbeat when the GitHub token is missing", async () => {
+  const heartbeat = await runPrimaryHealthCanary(
+    async () => { throw new Error("fetch must not run without GitHub token"); },
+    { GITHUB_TOKEN: undefined }
+  );
+  assert.equal(heartbeat.status, "failed");
+  assert.equal(heartbeat.stage, "startup");
+  assert.equal(heartbeat.reason, "github_token_missing");
+  assert.equal(Object.hasOwn(heartbeat, "error"), false);
+});
+
+test("canary does not throw when heartbeat storage binding is missing", async () => {
+  const heartbeat = await runPrimaryHealthCanary(
+    async () => { throw new Error("fetch must not run without storage binding"); },
+    { REPAIR_LEASES: undefined }
+  );
+  assert.equal(heartbeat, null);
+});
 
 test("canary records primary health HTTP status without leaking response details", async () => {
   const heartbeat = await runPrimaryHealthCanary(async () =>
