@@ -506,3 +506,95 @@ test("reports PR checks separately from symptom verification", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("serializes concurrent repair requests before the AI model call", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  let modelCalls = 0;
+  let releaseLookup;
+  let markLookupStarted;
+  const lookupGate = new Promise(resolve => { releaseLookup = resolve; });
+  const lookupStarted = new Promise(resolve => { markLookupStarted = resolve; });
+  const source = "const MAX_ROUTE = 96;\\n";
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || "GET";
+    const parsed = new URL(url);
+    calls.push({ method, path: parsed.pathname });
+    if (method === "GET" && parsed.pathname.endsWith("/pulls")) {
+      markLookupStarted();
+      await lookupGate;
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
+      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    }
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+      return new Response(JSON.stringify({
+        type: "file",
+        content: Buffer.from(source, "utf8").toString("base64"),
+        sha: "b".repeat(40)
+      }), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.endsWith("/git/ref/heads/cloudflare-dashboard-build")) {
+      return new Response(JSON.stringify({ object: { sha: "a".repeat(40) } }), { status: 200 });
+    }
+    if (method === "POST" && parsed.pathname.endsWith("/git/refs")) {
+      return new Response(JSON.stringify({ ref: "refs/heads/echo-self-repair/test" }), { status: 201 });
+    }
+    if (method === "PUT" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+      return new Response(JSON.stringify({ commit: { sha: "c".repeat(40) } }), { status: 200 });
+    }
+    if (method === "POST" && parsed.pathname.endsWith("/pulls")) {
+      return new Response(JSON.stringify({
+        number: 987,
+        html_url: "https://github.com/ECHOAIII/ECHO-PUBLIC/pull/987"
+      }), { status: 201 });
+    }
+    throw new Error("Unexpected concurrent repair request: " + method + " " + parsed.pathname);
+  };
+
+  const binding = createRepairLeaseBinding();
+  const env = {
+    GITHUB_TOKEN: "test-token",
+    REPAIR_LEASES: binding,
+    AI: {
+      async run() {
+        modelCalls++;
+        return { response: JSON.stringify({
+          path: "src/brain/self-improvement-engine.mjs",
+          before: "const MAX_ROUTE = 96;",
+          after: "const MAX_ROUTE = 100;",
+          reason: "Align the route bound with the documented maximum."
+        }) };
+      }
+    }
+  };
+  const input = {
+    diagnostic: diagnostic(),
+    incidentKey: "inc_0123456789abcdefabcd"
+  };
+
+  try {
+    const firstAttempt = createSelfRepairPullRequest(env, input);
+    await lookupStarted;
+    const concurrentAttempt = await createSelfRepairPullRequest(env, input);
+
+    assert.equal(concurrentAttempt.accepted, false);
+    assert.equal(concurrentAttempt.suppressed, true);
+    assert.equal(concurrentAttempt.retryable, true);
+    assert.equal(concurrentAttempt.error, "repair_attempt_already_in_progress");
+    assert.equal(modelCalls, 0);
+
+    releaseLookup();
+    const firstResult = await firstAttempt;
+    assert.equal(firstResult.accepted, true);
+    assert.equal(firstResult.pullRequestNumber, 987);
+    assert.equal(modelCalls, 1);
+    assert.equal(calls.filter(call => call.method === "POST" && call.path.endsWith("/git/refs")).length, 1);
+    assert.equal(calls.filter(call => call.method === "POST" && call.path.endsWith("/pulls")).length, 1);
+  } finally {
+    releaseLookup();
+    globalThis.fetch = originalFetch;
+  }
+});
