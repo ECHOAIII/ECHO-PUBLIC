@@ -40,7 +40,7 @@ if (configuredD1.length !== expectedD1.length) throw new Error("Unexpected D1 bi
 const runtimeBindings = [...runtime.matchAll(/\benv\.([A-Z][A-Z0-9_]*)\b/g)]
   .map(match => match[1]);
 const allowedRuntimeBindings = new Set([
-  "AI", "GITHUB_TOKEN", "EVOLUTION_INGEST_SECRET", "EVOLUTION_DB_ADMIN_SECRET"
+  "AI", "GITHUB_TOKEN", "EVOLUTION_INGEST_SECRET", "EVOLUTION_DB_ADMIN_SECRET", "REPAIR_LEASES"
 ]);
 const unexpected = [...new Set(runtimeBindings)].filter(name => !allowedRuntimeBindings.has(name));
 if (unexpected.length) {
