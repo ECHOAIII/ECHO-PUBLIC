@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import {
   appendOperationalSample,
   buildOperationalSelfAssessment,
-  OPERATIONAL_ASSESSMENT_INTERVAL
+  OPERATIONAL_ASSESSMENT_INTERVAL,
+  sanitizeOperationalMetricFields
 } from "../src/brain/operational-self-assessment.mjs";
 
 const healthy = [];
@@ -64,6 +65,44 @@ assert.equal(failureAssessment.metrics.generationFailureRate, 0.3);
 assert.ok(failureAssessment.findings.includes("high_generation_failure_rate"));
 assert.equal(JSON.stringify(failures).includes("PRIVATE_ERROR_DETAILS"), false);
 assert.equal(JSON.stringify(failures).includes("private-request-id"), false);
+
+
+const trendEvents = [];
+for (let index = 0; index < 10; index++) {
+  appendOperationalSample(trendEvents, "stream_completed", { totalMs: 2000, firstTokenMs: 300 });
+}
+for (let index = 0; index < 10; index++) {
+  appendOperationalSample(trendEvents, index < 4 ? "stream_failed" : "stream_completed", {
+    totalMs: index < 4 ? 12000 : 5000,
+    firstTokenMs: 500
+  });
+}
+const trendAssessment = buildOperationalSelfAssessment(trendEvents);
+assert.equal(trendAssessment.metrics.trend.earlierAttempts, 10);
+assert.equal(trendAssessment.metrics.trend.recentAttempts, 10);
+assert.equal(trendAssessment.metrics.trend.earlierFailureRate, 0);
+assert.equal(trendAssessment.metrics.trend.recentFailureRate, 0.4);
+assert.ok(trendAssessment.findings.includes("generation_failure_rate_trending_up"));
+assert.ok(trendAssessment.findings.includes("generation_latency_trending_up"));
+
+const safeMetric = sanitizeOperationalMetricFields({
+  requestId: "private-request-id",
+  intent: "private-user-intent",
+  prompt: "private prompt",
+  errorMessage: "private error text",
+  totalMs: 1234,
+  voiceMode: true,
+  model: "@cf/example/model",
+  issues: ["joined_arabic_words", "PRIVATE ERROR MESSAGE"]
+});
+assert.deepEqual(safeMetric, {
+  totalMs: 1234,
+  voiceMode: true,
+  model: "@cf/example/model",
+  issues: ["joined_arabic_words"]
+});
+assert.equal(JSON.stringify(safeMetric).includes("private-request-id"), false);
+assert.equal(JSON.stringify(safeMetric).includes("private prompt"), false);
 
 const bounded = [];
 appendOperationalSample(bounded, "stream_completed", {
