@@ -244,6 +244,134 @@ test("suppresses an existing incident branch whose PR is still being created", a
   }
 });
 
+
+test("suppresses the losing isolate when atomic branch creation races", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  let modelCalls = 0;
+  let branchClaimed = false;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || "GET";
+    const parsed = new URL(url);
+    calls.push({ method, path: parsed.pathname });
+    if (method === "GET" && parsed.pathname.endsWith("/pulls")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
+      return branchClaimed
+        ? new Response(JSON.stringify({ object: { sha: "a".repeat(40) } }), { status: 200 })
+        : new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    }
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+      return new Response(JSON.stringify({
+        type: "file",
+        content: Buffer.from("const MAX_ROUTE = 96;\n", "utf8").toString("base64"),
+        sha: "b".repeat(40)
+      }), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.endsWith("/git/ref/heads/cloudflare-dashboard-build")) {
+      return new Response(JSON.stringify({ object: { sha: "c".repeat(40) } }), { status: 200 });
+    }
+    if (method === "POST" && parsed.pathname.endsWith("/git/refs")) {
+      branchClaimed = true;
+      return new Response(JSON.stringify({ message: "Reference already exists" }), { status: 422 });
+    }
+    throw new Error("Unexpected mocked race request: " + method + " " + parsed.pathname);
+  };
+  try {
+    const result = await createSelfRepairPullRequest({
+      GITHUB_TOKEN: "test-token",
+      AI: {
+        async run() {
+          modelCalls++;
+          return { response: JSON.stringify({
+            path: "src/brain/self-improvement-engine.mjs",
+            before: "const MAX_ROUTE = 96;",
+            after: "const MAX_ROUTE = 100;",
+            reason: "Align the route bound with the accepted format."
+          }) };
+        }
+      }
+    }, {
+      diagnostic: diagnostic(),
+      incidentKey: "inc_0123456789abcdefabcd"
+    });
+    assert.equal(result.accepted, false);
+    assert.equal(result.suppressed, true);
+    // The winning isolate's branch is visible, so this is a non-retryable duplicate claim.
+    assert.equal(result.retryable, false);
+    assert.equal(result.error, "repair_branch_exists_without_open_pull_request");
+    assert.equal(modelCalls, 1);
+    assert.equal(calls.some(call => call.method === "POST" && call.path.endsWith("/pulls")), false);
+    assert.equal(calls.some(call => call.method === "PUT" && call.path.endsWith("/contents/src/brain/self-improvement-engine.mjs")), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("removes a claimed repair branch when draft PR creation fails", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || "GET";
+    const parsed = new URL(url);
+    calls.push({ method, path: parsed.pathname });
+    if (method === "GET" && parsed.pathname.endsWith("/pulls")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.includes("/git/ref/heads/echo-self-repair%2F")) {
+      return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    }
+    if (method === "GET" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+      return new Response(JSON.stringify({
+        type: "file",
+        content: Buffer.from("const MAX_ROUTE = 96;\n", "utf8").toString("base64"),
+        sha: "b".repeat(40)
+      }), { status: 200 });
+    }
+    if (method === "GET" && parsed.pathname.endsWith("/git/ref/heads/cloudflare-dashboard-build")) {
+      return new Response(JSON.stringify({ object: { sha: "c".repeat(40) } }), { status: 200 });
+    }
+    if (method === "POST" && parsed.pathname.endsWith("/git/refs")) {
+      return new Response(JSON.stringify({ ref: "refs/heads/echo-self-repair/test" }), { status: 201 });
+    }
+    if (method === "PUT" && parsed.pathname.endsWith("/contents/src/brain/self-improvement-engine.mjs")) {
+      return new Response(JSON.stringify({ commit: { sha: "d".repeat(40) } }), { status: 200 });
+    }
+    if (method === "POST" && parsed.pathname.endsWith("/pulls")) {
+      return new Response(JSON.stringify({ message: "Temporary GitHub failure" }), { status: 500 });
+    }
+    if (method === "DELETE" && parsed.pathname.includes("/git/refs/heads/echo-self-repair%2F")) {
+      return new Response(null, { status: 204 });
+    }
+    throw new Error("Unexpected mocked cleanup request: " + method + " " + parsed.pathname);
+  };
+  try {
+    await assert.rejects(
+      createSelfRepairPullRequest({
+        GITHUB_TOKEN: "test-token",
+        AI: {
+          async run() {
+            return { response: JSON.stringify({
+              path: "src/brain/self-improvement-engine.mjs",
+              before: "const MAX_ROUTE = 96;",
+              after: "const MAX_ROUTE = 100;",
+              reason: "Align the route bound with the accepted format."
+            }) };
+          }
+        }
+      }, {
+        diagnostic: diagnostic(),
+        incidentKey: "inc_0123456789abcdefabcd"
+      }),
+      /GitHub API 500/
+    );
+    assert.equal(calls.some(call => call.method === "DELETE" && call.path.includes("/git/refs/heads/echo-self-repair/")), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("reports PR checks separately from symptom verification", async () => {
   const originalFetch = globalThis.fetch;
   const sha = "e".repeat(40);
